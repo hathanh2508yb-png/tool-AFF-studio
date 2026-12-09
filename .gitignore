@@ -11,3 +11,9 @@ __pycache__/
 .env
 .env.*
 *.zip
+node_modules/
+*.pem
+*.key
+*cookies*.json
+*session*.json
+browser_profile/

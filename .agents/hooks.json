@@ -1,0 +1,12 @@
+{
+  "task-completion-guard": {
+    "enabled": true,
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python3 ./hooks/task_completion_guard.py",
+        "timeout": 20
+      }
+    ]
+  }
+}
