@@ -41,3 +41,7 @@ Result: **`9 passed, 1 warning in 16.19s`** (exit code `0`)
   - Non-normal termination (`USER_CANCELED`) returns `{"decision": "allow"}`.
   - Missing reports trigger `{"decision": "continue"}` capped strictly at `MAX_RETRIES = 2` (3rd invocation returns `{"decision": "allow"}`, preventing infinite loops).
   - `verify_task_handover` rejects `TASK_STATUS: APPROVED` and approves `TASK_STATUS: READY_FOR_REVIEW`.
+
+## Revision r2 Verification (`2026-12-10T02:21:30+07:00`)
+- Updated commit: `002e1c5f5a201238b1e7833e9e0c2e44b5577a64` (`fix(collab): support bold Markdown TASK_STATUS parsing in deliver_task.py`)
+- Full `.venv/bin/pytest -v` after final edit: **`9 passed, 1 warning in 18.74s`**.

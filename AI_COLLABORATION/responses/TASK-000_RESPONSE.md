@@ -119,3 +119,8 @@ git diff d712488 -- app/ static/ config/ start.command pyproject.toml README.md 
 | **Remote push verification** | Chờ thực thi ở bước Commit #2 + `git push -u origin antigravity/task-000` + `git ls-remote` ngay sau khi lưu file báo cáo này (kết quả xác minh thực tế sẽ được trả về trong phản hồi bàn giao cuối cùng) |
 | **Known limitations** | Workspace rule/hook tự động nạp khi đặt `affili-studio` làm Active Workspace; file `affili-studio-v2.2.zip` vẫn còn trên `main` |
 | **Additional monetary cost** | `0 VNĐ` (`0đ`) |
+
+## Revision r2 (`2026-12-10T02:21:30+07:00`)
+- Fixed `_extract_task_status` regex in `AI_COLLABORATION/scripts/deliver_task.py` (commit `002e1c5f5a201238b1e7833e9e0c2e44b5577a64`) to support bold Markdown labels (`- **TASK_STATUS:** \`READY_FOR_REVIEW\``).
+- Observed GitHub remote redirect notice during initial push (`hathanh2508yb-png/ffili-studio.git` → `https://github.com/hathanh2508yb-png/tool-AFF-studio.git`) and updated local `origin` remote to the canonical live URL `https://github.com/hathanh2508yb-png/tool-AFF-studio.git`.
+- Re-ran full `.venv/bin/pytest -v`: **`9 passed, 1 warning in 18.74s`**.
