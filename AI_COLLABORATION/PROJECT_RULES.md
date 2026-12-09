@@ -1,30 +1,24 @@
-# FFILI STUDIO — Immutable Project Rules & Security Protocol
+# AFFILI STUDIO (`tool-AFF-studio`) — Immutable Project Rules & Security Protocol
+
+- **Repository Canonical:** `https://github.com/hathanh2508yb-png/tool-AFF-studio`
+- **Roles:** `BOSS` (Project Owner) • `SỐ 1` (ChatGPT — Chief Architect & QA) • `SỐ 2` (Antigravity — Lead Engineer & Executor)
 
 ## 1. Core Principles
-- **LOCAL FIRST**: Mọi công cụ dựng video, kiểm tra chất lượng, lưu SQLite và kiểm soát bàn giao chạy trực tiếp trên MacBook Apple Silicon M2.
-- **ZERO EXTRA COST**: Tận dụng gói Google Gemini 135.000 VNĐ/tháng hiện có và công cụ mã nguồn mở local.
-  - Không tích hợp API trả phí mới.
-  - Không mua thêm credit.
-  - Không kích hoạt Cloud Billing.
-  - Không thuê máy chủ trả phí.
-  - Không tự ý kích hoạt GitHub Actions trả phí (`.github/workflows/` được giám sát chặt).
-- **ENGINEERING HONESTY**:
-  - Không làm hỏng chức năng hiện có của FFILI Studio.
-  - Không báo cáo kết quả giả hoặc suy đoán thông số chưa kiểm chứng.
-  - Không che giấu lỗi hay ngoại lệ.
-  - Không tự ý thay đổi kiến trúc hoặc sửa code ngoài phạm vi `TASK-<ID>`.
+- **LOCAL FIRST**: Mọi xử lý video, FFmpeg, Edge-TTS, SQLite và kiểm tra bàn giao chạy trực tiếp tại local trên **MACBOOK M2**.
+- **ZERO EXTRA COST**: Tận dụng **GEMINI 135K** (gói 135.000 VNĐ/tháng hiện có) và workflow **CỐC CỐC** + công cụ mã nguồn mở local.
+  - Không tích hợp API trả phí mới, không mua thêm credit, không gọi Google Flow tự động, không bật Cloud Billing, không thuê server trả phí, không kích hoạt GitHub Actions tốn phí (`.github/workflows/` bị chặn mặc định).
+- **ENGINEERING INTEGRITY**:
+  - Không sửa logic nghiệp vụ AFFILI Studio (`app/`, `static/`, `config/`, `start.command`) ngoài phạm vi `TASK-<ID>`.
+  - Không báo cáo giả, không che giấu lỗi, không mở rộng quyền tự động.
 
-## 2. Git Delivery Protocol
-- Nhánh mặc định: `main` (chỉ cập nhật khi Founder/Browse duyệt hợp nhất).
-- Mỗi nhiệm vụ làm việc trên một nhánh riêng: `antigravity/<task-id-lowercase>` (ví dụ `antigravity/task-001`).
-- Tuyệt đối **không** `git push` thẳng lên `main`, **không** tự merge vào `main`, **không** `--force`, **không** xóa branch từ xa, **không** `git add .` mù quáng, và **không** commit thay đổi riêng của Founder.
-- Xác nhận đồng bộ sau push bằng `git ls-remote origin refs/heads/<branch>` khớp từng ký tự với `git rev-parse HEAD`.
+## 2. Git Delivery & Validation Rules
+- Nhánh mặc định: `main`. Nhánh nhiệm vụ: `antigravity/<task-id-lowercase>` (hỗ trợ `TASK-000`, `TASK-000A`, `TASK-002`, `TASK-BRIDGE-001`).
+- Cấm push trực tiếp lên `main`, cấm tự merge `main`, cấm `--force`, cấm `git add .` mù quáng, cấm commit thay đổi riêng của `BOSS`.
+- Trước khi chốt bàn giao: `deliver_task.py check --task <TASK_ID>` xác minh đúng `TASK_ID`, đúng nhánh, `origin` hợp lệ thuộc quyền BOSS, `BASE_COMMIT` → `IMPLEMENTATION_COMMIT` → `HEAD` hợp lệ, `CURRENT_STATUS.json` khớp báo cáo, đủ 23 trường có nội dung, `TASK_STATUS == READY_FOR_REVIEW`, `HEAD == remote_head`, và `scan_repo() == PASS`.
 
-## 3. Security Protocol
-Tuyệt đối **không** để lọt lên GitHub:
-- API keys (Google/Gemini, Runware, Pexels, OpenAI, v.v.).
-- Access tokens / Refresh tokens / GitHub PATs.
-- Cookies, Google login sessions, browser profiles (`browser_profile/`, `*cookies*.json`, `*session*.json`).
-- File `.env`, `.pem`, `.key`, mật khẩu, database `.db` chứa thông tin cá nhân, hoặc media (`*.mp4`, ảnh riêng tư) không được phép công khai.
-- Không tự ý chuyển repository từ `Private` sang `Public` khi chưa có lệnh của Founder.
-- Nếu phát hiện bí mật đã lọt vào lịch sử Git: dừng bàn giao ngay và báo Founder thu hồi/xoay vòng thông tin xác thực đó.
+## 3. Security & Visibility Protocol
+- Luôn xác minh trạng thái `Public` / `Private` thực tế của repository trước khi ghi báo cáo; tuyệt đối không tự đổi `Private` ↔ `Public` khi chưa có lệnh của `BOSS`.
+- Quét bảo mật bắt buộc bao phủ cả 3 lớp: **Working Tree + Git Index (staged blobs) + Git History**, bao gồm giải nén kiểm tra **ZIP archives** với giới hạn chống archive bomb (`MAX_ZIP_DEPTH=2`, `MAX_ZIP_FILES=200`, `MAX_ZIP_MEMBER_BYTES=5MB`, `MAX_ZIP_TOTAL_BYTES=20MB`, `MAX_ZIP_RATIO=100x`).
+- Không in bất kỳ đoạn giá trị nào của bí mật vào log/báo cáo. File không kiểm tra được trả về `UNVERIFIED`, không bao giờ báo `PASS`.
+- Nếu phát hiện bí mật từng bị công khai trong lịch sử Git: dừng ngay, báo `BOSS` thu hồi thông tin xác thực và xử lý lịch sử an toàn; không tự force-push viết lại lịch sử.
+- Loại bỏ đường dẫn thư mục cá nhân khỏi tài liệu công khai; chỉ giữ cấu hình workspace trong máy local của `BOSS`.
