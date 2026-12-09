@@ -1,0 +1,16 @@
+{
+  "project": "FFILI STUDIO",
+  "repository": "https://github.com/hathanh2508yb-png/ffili-studio",
+  "visibility": "Private",
+  "default_branch": "main",
+  "active_task": "TASK-000",
+  "status": "READY_FOR_REVIEW",
+  "branch": "antigravity/task-000",
+  "base_commit": "d712488c8b1e6e66003038d01dc75bb4d83732d4",
+  "implementation_commit": "4bbae36bf046166ecd97e5b2da11a39ed4572346",
+  "updated_at": "2026-12-10T02:18:56+07:00",
+  "response_path": "AI_COLLABORATION/responses/TASK-000_RESPONSE.md",
+  "test_results_path": "AI_COLLABORATION/test_results/TASK-000_TEST.md",
+  "antigravity_version": "2.38.0",
+  "additional_cost_vnd": 0
+}
