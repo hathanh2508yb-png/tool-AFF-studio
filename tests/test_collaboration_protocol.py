@@ -145,7 +145,7 @@ def test_verify_handover_forbids_self_approved_and_passes_complete(tmp_path: Pat
     assert any("APPROVED" in err for err in bad_res["errors"])
 
     good_fields = "\n".join(
-        f"- {k}: READY_FOR_REVIEW" if k == "TASK_STATUS" else f"- {k}: ok"
+        f"- **TASK_STATUS:** `{ 'READY_FOR_REVIEW' }`" if k == "TASK_STATUS" else f"- **{k}:** ok"
         for k in REQUIRED_RESPONSE_FIELDS
     )
     resp_file.write_text(good_fields + "\n", encoding="utf-8")

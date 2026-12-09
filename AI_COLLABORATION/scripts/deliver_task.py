@@ -155,7 +155,7 @@ def scan_repo(repo: Path) -> dict[str, Any]:
 
 
 def _extract_task_status(response_text: str) -> str:
-    m = re.search(r"TASK_STATUS[^:\n]*:\s*`?([A-Z_]+)`?", response_text)
+    m = re.search(r"TASK_STATUS[^:\n]*:[\s*_`]*([A-Z_]+)", response_text)
     if m:
         return m.group(1).strip()
     return ""
