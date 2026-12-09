@@ -1,0 +1,13 @@
+.venv/
+data/
+assets/*.wav
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.DS_Store
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.*
+*.zip

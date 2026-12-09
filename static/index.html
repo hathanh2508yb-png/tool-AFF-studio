@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AffiliStudio v2.2 — POV Review Đa Ngành &amp; Khóa Bối Cảnh Cố Định</title>
+  <link rel="stylesheet" href="/static/styles.css?v=2.3" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">AS</div>
+      <div>
+        <h1>AffiliStudio <span class="ver-tag">v2.2 POV Đa Ngành</span></h1>
+        <span class="sub">13 Bối cảnh khóa vị trí • Tải nhiều ảnh SP • Xuất Prompt chuẩn Google Flow (0đ phát sinh)</span>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <div class="cost-pill" id="globalCostPill" title="Tổng chi phí API đã dùng qua SQLite Cost Tracker">
+        <span>Đã chi API:</span>
+        <strong id="globalTotalVnd">0đ</strong>
+      </div>
+      <select id="projectSelector" class="select-compact" title="Chọn dự án để làm tiếp (Resume)">
+        <option value="">+ Dự án mới</option>
+      </select>
+      <button class="btn btn-ghost" id="btnNewProject">+ Tạo mới</button>
+      <button class="btn btn-secondary" id="btnOpenSettings">⚙ Cài đặt API</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Stepper -->
+    <nav class="stepper" id="stepper">
+      <button class="step-tab active" data-step="1">
+        <span class="step-num">1</span>
+        <span>Sản Phẩm &amp; Cấu Hình POV</span>
+      </button>
+      <button class="step-tab" data-step="2">
+        <span class="step-num">2</span>
+        <span>Kịch Bản &amp; Xuất Prompt Flow</span>
+      </button>
+      <button class="step-tab" data-step="3">
+        <span class="step-num">3</span>
+        <span>Nạp Clip Flow / Render AI</span>
+      </button>
+      <button class="step-tab" data-step="4">
+        <span class="step-num">4</span>
+        <span>Xuất Video 9:16 &amp; SEO</span>
+      </button>
+    </nav>
+
+    <!-- STEP 1 -->
+    <section class="step-panel active" id="step-1">
+      <div class="grid-2">
+        <div class="card">
+          <div class="section-pill">01 — SẢN PHẨM (Hỗ trợ nhiều ảnh như TOOL TND)</div>
+          <label class="mt-8">
+            Ngành hàng Review POV
+            <select id="inpCategory"></select>
+          </label>
+
+          <input type="file" id="productFileInput" accept="image/*" multiple hidden />
+          <div class="multi-gallery mt-12" id="multiProductGallery">
+            <!-- Rendered by app.js: tiles with #1, #2 + delete + '+ Thêm ảnh' button -->
+          </div>
+          <div class="muted small mt-8">Bấm ô <strong>+ Thêm ảnh</strong> nhiều lần để nạp ảnh #1 (ngoài vỏ), #2 (bên trong / chất kem), #3 (phân loại khác)...</div>
+
+          <div class="form-grid mt-12">
+            <label>
+              Tên sản phẩm
+              <input type="text" id="inpName" value="Bánh Trung Thu Khoai Môn Mochi Trứng Muối" />
+            </label>
+            <label>
+              Thương hiệu / Tên Shop
+              <input type="text" id="inpBrand" value="Tiệm Bánh Nhà Làm" />
+            </label>
+            <label>
+              Giá bán (VNĐ)
+              <input type="number" id="inpPrice" value="129000" step="1000" />
+            </label>
+            <label>
+              Hoa hồng Affiliate (%)
+              <input type="number" id="inpCommission" value="15" step="0.5" />
+            </label>
+          </div>
+
+          <div class="form-grid">
+            <label>
+              Điểm ăn tiền / Thao tác muốn thể hiện
+              <input type="text" id="inpProps" value="nhân trứng muối chảy, sợi mochi kéo dài mềm dẻo, vỏ bánh giòn rụm" />
+            </label>
+            <label>
+              Chữ Deal / Hook nổi bật
+              <input type="text" id="inpDeal" value="Cắt đôi kéo sợi mochi dính quá trời luôn!" />
+            </label>
+          </div>
+
+          <div class="section-pill mt-16">02 — CẤU HÌNH VIDEO</div>
+          <div class="form-grid">
+            <label>
+              Số cảnh
+              <select id="inpSceneCount">
+                <option value="3" selected>3 cảnh (Chuẩn TikTok 15–24s)</option>
+                <option value="4">4 cảnh (20–32s)</option>
+                <option value="5">5 cảnh (25–40s)</option>
+              </select>
+            </label>
+            <label>
+              Tỷ lệ khung hình
+              <select id="inpAspectRatio">
+                <option value="9:16" selected>9:16 (Dọc TikTok / Reels / Shorts)</option>
+                <option value="16:9">16:9 (Ngang YouTube)</option>
+                <option value="1:1">1:1 (Vuông)</option>
+              </select>
+            </label>
+            <label>
+              Model Video (Google Flow)
+              <select id="inpFlowModel"></select>
+            </label>
+            <label>
+              Thời lượng mỗi cảnh
+              <select id="inpClipDuration">
+                <option value="8" selected>8s (Chuẩn Veo 3 / Omni Flash)</option>
+                <option value="5">5s (Nhanh / Runware)</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="section-pill mt-16">03 — BỐI CẢNH &amp; GIỌNG POV (13 bối cảnh khóa vị trí cố định)</div>
+          <div class="form-grid">
+            <label>
+              Bối cảnh quay POV
+              <select id="inpPovSetting"></select>
+            </label>
+            <label>
+              Giọng nói trong video
+              <select id="inpVoiceStyle"></select>
+            </label>
+          </div>
+          <div id="povLockPreview" class="muted small mt-8"></div>
+        </div>
+
+        <div class="stack">
+          <div class="card">
+            <h2>Luồng Sản Xuất &amp; Chi Phí</h2>
+            <div class="tier-list" id="tierList"></div>
+            <div class="estimate-banner" id="estimateBanner">
+              <div>
+                <span class="muted">Chi phí phát sinh thêm / 1 video:</span>
+                <div class="est-price" id="estPriceText">0đ phát sinh</div>
+              </div>
+              <span class="badge badge-green" id="estBadge">Dùng gói 135k sẵn có ✓</span>
+            </div>
+            <p class="muted small" id="estDescText"></p>
+          </div>
+
+          <div class="card">
+            <div class="row-between">
+              <h2>Chấm điểm Win Index (từ tody-agent)</h2>
+              <span class="badge badge-green" id="winBadge">85/100</span>
+            </div>
+            <div class="form-grid compact">
+              <label>Nỗi đau / Sự thèm muốn (1-10)
+                <input type="range" id="winPain" min="1" max="10" value="8" />
+              </label>
+              <label>Độ bắt mắt lên hình POV (1-10)
+                <input type="range" id="winVisual" min="1" max="10" value="9" />
+              </label>
+            </div>
+            <div class="win-metrics" id="winMetrics">
+              <div><span>Hoa hồng / 1 đơn:</span> <strong id="winCommVnd">19.350đ</strong></div>
+              <div><span>Số đơn hòa vốn clip:</span> <strong id="winBreakEven">0 đơn</strong></div>
+              <div><span>Đánh giá:</span> <strong id="winVerdict">Rất tiềm năng</strong></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="footer-bar">
+        <div class="muted" id="step1Status">Chế độ POV Cầm Tay (không lộ mặt) — Sẵn sàng xuất bộ Prompt chuẩn Google Flow &amp; Runware.</div>
+        <button class="btn btn-primary btn-lg" id="btnGeneratePlan">✨ Tạo Kịch Bản &amp; Xuất Bộ Prompt POV →</button>
+      </div>
+    </section>
+
+    <!-- STEP 2 -->
+    <section class="step-panel" id="step-2">
+      <div class="card mb-16">
+        <div class="row-between">
+          <div>
+            <h2>Cổng Duyệt Kịch Bản &amp; Từ Cấm TikTok Shop VN (từ vdat-18)</h2>
+            <span class="muted">Lọc sạch từ cấm trước khi render. Lời thoại được nhúng thẳng vào từng Prompt Google Flow bên dưới.</span>
+          </div>
+          <span class="badge" id="complianceBadge">Đang kiểm tra...</span>
+        </div>
+
+        <div class="form-grid mt-12">
+          <label>
+            Lời đọc Tiếng Việt (Nhúng vào Flow &amp; Edge-TTS 0đ)
+            <textarea id="inpVoiceVi" rows="2"></textarea>
+          </label>
+          <label>
+            Lời đọc ASMR Tiếng Anh (tuỳ chọn)
+            <textarea id="inpVoiceEn" rows="2"></textarea>
+          </label>
+        </div>
+        <div class="compliance-box hidden" id="complianceBox"></div>
+      </div>
+
+      <div class="card">
+        <div class="row-between mb-12">
+          <div>
+            <h2>Chế Độ Xuất Prompt Chuẩn Workflow Google Flow</h2>
+            <span class="muted">Copy 1 bấm hoặc tải trọn bộ <code>.txt</code> → dán kèm Ảnh SP #1/#2 lên <strong>labs.google/fx/tools/flow</strong> chọn đúng model &amp; tỷ lệ!</span>
+          </div>
+          <div class="row-gap">
+            <button class="btn btn-secondary" id="btnCopyAllFlow">📋 Copy toàn bộ Prompt Flow</button>
+            <a class="btn btn-secondary hidden" id="btnDownloadFlowPack" download>⬇ Tải bộ Prompt (.txt)</a>
+            <a class="btn btn-secondary" href="https://labs.google/fx/tools/flow" target="_blank" rel="noopener">↗ Mở Google Flow</a>
+            <button class="btn btn-primary" id="btnGoStep3">Sang Bước 3: Nạp / Render Clip →</button>
+          </div>
+        </div>
+        <div class="scenes-grid" id="scenesStep2"></div>
+      </div>
+    </section>
+
+    <!-- STEP 3 -->
+    <section class="step-panel" id="step-3">
+      <div class="card">
+        <div class="row-between mb-12">
+          <div>
+            <h2>Nạp Clip Google Flow / Quay Tay (0đ) hoặc Render Runware</h2>
+            <span class="muted">Tải các clip 8s từ Google Flow (hoặc clip quay tay) vào từng cảnh — tool giữ nguyên tiếng nói gốc trong clip!</span>
+          </div>
+          <div class="row-gap">
+            <a class="btn btn-ghost" href="https://labs.google/fx/tools/flow" target="_blank" rel="noopener">↗ Mở Google Flow</a>
+            <button class="btn btn-ghost" id="btnOpenPexels">🎬 Tìm clip nền Pexels 0đ</button>
+            <button class="btn btn-secondary" id="btnRenderAllScenes">⚡ Render tự động các cảnh chưa có clip</button>
+            <button class="btn btn-primary" id="btnGoStep4">Sang Bước 4: Xuất Video 9:16 →</button>
+          </div>
+        </div>
+        <div class="scenes-grid" id="scenesStep3"></div>
+      </div>
+    </section>
+
+    <!-- STEP 4 -->
+    <section class="step-panel" id="step-4">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Hậu Kỳ Tự Động 0đ (FFmpeg + Pillow + Edge-TTS)</h2>
+          <div class="form-grid">
+            <label>
+              Nguồn giọng nói trong video cuối
+              <select id="inpVoiceChoice">
+                <option value="keep_clip_audio">Giữ giọng nói gốc trong clip (Google Flow / Quay tay) ⭐</option>
+                <option value="vi-VN-HoaiMyNeural">Đọc AI Tiếng Việt — Nữ dịu dàng (Hoài My - Edge TTS)</option>
+                <option value="vi-VN-NamMinhNeural">Đọc AI Tiếng Việt — Nam săn deal (Nam Minh - Edge TTS)</option>
+                <option value="en-US-AvaNeural">Đọc AI Tiếng Anh ASMR (Ava)</option>
+                <option value="none">Không lời thoại — Chỉ chạy nhạc nền</option>
+              </select>
+            </label>
+            <label>
+              Nhạc nền (BGM)
+              <select id="inpBgmChoice">
+                <option value="soft_tvc">Nhạc Piano êm dịu (Có sẵn 0đ)</option>
+                <option value="upbeat_deal">Nhạc Săn Deal sôi động (Có sẵn 0đ)</option>
+                <option value="custom">Nhạc MP3 bạn tự tải lên</option>
+                <option value="none">Tắt nhạc nền (chỉ giữ tiếng nói)</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="row-between mt-12">
+            <label class="checkbox-row">
+              <input type="checkbox" id="chkAntiDup" />
+              <span>Bật chống trùng lặp nhẹ (zoom 1.02x + tốc độ 1.015x)</span>
+            </label>
+            <label class="btn btn-ghost small-btn">
+              🎵 Tải nhạc MP3 riêng
+              <input type="file" id="bgmFileInput" accept="audio/*" hidden />
+            </label>
+          </div>
+
+          <div class="mt-16">
+            <button class="btn btn-primary btn-lg full-btn" id="btnRenderFinal">
+              🚀 Xuất Video TikTok 9:16 (1080×1920) — 0đ
+            </button>
+          </div>
+
+          <div class="audio-report hidden mt-12" id="audioReportBox"></div>
+
+          <div class="mt-20">
+            <h3>Bộ Đăng Bài TikTok Chuẩn SEO (Posting Pack)</h3>
+            <label class="mt-8">Caption + Hashtag
+              <textarea id="outCaption" rows="4"></textarea>
+            </label>
+            <label class="mt-8">Bình luận ghim sẵn (dẫn mua giỏ hàng góc trái)
+              <textarea id="outPinnedComment" rows="2"></textarea>
+            </label>
+            <div class="row-gap mt-8">
+              <button class="btn btn-secondary" id="btnCopyCaption">📋 Copy Caption</button>
+              <button class="btn btn-secondary" id="btnCopyComment">📋 Copy Bình luận ghim</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card preview-card">
+          <div class="row-between mb-12">
+            <h2>Xem trước Video 9:16</h2>
+            <label class="checkbox-row">
+              <input type="checkbox" id="chkSafeZone" checked />
+              <span>Hiện khung vùng an toàn TikTok</span>
+            </label>
+          </div>
+
+          <div class="phone-frame" id="phoneFrame">
+            <video id="finalVideoPlayer" controls playsinline></video>
+            <div class="safe-zone-overlay" id="safeZoneOverlay">
+              <div class="sz-right">♥<br>💬<br>🔖<br>↪</div>
+              <div class="sz-bottom">Vùng bị giỏ hàng &amp; caption TikTok che — giữ chữ nằm trên khung này!</div>
+            </div>
+            <div class="empty-preview" id="emptyFinalPreview">
+              Bấm <strong>Xuất Video TikTok 9:16</strong> để xem thành phẩm tại đây.
+            </div>
+          </div>
+
+          <div class="row-between mt-12">
+            <span class="muted" id="finalVideoInfo">Chưa xuất video</span>
+            <a class="btn btn-primary hidden" id="btnDownloadFinal" download="tiktok_affiliate_9_16.mp4">⬇ Tải MP4 về máy</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Settings Modal -->
+  <div class="modal hidden" id="settingsModal">
+    <div class="modal-card">
+      <div class="row-between mb-12">
+        <h2>Cài đặt API Key &amp; Model (Lưu cục bộ trên Mac)</h2>
+        <button class="btn btn-ghost" id="btnCloseSettings">✕</button>
+      </div>
+      <p class="muted small mb-12">
+        Luồng <strong>Google Flow (gói 135k/tháng sẵn có)</strong> và <strong>Chế độ 0đ</strong> KHÔNG cần dán key nào cả. Nếu muốn tool tự render AI bên trong app (&lt; 10k/clip), dán thêm <strong>Runware API Key</strong>.
+      </p>
+      <div class="stack">
+        <label>Runware API Key <span class="muted" id="statusRunware"></span>
+          <input type="password" id="setRunwareKey" placeholder="Dán key mới (để trống nếu giữ nguyên key cũ)" />
+        </label>
+        <label>Google Gemini API Key (tuỳ chọn — viết prompt từ ảnh thông minh hơn) <span class="muted" id="statusGemini"></span>
+          <input type="password" id="setGeminiKey" placeholder="AIza..." />
+        </label>
+        <label>Pexels API Key (miễn phí tại pexels.com/api để tải B-roll 0đ) <span class="muted" id="statusPexels"></span>
+          <input type="password" id="setPexelsKey" placeholder="Key Pexels..." />
+        </label>
+        <div class="form-grid">
+          <label>Model Ảnh Runware (AIR ID)
+            <input type="text" id="setImgModel" value="bfl:flux@3-image-klein" />
+          </label>
+          <label>Model Video Tiết kiệm (480p)
+            <input type="text" id="setVidLite" value="minimax:4@1" />
+          </label>
+          <label>Model Video Chuẩn (Standard)
+            <input type="text" id="setVidStd" value="alibaba:wan@2.2" />
+          </label>
+          <label>Tỷ giá USD / VNĐ
+            <input type="number" id="setRate" value="25500" />
+          </label>
+        </div>
+      </div>
+      <div class="row-between mt-16">
+        <span class="muted small">Key chỉ lưu trong file SQLite trên máy Mac của bạn.</span>
+        <button class="btn btn-primary" id="btnSaveSettings">Lưu cài đặt</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pexels Modal -->
+  <div class="modal hidden" id="pexelsModal">
+    <div class="modal-card wide">
+      <div class="row-between mb-12">
+        <h2>Kho Clip Dọc Miễn Phí (Pexels 0đ — Mixed Pipeline)</h2>
+        <button class="btn btn-ghost" id="btnClosePexels">✕</button>
+      </div>
+      <div class="row-gap mb-12">
+        <input type="text" id="pexelsQuery" value="food dessert cafe" placeholder="Từ khóa tiếng Anh..." />
+        <select id="pexelsTargetScene"></select>
+        <button class="btn btn-primary" id="btnSearchPexels">Tìm clip</button>
+      </div>
+      <div class="pexels-grid" id="pexelsResults"></div>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast"></div>
+  <script src="/static/app.js?v=2.3"></script>
+</body>
+</html>

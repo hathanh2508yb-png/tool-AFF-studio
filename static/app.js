@@ -1,0 +1,860 @@
+/* AffiliStudio v2.1 Frontend Controller (TOOL TND 01/02/03 POV Workflow) */
+
+const state = {
+  project: null,
+  projects: [],
+  categories: {},
+  povSettings: {},
+  voiceStyles: {},
+  flowModels: {},
+  tiers: {},
+  selectedTier: "google_flow_135k",
+  pendingFiles: [],
+};
+
+const $ = (id) => document.getElementById(id);
+
+function fmtVnd(n) {
+  return `${Math.round(n || 0).toLocaleString("vi-VN")}đ`;
+}
+
+function showToast(msg, ms = 3200) {
+  const el = $("toast");
+  el.textContent = msg;
+  el.classList.remove("hidden");
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => el.classList.add("hidden"), ms);
+}
+
+async function api(path, options = {}) {
+  const res = await fetch(path, options);
+  if (!res.ok) {
+    let errText = `HTTP ${res.status}`;
+    try {
+      const data = await res.json();
+      errText = data.detail || JSON.stringify(data);
+    } catch {
+      errText = await res.text();
+    }
+    throw new Error(errText);
+  }
+  return res.json();
+}
+
+function switchStep(stepNum) {
+  document.querySelectorAll(".step-tab").forEach((b) => {
+    b.classList.toggle("active", b.dataset.step === String(stepNum));
+  });
+  document.querySelectorAll(".step-panel").forEach((p) => {
+    p.classList.toggle("active", p.id === `step-${stepNum}`);
+  });
+}
+
+async function refreshGlobalStats() {
+  const summary = await api("/api/costs/summary");
+  $("globalTotalVnd").textContent = fmtVnd(summary.total_vnd);
+}
+
+async function refreshProjectList() {
+  state.projects = await api("/api/projects");
+  const sel = $("projectSelector");
+  sel.innerHTML = `<option value="">+ Dự án mới (${state.projects.length} đã lưu)</option>`;
+  state.projects.forEach((p) => {
+    const opt = document.createElement("option");
+    opt.value = p.id;
+    opt.textContent = `${p.name} — ${fmtVnd(p.actual_cost_vnd)} (${p.status})`;
+    if (state.project && state.project.id === p.id) opt.selected = true;
+    sel.appendChild(opt);
+  });
+}
+
+function populateSelects() {
+  const catSel = $("inpCategory");
+  catSel.innerHTML = "";
+  Object.entries(state.categories).forEach(([k, v]) => {
+    const opt = document.createElement("option");
+    opt.value = k;
+    opt.textContent = v.label;
+    catSel.appendChild(opt);
+  });
+
+  const povSel = $("inpPovSetting");
+  povSel.innerHTML = "";
+  Object.entries(state.povSettings).forEach(([k, v]) => {
+    const opt = document.createElement("option");
+    opt.value = k;
+    opt.textContent = v.label;
+    povSel.appendChild(opt);
+  });
+  updatePovLockPreview();
+
+  const voiceSel = $("inpVoiceStyle");
+  voiceSel.innerHTML = "";
+  Object.entries(state.voiceStyles).forEach(([k, v]) => {
+    const opt = document.createElement("option");
+    opt.value = k;
+    opt.textContent = v.label;
+    voiceSel.appendChild(opt);
+  });
+
+  const flowSel = $("inpFlowModel");
+  flowSel.innerHTML = "";
+  Object.entries(state.flowModels).forEach(([k, v]) => {
+    const opt = document.createElement("option");
+    opt.value = k;
+    opt.textContent = v.label;
+    flowSel.appendChild(opt);
+  });
+}
+
+function renderTiers() {
+  const wrap = $("tierList");
+  wrap.innerHTML = "";
+  const order = ["google_flow_135k", "zero_cost", "ultra_budget", "anua_tvc", "mixed_pipeline", "premium_720p"];
+  order.forEach((key) => {
+    const t = state.tiers[key];
+    if (!t) return;
+    const div = document.createElement("div");
+    div.className = `tier-item ${state.selectedTier === key ? "selected" : ""}`;
+    div.innerHTML = `
+      <div>
+        <div class="tier-title">${t.label}</div>
+        <div class="tier-sub">${t.description}</div>
+      </div>
+    `;
+    div.onclick = () => {
+      state.selectedTier = key;
+      renderTiers();
+      updateEstimates();
+    };
+    wrap.appendChild(div);
+  });
+}
+
+async function updateEstimates() {
+  const mode = state.selectedTier === "mixed_pipeline"
+    ? "mixed_pipeline"
+    : (state.selectedTier === "zero_cost" ? "zero_cost" : (state.selectedTier === "google_flow_135k" ? "google_flow_135k" : "anua_tvc"));
+
+  const est = await api("/api/cost-estimate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ mode, cost_tier: state.selectedTier }),
+  });
+
+  if (state.selectedTier === "google_flow_135k") {
+    $("estPriceText").textContent = "0đ phát sinh";
+    $("estBadge").textContent = "Dùng gói 135k sẵn có ✓";
+    $("estBadge").className = "badge badge-green";
+  } else if (est.with_reserve_vnd === 0) {
+    $("estPriceText").textContent = "0đ / clip";
+    $("estBadge").textContent = "Miễn phí 100% ✓";
+    $("estBadge").className = "badge badge-green";
+  } else {
+    $("estPriceText").textContent = `~${fmtVnd(est.base_cost_vnd)} – ${fmtVnd(est.with_reserve_vnd)}`;
+    $("estBadge").textContent = est.under_10k_vnd ? "Dưới 10.000đ ✓" : "Gói 720p cao cấp";
+    $("estBadge").className = `badge ${est.under_10k_vnd ? "badge-green" : "badge-amber"}`;
+  }
+  const nScenes = Number($("inpSceneCount").value || 3);
+  const clipDur = Number($("inpClipDuration").value || 8);
+  $("estDescText").textContent = state.selectedTier === "google_flow_135k"
+    ? `Xuất ${nScenes} Prompt POV (${clipDur}s/cảnh, tỷ lệ ${$("inpAspectRatio").value}) → chạy bằng credit gói Google AI 135k sẵn có → ghép mượt giữ nguyên tiếng nói.`
+    : `${est.ai_images_count} ảnh AI + ${est.ai_video_seconds}s video AI (${est.resolution}) → xuất clip ~${est.target_duration_sec}s.`;
+
+  const win = await api("/api/win-index", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      price_vnd: Number($("inpPrice").value || 129000),
+      commission_pct: Number($("inpCommission").value || 12),
+      pain_point_score: Number($("winPain").value || 8),
+      visual_score: Number($("winVisual").value || 8),
+      est_video_cost_vnd: Math.max(0, est.with_reserve_vnd),
+    }),
+  });
+  $("winBadge").textContent = `${win.score}/100`;
+  $("winBadge").className = `badge ${win.badge === "win" ? "badge-green" : (win.badge === "good" ? "badge-amber" : "badge-red")}`;
+  $("winCommVnd").textContent = fmtVnd(win.commission_per_order_vnd);
+  $("winBreakEven").textContent = est.with_reserve_vnd === 0 ? "0 đơn (lãi ngay)" : `${win.break_even_orders} đơn`;
+  $("winVerdict").textContent = win.verdict;
+}
+
+async function runComplianceCheck() {
+  const combined = `${$("inpVoiceVi").value}\n${$("inpDeal").value}\n${$("outCaption").value}\n${$("outPinnedComment").value}`;
+  const res = await api("/api/compliance-check", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: combined }),
+  });
+  const badge = $("complianceBadge");
+  const box = $("complianceBox");
+  if (res.is_clean) {
+    badge.textContent = "An toàn TikTok Shop VN ✓";
+    badge.className = "badge badge-green";
+    box.classList.add("hidden");
+    box.innerHTML = "";
+  } else {
+    badge.textContent = `Cảnh báo ${res.flag_count} từ nhạy cảm!`;
+    badge.className = "badge badge-red";
+    box.classList.remove("hidden");
+    box.innerHTML = res.flags
+      .map((f) => `<div>⚠️ <strong>"${f.word}"</strong>: ${f.reason} → <em>Nên đổi thành: ${f.suggestion}</em></div>`)
+      .join("");
+  }
+}
+
+function renderMultiGallery() {
+  const wrap = $("multiProductGallery");
+  wrap.innerHTML = "";
+
+  const items = [];
+  if (state.project && state.project.product_image_urls && state.project.product_image_urls.length) {
+    state.project.product_image_urls.forEach((u, idx) => {
+      items.push({ url: `${u}?t=${Date.now()}`, remoteIdx: idx });
+    });
+  } else if (state.project && state.project.product_image_url) {
+    items.push({ url: `${state.project.product_image_url}?t=${Date.now()}`, remoteIdx: 0 });
+  } else {
+    state.pendingFiles.forEach((f, idx) => {
+      items.push({ url: URL.createObjectURL(f), pendingIdx: idx });
+    });
+  }
+
+  items.forEach((item, i) => {
+    const tile = document.createElement("div");
+    tile.className = "thumb-tile";
+    tile.innerHTML = `
+      <img src="${item.url}" alt="SP #${i + 1}" />
+      <span class="thumb-idx">#${i + 1}</span>
+      <button type="button" class="thumb-del" title="Xóa ảnh này">✕</button>
+    `;
+    tile.querySelector(".thumb-del").onclick = async (e) => {
+      e.stopPropagation();
+      if (item.remoteIdx !== undefined && state.project) {
+        const updated = await api(`/api/projects/${state.project.id}/product-images/${item.remoteIdx}`, { method: "DELETE" });
+        hydrateProjectToUI(updated);
+      } else if (item.pendingIdx !== undefined) {
+        state.pendingFiles.splice(item.pendingIdx, 1);
+        renderMultiGallery();
+      }
+    };
+    wrap.appendChild(tile);
+  });
+
+  if (items.length < 6) {
+    const addBtn = document.createElement("button");
+    addBtn.type = "button";
+    addBtn.className = "add-tile";
+    addBtn.innerHTML = `<span style="font-size:22px;">+</span><span>Thêm ảnh</span>`;
+    addBtn.onclick = () => $("productFileInput").click();
+    wrap.appendChild(addBtn);
+  }
+}
+
+function updatePovLockPreview() {
+  const el = $("povLockPreview");
+  if (!el) return;
+  const key = $("inpPovSetting").value || "auto";
+  const cfg = state.povSettings[key] || state.povSettings["auto"];
+  el.textContent = cfg && cfg.layout_lock_vi
+    ? `🔒 Khóa vị trí cố định mọi cảnh: ${cfg.layout_lock_vi}`
+    : "";
+}
+
+function hydrateProjectToUI(proj) {
+  state.project = proj;
+  $("inpCategory").value = proj.category || "food";
+  $("inpPovSetting").value = proj.pov_setting || "auto";
+  updatePovLockPreview();
+  $("inpVoiceStyle").value = proj.voice_style || "female_young";
+  $("inpSceneCount").value = String(proj.scene_count || 3);
+  $("inpClipDuration").value = String(proj.clip_duration_sec || 8);
+  $("inpAspectRatio").value = proj.aspect_ratio || "9:16";
+  $("inpFlowModel").value = proj.flow_model || "omni_flash";
+  $("inpName").value = proj.name || "";
+  $("inpBrand").value = proj.brand_name || "";
+  $("inpPrice").value = proj.product_price_vnd || 129000;
+  $("inpCommission").value = proj.commission_pct || 12;
+  $("inpProps").value = proj.props_text || "";
+  $("inpDeal").value = proj.deal_text || "";
+  state.selectedTier = proj.cost_tier || "google_flow_135k";
+  renderTiers();
+  renderMultiGallery();
+
+  const sc = proj.script || {};
+  $("inpVoiceVi").value = sc.voiceover_vi || "";
+  $("inpVoiceEn").value = sc.voiceover_en || "";
+  const pp = proj.posting_pack || {};
+  $("outCaption").value = pp.caption || "";
+  $("outPinnedComment").value = pp.pinned_comment || "";
+
+  const dlFlow = $("btnDownloadFlowPack");
+  if (proj.scenes && proj.scenes.length) {
+    dlFlow.href = `/api/projects/${proj.id}/export-flow-pack`;
+    dlFlow.classList.remove("hidden");
+  } else {
+    dlFlow.classList.add("hidden");
+  }
+
+  if (proj.cost_tier === "google_flow_135k") {
+    $("inpVoiceChoice").value = "keep_clip_audio";
+  }
+
+  if (proj.output_video_url) {
+    $("finalVideoPlayer").src = `${proj.output_video_url}?t=${Date.now()}`;
+    $("emptyFinalPreview").classList.add("hidden");
+    $("btnDownloadFinal").href = proj.output_video_url;
+    $("btnDownloadFinal").classList.remove("hidden");
+    $("finalVideoInfo").textContent = `Đã chi API: ${fmtVnd(proj.actual_cost_vnd)}`;
+  } else {
+    $("finalVideoPlayer").removeAttribute("src");
+    $("emptyFinalPreview").classList.remove("hidden");
+    $("btnDownloadFinal").classList.add("hidden");
+  }
+
+  renderScenesStep2();
+  renderScenesStep3();
+  runComplianceCheck();
+  updateEstimates();
+}
+
+function renderScenesStep2() {
+  const wrap = $("scenesStep2");
+  const scenes = (state.project && state.project.scenes) || [];
+  if (!scenes.length) {
+    wrap.innerHTML = `<div class="muted">Chưa có kịch bản. Hãy bấm "Tạo Kịch Bản &amp; Xuất Bộ Prompt POV" ở Bước 1 trước.</div>`;
+    return;
+  }
+  wrap.innerHTML = "";
+  scenes.forEach((sc) => {
+    const card = document.createElement("div");
+    card.className = "scene-card";
+    const imgHtml = sc.image_url
+      ? `<img src="${sc.image_url}?t=${Date.now()}" alt="Scene ${sc.scene_index}" />`
+      : `<div class="muted small" style="padding:12px;text-align:center;">Chưa gắn ảnh</div>`;
+
+    const refBadge = sc.scene_index === 2 ? "Đính kèm Ảnh SP #2 (nếu có)" : "Đính kèm Ảnh SP #1";
+
+    card.innerHTML = `
+      <div class="row-between">
+        <strong>${sc.role}</strong>
+        <span class="badge ${sc.image_approved ? "badge-green" : "badge-amber"}">${sc.image_approved ? "Đã duyệt ✓" : "Chờ duyệt"}</span>
+      </div>
+      <div class="scene-media">${imgHtml}</div>
+      <div class="flow-box">
+        <div class="row-between">
+          <strong class="small" style="color:#93c5fd;">Prompt chuẩn Google Flow • ${refBadge}</strong>
+          <button class="btn btn-primary small-btn btn-copy-flow">📋 Copy</button>
+        </div>
+        <textarea class="sc-pflow" rows="4">${sc.prompt_flow || ""}</textarea>
+      </div>
+      <label>Chữ hiện trên màn hình (Tiếng Việt)
+        <input type="text" class="sc-cap" value="${(sc.caption_vi || "").replace(/"/g, "&quot;")}" />
+      </label>
+      <label>Prompt tạo ảnh Runware (tuỳ chọn)
+        <textarea class="sc-pimg" rows="2">${sc.prompt_image || ""}</textarea>
+      </label>
+      <div class="row-gap">
+        <button class="btn btn-secondary small-btn btn-gen-img">🖼 Tạo ảnh AI</button>
+        <label class="btn btn-ghost small-btn">📤 Tải ảnh lên (0đ)
+          <input type="file" class="inp-up-img" accept="image/*" hidden />
+        </label>
+        <button class="btn btn-primary small-btn btn-approve-img">${sc.image_approved ? "✓ Đã duyệt" : "Duyệt ảnh ✓"}</button>
+      </div>
+    `;
+
+    const copyFlowBtn = card.querySelector(".btn-copy-flow");
+    const pflowEl = card.querySelector(".sc-pflow");
+    copyFlowBtn.onclick = () => {
+      navigator.clipboard.writeText(pflowEl.value);
+      showToast(`Đã copy Prompt Cảnh ${sc.scene_index}! Dán sang labs.google/fx/tools/flow nhé.`);
+    };
+    pflowEl.addEventListener("change", async () => {
+      await api(`/api/projects/${state.project.id}/scenes/${sc.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt_flow: pflowEl.value }),
+      });
+    });
+
+    const capEl = card.querySelector(".sc-cap");
+    capEl.addEventListener("change", async () => {
+      const updated = await api(`/api/projects/${state.project.id}/scenes/${sc.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ caption_vi: capEl.value }),
+      });
+      hydrateProjectToUI(updated);
+    });
+
+    const pimgEl = card.querySelector(".sc-pimg");
+    pimgEl.addEventListener("change", async () => {
+      await api(`/api/projects/${state.project.id}/scenes/${sc.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt_image: pimgEl.value }),
+      });
+    });
+
+    card.querySelector(".btn-gen-img").onclick = async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      btn.textContent = "Đang vẽ...";
+      try {
+        await api(`/api/projects/${state.project.id}/scenes/${sc.id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt_image: pimgEl.value }),
+        });
+        const updated = await api(`/api/projects/${state.project.id}/scenes/${sc.id}/generate-image`, { method: "POST" });
+        hydrateProjectToUI(updated);
+        refreshGlobalStats();
+        showToast(`Đã tạo xong ảnh Cảnh ${sc.scene_index}!`);
+      } catch (err) {
+        showToast(err.message, 5000);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "🖼 Tạo ảnh AI";
+      }
+    };
+
+    card.querySelector(".inp-up-img").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const fd = new FormData();
+      fd.append("file", file);
+      const updated = await api(`/api/projects/${state.project.id}/scenes/${sc.id}/upload-image`, {
+        method: "POST",
+        body: fd,
+      });
+      hydrateProjectToUI(updated);
+      showToast(`Đã tải ảnh Cảnh ${sc.scene_index} (0đ)!`);
+    });
+
+    card.querySelector(".btn-approve-img").onclick = async () => {
+      const updated = await api(`/api/projects/${state.project.id}/scenes/${sc.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ image_approved: 1 }),
+      });
+      hydrateProjectToUI(updated);
+    };
+
+    wrap.appendChild(card);
+  });
+}
+
+function renderScenesStep3() {
+  const wrap = $("scenesStep3");
+  const scenes = (state.project && state.project.scenes) || [];
+  if (!scenes.length) {
+    wrap.innerHTML = `<div class="muted">Chưa có cảnh nào.</div>`;
+    return;
+  }
+  wrap.innerHTML = "";
+  scenes.forEach((sc) => {
+    const modeBadges = {
+      ai_video: "Runware AI Video (trả phí)",
+      ken_burns_0d: "Ken Burns Zoom (0đ) hoặc Nạp clip Flow",
+      reverse_scene1: "Tua ngược Cảnh 1 (0đ)",
+    };
+    const card = document.createElement("div");
+    card.className = "scene-card";
+    const mediaHtml = sc.video_url
+      ? `<video src="${sc.video_url}?t=${Date.now()}" controls playsinline></video>`
+      : (sc.image_url ? `<img src="${sc.image_url}?t=${Date.now()}" />` : `<div class="muted small">Chưa có clip</div>`);
+
+    card.innerHTML = `
+      <div class="row-between">
+        <strong>Cảnh ${sc.scene_index} (${sc.duration_sec}s)</strong>
+        <span class="badge ${sc.video_status === "done" ? "badge-green" : "badge-amber"}">${sc.video_status === "done" ? "Xong ✓" : sc.video_status}</span>
+      </div>
+      <div class="muted small">${modeBadges[sc.render_mode] || sc.render_mode} • Đã chi: <strong>${fmtVnd(sc.cost_vnd)}</strong></div>
+      <div class="scene-media">${mediaHtml}</div>
+      <label>Chế độ render nếu chưa nạp clip ngoài
+        <select class="sc-rmode">
+          <option value="ken_burns_0d" ${sc.render_mode === "ken_burns_0d" ? "selected" : ""}>Ảnh động Ken Burns (0đ)</option>
+          <option value="ai_video" ${sc.render_mode === "ai_video" ? "selected" : ""}>Render AI Video (Runware)</option>
+          <option value="reverse_scene1" ${sc.render_mode === "reverse_scene1" ? "selected" : ""}>Tua ngược Cảnh 1 (0đ)</option>
+        </select>
+      </label>
+      <div class="row-gap">
+        <label class="btn btn-primary small-btn">📤 Nạp clip Flow / Quay tay
+          <input type="file" class="inp-up-vid" accept="video/*" hidden />
+        </label>
+        <button class="btn btn-secondary small-btn btn-render-sc">▶ Render tự động</button>
+        ${sc.video_url
+          ? `<a class="btn btn-secondary small-btn" href="/api/projects/${state.project.id}/scenes/${sc.id}/last-frame?t=${Date.now()}" download="scene_${sc.scene_index}_last_frame.png" title="Tách đúng khung hình cuối 1080×1920 để nạp làm ảnh đầu Cảnh ${sc.scene_index + 1} trên Google Flow (Frames to Video)">${sc.scene_index < scenes.length ? `📸 Tách ảnh cuối (→ Cảnh ${sc.scene_index + 1})` : "📸 Tách ảnh cuối"}</a>`
+          : ""}
+      </div>
+    `;
+
+    card.querySelector(".sc-rmode").addEventListener("change", async (e) => {
+      const updated = await api(`/api/projects/${state.project.id}/scenes/${sc.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ render_mode: e.target.value }),
+      });
+      hydrateProjectToUI(updated);
+    });
+    card.querySelector(".btn-render-sc").onclick = async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      btn.textContent = "Đang render...";
+      try {
+        const updated = await api(`/api/projects/${state.project.id}/scenes/${sc.id}/generate-video`, { method: "POST" });
+        hydrateProjectToUI(updated);
+        refreshGlobalStats();
+        refreshProjectList();
+        showToast(`Xong Cảnh ${sc.scene_index}!`);
+      } catch (err) {
+        showToast(err.message, 5500);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "▶ Render tự động";
+      }
+    };
+    card.querySelector(".inp-up-vid").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const fd = new FormData();
+      fd.append("file", file);
+      showToast(`Đang chuẩn hóa & giữ âm thanh gốc Cảnh ${sc.scene_index}...`);
+      const updated = await api(`/api/projects/${state.project.id}/scenes/${sc.id}/upload-video`, {
+        method: "POST",
+        body: fd,
+      });
+      hydrateProjectToUI(updated);
+      showToast(`Đã nạp clip Cảnh ${sc.scene_index} (0đ, giữ nguyên tiếng gốc)!`);
+    });
+    wrap.appendChild(card);
+  });
+}
+
+async function ensureProjectSaved() {
+  const mode = state.selectedTier === "mixed_pipeline"
+    ? "mixed_pipeline"
+    : (state.selectedTier === "zero_cost" ? "zero_cost" : (state.selectedTier === "google_flow_135k" ? "google_flow_135k" : "anua_tvc"));
+  const payload = {
+    name: $("inpName").value.trim() || "Sản phẩm POV mới",
+    brand_name: $("inpBrand").value.trim() || "Brand",
+    category: $("inpCategory").value,
+    pov_setting: $("inpPovSetting").value,
+    voice_style: $("inpVoiceStyle").value,
+    scene_count: Number($("inpSceneCount").value || 3),
+    clip_duration_sec: Number($("inpClipDuration").value || 8),
+    aspect_ratio: $("inpAspectRatio").value || "9:16",
+    flow_model: $("inpFlowModel").value || "omni_flash",
+    mode,
+    cost_tier: state.selectedTier,
+    product_price_vnd: Number($("inpPrice").value || 129000),
+    commission_pct: Number($("inpCommission").value || 12),
+    theme_color: "sky",
+    props_text: $("inpProps").value.trim(),
+    deal_text: $("inpDeal").value.trim(),
+  };
+
+  let proj;
+  if (!state.project) {
+    proj = await api("/api/projects", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+  } else {
+    proj = await api(`/api/projects/${state.project.id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+  }
+
+  if (state.pendingFiles.length) {
+    const fd = new FormData();
+    state.pendingFiles.slice(0, 6).forEach((f) => fd.append("files", f));
+    proj = await api(`/api/projects/${proj.id}/upload-products`, { method: "POST", body: fd });
+    state.pendingFiles = [];
+  }
+  state.project = proj;
+  return proj;
+}
+
+async function init() {
+  const health = await api("/api/health");
+  state.categories = health.categories || {};
+  state.povSettings = health.pov_settings || {};
+  state.voiceStyles = health.voice_styles || {};
+  state.flowModels = health.flow_models || {};
+  state.tiers = health.cost_tiers || {};
+
+  populateSelects();
+  renderTiers();
+  renderMultiGallery();
+  await updateEstimates();
+  await refreshGlobalStats();
+  await refreshProjectList();
+
+  $("inpCategory").onchange = (e) => {
+    const cat = state.categories[e.target.value];
+    if (!cat || state.project) return;
+    $("inpName").value = cat.example_name;
+    $("inpProps").value = cat.example_props;
+    $("inpDeal").value = cat.example_deal;
+    showToast(`Đã nạp mẫu POV ngành: ${cat.label}`);
+  };
+
+  ["inpSceneCount", "inpClipDuration", "inpAspectRatio"].forEach((id) => {
+    $(id).addEventListener("change", updateEstimates);
+  });
+  $("inpPovSetting").addEventListener("change", updatePovLockPreview);
+
+  document.querySelectorAll(".step-tab").forEach((b) => {
+    b.onclick = () => switchStep(b.dataset.step);
+  });
+
+  ["inpPrice", "inpCommission", "winPain", "winVisual"].forEach((id) => {
+    $(id).addEventListener("input", updateEstimates);
+  });
+
+  ["inpVoiceVi", "inpDeal", "outCaption", "outPinnedComment"].forEach((id) => {
+    $(id).addEventListener("input", runComplianceCheck);
+  });
+
+  $("productFileInput").onchange = async (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (!files.length) return;
+    if (state.project) {
+      const fd = new FormData();
+      files.forEach((f) => fd.append("files", f));
+      const updated = await api(`/api/projects/${state.project.id}/upload-products`, { method: "POST", body: fd });
+      hydrateProjectToUI(updated);
+      showToast(`Đã thêm ${files.length} ảnh vào danh sách sản phẩm!`);
+    } else {
+      state.pendingFiles = [...state.pendingFiles, ...files].slice(0, 6);
+      renderMultiGallery();
+      showToast(`Đã chọn ${state.pendingFiles.length} ảnh sản phẩm!`);
+    }
+  };
+
+  $("btnGeneratePlan").onclick = async () => {
+    const btn = $("btnGeneratePlan");
+    btn.disabled = true;
+    btn.textContent = "Đang viết kịch bản & Prompt POV...";
+    try {
+      const proj = await ensureProjectSaved();
+      const planned = await api(`/api/projects/${proj.id}/generate-plan`, { method: "POST" });
+      hydrateProjectToUI(planned);
+      await refreshProjectList();
+      switchStep(2);
+      showToast("Đã xuất bộ Prompt POV chuẩn Google Flow!");
+    } catch (err) {
+      showToast(err.message, 5000);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "✨ Tạo Kịch Bản & Xuất Bộ Prompt POV →";
+    }
+  };
+
+  $("btnCopyAllFlow").onclick = () => {
+    if (!state.project || !state.project.scenes || !state.project.scenes.length) return;
+    const text = state.project.scenes
+      .map((sc) => `=== ${sc.role} ===\n${sc.prompt_flow || ""}`)
+      .join("\n\n");
+    navigator.clipboard.writeText(text);
+    showToast("Đã copy toàn bộ Prompt tất cả các cảnh!");
+  };
+
+  $("btnRenderAllScenes").onclick = async () => {
+    if (!state.project) return;
+    for (const sc of state.project.scenes) {
+      const fresh = state.project.scenes.find((x) => x.id === sc.id);
+      if (!fresh || fresh.video_status === "done") continue;
+      try {
+        showToast(`Đang render Cảnh ${fresh.scene_index}...`);
+        const updated = await api(`/api/projects/${state.project.id}/scenes/${fresh.id}/generate-video`, { method: "POST" });
+        hydrateProjectToUI(updated);
+      } catch (err) {
+        showToast(`Cảnh ${fresh.scene_index}: ${err.message}`, 5500);
+        break;
+      }
+    }
+    refreshGlobalStats();
+    refreshProjectList();
+  };
+
+  $("btnGoStep3").onclick = () => switchStep(3);
+  $("btnGoStep4").onclick = () => switchStep(4);
+
+  $("bgmFileInput").onchange = async (e) => {
+    if (!state.project) return showToast("Hãy tạo dự án ở Bước 1 trước.");
+    const file = e.target.files[0];
+    if (!file) return;
+    const fd = new FormData();
+    fd.append("file", file);
+    await api(`/api/projects/${state.project.id}/upload-bgm`, { method: "POST", body: fd });
+    $("inpBgmChoice").value = "custom";
+    showToast("Đã tải nhạc nền riêng thành công!");
+  };
+
+  $("btnRenderFinal").onclick = async () => {
+    if (!state.project) return;
+    const btn = $("btnRenderFinal");
+    btn.disabled = true;
+    btn.textContent = "Đang ghép video 9:16 + âm thanh (0đ)...";
+    try {
+      const voiceOpt = $("inpVoiceChoice").value;
+      const voText = voiceOpt.startsWith("en-") ? $("inpVoiceEn").value : $("inpVoiceVi").value;
+      const updated = await api(`/api/projects/${state.project.id}/render-final`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          voice_option: voiceOpt,
+          voice_text: voText,
+          bgm_choice: $("inpBgmChoice").value,
+          anti_duplicate: $("chkAntiDup").checked,
+          keep_clip_audio: voiceOpt === "keep_clip_audio",
+        }),
+      });
+      hydrateProjectToUI(updated);
+      refreshProjectList();
+      const p = updated.final_probe || {};
+      const ar = updated.audio_report || {};
+      const reportBox = $("audioReportBox");
+      reportBox.classList.remove("hidden", "warn");
+      if (!ar.keep_clip_audio && voiceOpt !== "none" && !ar.voiceover_ok) {
+        reportBox.classList.add("warn");
+        reportBox.textContent = `⚠️ Giọng đọc Edge-TTS gặp lỗi mạng (${ar.voiceover_reason}) nên video chỉ có nhạc nền (${ar.final_mean_db} dB).`;
+      } else {
+        const voStatus = ar.keep_clip_audio
+          ? "Giữ giọng nói gốc trong clip ✓"
+          : (ar.voiceover_ok ? `Giọng đọc Edge-TTS ✓ (${Math.round((ar.voiceover_bytes || 0) / 1024)} KB)` : "Chỉ nhạc nền");
+        reportBox.textContent = `🔊 ${voStatus} • Âm lượng trung bình: ${ar.final_mean_db ?? "?"} dB (Rõ nét)`;
+      }
+      $("finalVideoInfo").textContent = `${p.width}×${p.height} • ${p.duration}s • Chi API: ${fmtVnd(updated.actual_cost_vnd)}`;
+      showToast("Xuất video TikTok 9:16 thành công!");
+    } catch (err) {
+      showToast(err.message, 5500);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "🚀 Xuất Video TikTok 9:16 (1080×1920) — 0đ";
+    }
+  };
+
+  $("chkSafeZone").onchange = (e) => {
+    $("safeZoneOverlay").classList.toggle("hidden", !e.target.checked);
+  };
+
+  $("btnCopyCaption").onclick = () => {
+    navigator.clipboard.writeText($("outCaption").value);
+    showToast("Đã copy Caption!");
+  };
+  $("btnCopyComment").onclick = () => {
+    navigator.clipboard.writeText($("outPinnedComment").value);
+    showToast("Đã copy Bình luận ghim!");
+  };
+
+  $("projectSelector").onchange = async (e) => {
+    if (!e.target.value) {
+      state.project = null;
+      state.pendingFiles = [];
+      renderMultiGallery();
+      switchStep(1);
+      return;
+    }
+    const proj = await api(`/api/projects/${e.target.value}`);
+    hydrateProjectToUI(proj);
+    showToast(`Đã mở lại dự án: ${proj.name}`);
+  };
+  $("btnNewProject").onclick = () => {
+    state.project = null;
+    state.pendingFiles = [];
+    renderMultiGallery();
+    $("projectSelector").value = "";
+    switchStep(1);
+    showToast("Sẵn sàng tạo dự án POV mới!");
+  };
+
+  // Settings Modal
+  $("btnOpenSettings").onclick = async () => {
+    const s = await api("/api/settings");
+    $("statusRunware").textContent = s.has_runware_api_key ? `(Đã lưu: ${s.runware_api_key_masked})` : "(Chưa có)";
+    $("statusGemini").textContent = s.has_gemini_api_key ? `(Đã lưu: ${s.gemini_api_key_masked})` : "(Chưa có)";
+    $("statusPexels").textContent = s.has_pexels_api_key ? `(Đã lưu: ${s.pexels_api_key_masked})` : "(Chưa có)";
+    $("setImgModel").value = s.runware_image_model || "bfl:flux@3-image-klein";
+    $("setVidLite").value = s.runware_video_model_lite || "minimax:4@1";
+    $("setVidStd").value = s.runware_video_model_standard || "alibaba:wan@2.2";
+    $("setRate").value = s.usd_vnd_rate || 25500;
+    $("settingsModal").classList.remove("hidden");
+  };
+  $("btnCloseSettings").onclick = () => $("settingsModal").classList.add("hidden");
+  $("btnSaveSettings").onclick = async () => {
+    const payload = {
+      runware_image_model: $("setImgModel").value.trim(),
+      runware_video_model_lite: $("setVidLite").value.trim(),
+      runware_video_model_standard: $("setVidStd").value.trim(),
+      usd_vnd_rate: Number($("setRate").value || 25500),
+    };
+    if ($("setRunwareKey").value.trim()) payload.runware_api_key = $("setRunwareKey").value.trim();
+    if ($("setGeminiKey").value.trim()) payload.gemini_api_key = $("setGeminiKey").value.trim();
+    if ($("setPexelsKey").value.trim()) payload.pexels_api_key = $("setPexelsKey").value.trim();
+    await api("/api/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    $("setRunwareKey").value = "";
+    $("setGeminiKey").value = "";
+    $("setPexelsKey").value = "";
+    $("settingsModal").classList.add("hidden");
+    updateEstimates();
+    showToast("Đã lưu cài đặt API thành công!");
+  };
+
+  // Pexels Modal
+  $("btnOpenPexels").onclick = () => {
+    const sel = $("pexelsTargetScene");
+    sel.innerHTML = "";
+    ((state.project && state.project.scenes) || []).forEach((s) => {
+      const opt = document.createElement("option");
+      opt.value = s.id;
+      opt.textContent = `Gắn vào Cảnh ${s.scene_index}`;
+      sel.appendChild(opt);
+    });
+    $("pexelsModal").classList.remove("hidden");
+  };
+  $("btnClosePexels").onclick = () => $("pexelsModal").classList.add("hidden");
+  $("btnSearchPexels").onclick = async () => {
+    const q = encodeURIComponent($("pexelsQuery").value.trim() || "food dessert");
+    const res = await api(`/api/stock/search?q=${q}`);
+    const grid = $("pexelsResults");
+    if (!res.videos.length) {
+      grid.innerHTML = `<div class="muted">${res.note || "Không tìm thấy clip."}</div>`;
+      return;
+    }
+    grid.innerHTML = "";
+    res.videos.forEach((v) => {
+      const item = document.createElement("div");
+      item.className = "pexels-item";
+      item.innerHTML = `
+        <img src="${v.image}" />
+        <div class="small muted mt-8">${v.duration}s (${v.width}×${v.height})</div>
+        <button class="btn btn-primary small-btn mt-8 full-btn">Dùng clip này (0đ)</button>
+      `;
+      item.querySelector("button").onclick = async () => {
+        const sid = $("pexelsTargetScene").value;
+        if (!state.project || !sid) return;
+        const updated = await api(
+          `/api/projects/${state.project.id}/scenes/${sid}/import-stock?url=${encodeURIComponent(v.download_url)}`,
+          { method: "POST" }
+        );
+        hydrateProjectToUI(updated);
+        $("pexelsModal").classList.add("hidden");
+        showToast("Đã nhập clip Pexels 0đ thành công!");
+      };
+      grid.appendChild(item);
+    });
+  };
+}
+
+init().catch((err) => showToast("Lỗi khởi tạo: " + err.message, 6000));

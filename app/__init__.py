@@ -1,0 +1,1 @@
+"""AffiliStudio application package."""

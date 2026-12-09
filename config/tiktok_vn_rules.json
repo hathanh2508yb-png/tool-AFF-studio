@@ -1,0 +1,142 @@
+{
+  "version": "2026.1",
+  "banned_rules": [
+    {
+      "pattern": "trị dứt điểm",
+      "severity": "high",
+      "reason": "Cam kết điều trị bệnh lý — vi phạm nặng chính sách mỹ phẩm/TPCN trên TikTok Shop VN.",
+      "suggestion": "hỗ trợ cải thiện / hỗ trợ làm dịu"
+    },
+    {
+      "pattern": "chữa khỏi",
+      "severity": "high",
+      "reason": "Khẳng định tác dụng như thuốc chữa bệnh — dễ bị khóa giỏ hàng.",
+      "suggestion": "hỗ trợ chăm sóc / giúp giảm cảm giác"
+    },
+    {
+      "pattern": "100%",
+      "severity": "high",
+      "reason": "Khẳng định hiệu quả tuyệt đối 100% bị TikTok đánh dấu quảng cáo sai sự thật.",
+      "suggestion": "rõ rệt sau khi dùng đều / được nhiều bạn phản hồi tốt"
+    },
+    {
+      "pattern": "tuyệt đối",
+      "severity": "medium",
+      "reason": "Từ ngữ khẳng định tuyệt đối dễ dính gậy nội dung.",
+      "suggestion": "đáng kể / rõ ràng"
+    },
+    {
+      "pattern": "cam kết",
+      "severity": "medium",
+      "reason": "Dễ bị xét là cam kết hiệu quả ngoài thông số nhà sản xuất.",
+      "suggestion": "trải nghiệm thực tế / theo cảm nhận cá nhân"
+    },
+    {
+      "pattern": "rẻ nhất",
+      "severity": "high",
+      "reason": "So sánh nhất ('rẻ nhất', 'tốt nhất', 'số 1') bị cấm trong quảng cáo TMĐT VN.",
+      "suggestion": "giá hời / deal mềm / giá đang trợ giá"
+    },
+    {
+      "pattern": "tốt nhất",
+      "severity": "high",
+      "reason": "Từ ngữ so sánh nhất không có chứng nhận hợp pháp sẽ bị bóp tương tác.",
+      "suggestion": "rất đáng thử / hợp với da dầu mụn"
+    },
+    {
+      "pattern": "số 1",
+      "severity": "high",
+      "reason": "Từ ngữ so sánh nhất ('số 1') dễ bị từ chối gắn sản phẩm.",
+      "suggestion": "được ưa chuộng / top bán chạy"
+    },
+    {
+      "pattern": "shopee",
+      "severity": "high",
+      "reason": "Nhắc tên sàn đối thủ trong video TikTok khiến thuật toán bóp view nặng.",
+      "suggestion": "giỏ hàng góc trái / sàn cam (nếu thật sự cần) hoặc bỏ hẳn"
+    },
+    {
+      "pattern": "lazada",
+      "severity": "high",
+      "reason": "Nhắc tên sàn đối thủ bị TikTok hạn chế phân phối.",
+      "suggestion": "giỏ hàng góc trái"
+    },
+    {
+      "pattern": "inbox",
+      "severity": "medium",
+      "reason": "Kêu gọi giao dịch ngoài sàn có thể làm giảm điểm tiếp cận TikTok Shop.",
+      "suggestion": "bấm ngay giỏ hàng màu vàng góc trái"
+    },
+    {
+      "pattern": "zalo",
+      "severity": "high",
+      "reason": "Điều hướng người dùng ra ngoài nền tảng TikTok.",
+      "suggestion": "bấm giỏ hàng góc trái màn hình"
+    },
+    {
+      "pattern": "hoàn tiền",
+      "severity": "medium",
+      "reason": "Hứa hẹn hoàn tiền cá nhân dễ bị quét khi không thuộc chính sách shop.",
+      "suggestion": "mua tại gian hàng chính hãng có bảo hành sàn"
+    },
+    {
+      "pattern": "trắng bật tông sau 1 đêm",
+      "severity": "high",
+      "reason": "Phóng đại công dụng tức thì phi thực tế.",
+      "suggestion": "giúp da sáng mịn đều màu dần khi kiên trì dùng"
+    },
+    {
+      "pattern": "dứt điểm mụn",
+      "severity": "high",
+      "reason": "Từ 'dứt điểm' gắn với bệnh lý da liễu dễ bị gỡ giỏ.",
+      "suggestion": "hỗ trợ giảm mụn / kiềm dầu dịu nhẹ"
+    }
+  ],
+  "hook_templates": [
+    {
+      "id": "deal_shock",
+      "name": "Săn Deal Góc Trái (kiểu 329 🐟)",
+      "template": "{price_short} 🐟 lụm dùm t:)) Chai {brand} này đang trợ giá sâu ở giỏ hàng góc trái nè!"
+    },
+    {
+      "id": "sensory_tvc",
+      "name": "Cảm Giác Da / TVC Mỹ Phẩm (kiểu Anua)",
+      "template": "Làn da cảm nhận trước tiên… Nhẹ tênh, căng bóng cùng {product_name}."
+    },
+    {
+      "id": "pas_pain",
+      "name": "PAS — Đánh Trúng Nỗi Đau (từ tody-agent)",
+      "template": "Ai hay bị {pain_point} thì dừng lại 3 giây xem chai {product_name} này nha, nhìn kết cấu là mê liền!"
+    },
+    {
+      "id": "before_after",
+      "name": "So Sánh Kết Quả Nhanh",
+      "template": "Kiên trì 2 tuần với {product_name}, nền da mịn mướt thấy rõ mà giá chỉ tầm {price_short}."
+    },
+    {
+      "id": "unbox_pov",
+      "name": "Góc Nhìn Thứ Nhất POV Bắt Trend",
+      "template": "Test thử {product_name} bản mới xem có đáng tiền như lời đồn không nhé!"
+    }
+  ],
+  "cro_frameworks": {
+    "anua_tvc": [
+      "Cảnh 1 (0-4s): Tay nhấc sản phẩm khỏi bàn nắng ấm + nguyên liệu tự nhiên",
+      "Cảnh 2 (4-10s): Người mẫu dùng/thoa sản phẩm trực tiếp lên da",
+      "Cảnh 3 (10-14s): Cận cảnh kết quả da căng bóng / chi tiết sản phẩm",
+      "Cảnh 4 (14-19.5s): Tua ngược đặt sản phẩm xuống + làn khói màu chủ đạo + logo & giá deal"
+    ],
+    "pas_45": [
+      "Hook (0-3s): Gọi thẳng nỗi đau khách hàng + hình ảnh cận sản phẩm",
+      "Problem (3-7s): Mô tả tình trạng khó chịu thường gặp",
+      "Solution (7-14s): Hero shot AI của sản phẩm giải quyết vấn đề",
+      "CTA (14-19s): Chữ giá deal + chỉ giỏ hàng góc trái"
+    ],
+    "aida": [
+      "Attention (0-3s): Hình ảnh bắt mắt + deal sốc",
+      "Interest (3-8s): Thành phần / điểm nổi bật của sản phẩm",
+      "Desire (8-14s): Trải nghiệm dùng thật / da đẹp lên",
+      "Action (14-19s): Chốt đơn tại giỏ hàng góc trái"
+    ]
+  }
+}
