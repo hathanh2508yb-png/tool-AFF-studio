@@ -410,3 +410,41 @@ def test_14_control_center_removed_backed_up_and_subscription_guards_intact() ->
     assert DEFAULT_CONFIG["approval_timeout_seconds"] == 1800
     assert DEFAULT_CONFIG["auto_merge_main"] is False
     assert DEFAULT_CONFIG["extra_budget_vnd"] == 0
+
+
+def test_15_orchestrator_blocks_on_empty_or_invalid_so1_review(tmp_path: Path) -> None:
+    for idx, bad_res in enumerate(({}, {"decision": "", "summary": ""}, {"decision": "MAYBE", "summary": "unclear"})):
+        clock = FakeClock()
+        repo, bare, _, head_sha = _setup_temp_bridge_repo(tmp_path / f"invalid_rev_{idx}")
+        orch = AutonomousBridgeOrchestrator(
+            repo,
+            clock=clock,
+            allowed_remotes=[str(bare)],
+            allowed_authors=["hathanh2508yb-png"],
+            subscription_checker=lambda: {"ok": True, "quota_exhausted": False},
+            so1_runner=lambda **kw: bad_res,  # type: ignore[return-value]
+            objective_verifier=lambda wt, tid: {"ok": True, "test_summary": "pytest ok"},
+        )
+        assert orch.register_verified_handover("TASK-TRIAL-001", "antigravity/task-trial-001", head_sha)["ok"] is True
+        clock.advance(1800)
+        res = orch.tick()
+        assert res["action"] == "blocked_invalid_review"
+        assert res["status"] == "BLOCKED"
+        assert orch.storage.get_state()["status"] == "BLOCKED"
+        assert orch.storage.get_state()["so1_status"] == "BLOCKED"
+
+    # Even if SỐ 1 writes APPROVED, missing objective test confirmation MUST still block!
+    repo_nt, bare_nt, _, head_nt = _setup_temp_bridge_repo(tmp_path / "invalid_no_test")
+    orch_no_test = AutonomousBridgeOrchestrator(
+        repo_nt,
+        clock=FakeClock(),
+        allowed_remotes=[str(bare_nt)],
+        allowed_authors=["hathanh2508yb-png"],
+        subscription_checker=lambda: {"ok": True, "quota_exhausted": False},
+        so1_runner=lambda **kw: {"decision": "APPROVED", "summary": "DECISION: APPROVED"},
+        objective_verifier=lambda wt, tid: {"ok": False, "reason": "pytest failed", "test_summary": ""},
+    )
+    assert orch_no_test.register_verified_handover("TASK-TRIAL-001", "antigravity/task-trial-001", head_nt)["ok"] is True
+    snap_nt = orch_no_test.boss_approve_now("Kiểm định không bằng chứng")
+    assert snap_nt["state"]["status"] == "BLOCKED"
+    assert snap_nt["state"]["so1_status"] == "BLOCKED"

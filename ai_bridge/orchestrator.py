@@ -151,7 +151,15 @@ class AutonomousBridgeOrchestrator:
             raise QuotaExhaustedError(txt or proc.stderr)
         if proc.returncode != 0 and not txt:
             raise RuntimeError(f"SỐ 1 Codex lỗi: {proc.stderr[:300]}")
-        decision = "APPROVED" if ("DECISION: APPROVED" in txt.upper() and objective_result.get("ok")) else "CHANGES_REQUESTED"
+        upper_txt = txt.upper()
+        has_approved = "DECISION: APPROVED" in upper_txt
+        has_changes = "DECISION: CHANGES_REQUESTED" in upper_txt
+        if not txt or (has_approved and has_changes) or (not has_approved and not has_changes):
+            decision = "INVALID"
+        elif has_approved:
+            decision = "APPROVED"
+        else:
+            decision = "CHANGES_REQUESTED"
         return {"decision": decision, "summary": txt}
 
     def _default_so2_runner(
@@ -595,12 +603,46 @@ class AutonomousBridgeOrchestrator:
                 )
                 return {"action": "quota_exhausted", "state": upd}
 
-            # Objective gate overrides blind AI optimism: cannot APPROVE if objective checks failed!
-            decision = str(so1_res.get("decision", "CHANGES_REQUESTED")).upper()
-            if not obj_res.get("ok"):
-                decision = "CHANGES_REQUESTED"
+            # Strict validation: empty, missing, or invalid verdict MUST halt in BLOCKED (never default to APPROVED)
+            if not isinstance(so1_res, dict):
+                raw_decision = "EMPTY"
+                summary_txt = ""
+            else:
+                raw_decision = str(so1_res.get("decision") or "").strip().upper()
+                summary_txt = str(so1_res.get("summary") or "").strip()
 
-            summary_txt = str(so1_res.get("summary", ""))
+            if raw_decision not in ("APPROVED", "CHANGES_REQUESTED"):
+                upd = self.storage.update_state(
+                    {
+                        "status": "BLOCKED",
+                        "so1_status": "BLOCKED",
+                        "last_error": f"Kết quả kiểm định không hợp lệ hoặc rỗng ({raw_decision or 'EMPTY'}) — dừng ở BLOCKED.",
+                        "current_step": "BLOCKED: Dữ liệu kiểm định không hợp lệ.",
+                    },
+                    now_epoch=now,
+                )
+                self.storage.append_event("SECURITY", "ERROR", upd["last_error"], task_id=task_id, commit_sha=commit_sha, now_epoch=now)
+                return {"action": "blocked_invalid_review", "status": "BLOCKED", "state": upd}
+
+            commit_type = _git(wt, ["cat-file", "-t", commit_sha]).stdout.strip() if commit_sha else ""
+            test_summary = str(obj_res.get("test_summary") or "").strip()
+            if raw_decision == "APPROVED" and (not obj_res.get("ok") or not test_summary or commit_type != "commit"):
+                upd = self.storage.update_state(
+                    {
+                        "status": "BLOCKED",
+                        "so1_status": "BLOCKED",
+                        "last_error": (
+                            f"Từ chối APPROVED {task_id}: thiếu bằng chứng kiểm thử đạt hoặc commit không hợp lệ "
+                            f"(obj_ok={obj_res.get('ok')}, commit_type={commit_type or 'missing'})."
+                        ),
+                        "current_step": "BLOCKED: Không đủ bằng chứng kiểm thử/commit để nghiệm thu.",
+                    },
+                    now_epoch=now,
+                )
+                self.storage.append_event("SECURITY", "ERROR", upd["last_error"], task_id=task_id, commit_sha=commit_sha, now_epoch=now)
+                return {"action": "blocked_invalid_review", "status": "BLOCKED", "state": upd}
+
+            decision = raw_decision
             bad_cmd = self._has_out_of_scope_command(summary_txt)
             if bad_cmd:
                 upd = self.storage.update_state(

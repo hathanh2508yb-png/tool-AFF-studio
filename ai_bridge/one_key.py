@@ -54,6 +54,8 @@ VALID_SHARED_STATUSES: tuple[str, ...] = (
     "IDLE",
 )
 
+VALID_REVIEW_VERDICTS: tuple[str, ...] = ("APPROVED", "CHANGES_REQUESTED")
+
 CONCISE_REPORT_SECTIONS: tuple[str, ...] = (
     "Mã nhiệm vụ",
     "Vấn đề đã xử lý",
@@ -513,6 +515,179 @@ def _apply_latest_three_to_shared(repo_root: Path, data: dict[str, str]) -> dict
     return data
 
 
+def _commit_exists_in_repo(repo_root: Path, sha: str) -> str | None:
+    cleaned = (sha or "").strip()
+    if not re.fullmatch(r"[0-9a-fA-F]{7,40}", cleaned):
+        return None
+    chk = _git(repo_root, "cat-file", "-t", cleaned, check=False)
+    if chk.returncode != 0 or chk.stdout.strip() != "commit":
+        return None
+    full = _git(repo_root, "rev-parse", cleaned, check=False)
+    return full.stdout.strip() if full.returncode == 0 else None
+
+
+def _is_ancestor_commit(repo_root: Path, ancestor: str, descendant: str) -> bool:
+    return _git(repo_root, "merge-base", "--is-ancestor", ancestor, descendant, check=False).returncode == 0
+
+
+def _find_latest_test_result_file(repo_root: Path, task_id: str) -> Path | None:
+    tr_dir = repo_root / "AI_COLLABORATION" / "test_results"
+    if not tr_dir.is_dir():
+        return None
+    candidates = sorted(tr_dir.glob(f"{task_id}_TEST*.md"))
+    if not candidates:
+        return None
+
+    def _rev_key(p: Path) -> tuple[int, str]:
+        m = re.search(r"_TEST(?:_r(\d+))?\.md$", p.name)
+        return (int(m.group(1)) if (m and m.group(1)) else 1, p.name)
+
+    return max(candidates, key=_rev_key)
+
+
+def _find_latest_response_file(repo_root: Path, task_id: str) -> dict[str, Any] | None:
+    resp_dir = repo_root / "AI_COLLABORATION" / "responses"
+    if not resp_dir.is_dir():
+        return None
+    candidates = sorted(resp_dir.glob(f"{task_id}_RESPONSE*.md"))
+    if not candidates:
+        return None
+    metas = [parse_response_metadata(p, repo_root=repo_root) for p in candidates if p.is_file()]
+    if not metas:
+        return None
+    return max(metas, key=lambda m: (int(m.get("revision") or 1), str(m.get("end_time") or ""), str(m.get("path") or "")))
+
+
+def _validate_test_evidence(repo_root: Path, task_id: str, extra_evidence: str = "") -> tuple[bool, str]:
+    test_file = _find_latest_test_result_file(repo_root, task_id)
+    if test_file is None:
+        return False, f"Missing test results file for {task_id}."
+    try:
+        txt = test_file.read_text(encoding="utf-8", errors="ignore").strip()
+    except OSError:
+        return False, f"Unreadable test results file for {task_id}."
+    if not txt:
+        return False, f"Empty test results file for {task_id}."
+
+    combined = f"{txt}\n{extra_evidence or ''}"
+    fail_hit = (
+        re.search(r"(?m)^.*\b(?:FAILED|TEST_FAILED)\b", combined)
+        or re.search(r"\b[1-9]\d*\s+failed\b", combined, re.IGNORECASE)
+        or re.search(r"\b0\s+passed\b", combined, re.IGNORECASE)
+        or re.search(r"(?i)\bstatus:\s*[\"']?FAIL", combined)
+    )
+    if fail_hit:
+        return False, f"Test evidence for {task_id} contains failure markers."
+
+    pass_hit = re.search(r"\b(?:PASSED|PASS|passed|0 failed)\b", combined, re.IGNORECASE)
+    if not pass_hit:
+        return False, f"Test evidence for {task_id} lacks explicit passing confirmation."
+
+    return True, f"{test_file.name}: verified passing"
+
+
+def _has_handover_for_base_commit(repo_root: Path, task_id: str, base_commit: str) -> bool:
+    resp_dir = repo_root / "AI_COLLABORATION" / "responses"
+    if not resp_dir.is_dir() or not base_commit:
+        return False
+    base_low = base_commit.strip().lower()
+    for p in sorted(resp_dir.glob(f"{task_id}_RESPONSE*.md")):
+        if not p.is_file():
+            continue
+        base_val = ""
+        status_val = ""
+        for line in p.read_text(encoding="utf-8", errors="ignore").splitlines()[:40]:
+            m = _MD_META_RE.match(line)
+            if not m:
+                continue
+            k, v = m.group(1).strip(), _clean_val(m.group(2))
+            if k == "BASE_COMMIT":
+                base_val = v.lower()
+            elif k == "TASK_STATUS":
+                status_val = v.upper()
+        if base_val and (base_val == base_low or (len(base_val) >= 7 and base_low.startswith(base_val))):
+            if status_val in {"READY_FOR_REVIEW", "APPROVED"}:
+                return True
+    return False
+
+
+def validate_review_decision(
+    repo_root: Path,
+    shared: dict[str, str],
+    decision: Any,
+    reviewed_task: str | None,
+    completed: list[str],
+) -> tuple[bool, str, str, str]:
+    """Strictly validate review decision; reject missing/empty/invalid data without defaulting to APPROVED."""
+    if not isinstance(decision, dict):
+        return False, "", "", "Review decision payload is missing or not a dictionary."
+
+    raw_verdict = str(decision.get("verdict") or "").strip().upper()
+    if raw_verdict not in VALID_REVIEW_VERDICTS:
+        return False, raw_verdict, "", f"Invalid or empty review verdict: {raw_verdict or 'EMPTY'}."
+
+    review_notes = str(decision.get("review_notes") or "").strip()
+    cur_status = (shared.get("CURRENT_STATUS") or "").strip().upper()
+    requires_review_proof = bool(reviewed_task) and (cur_status == "READY_FOR_REVIEW" or reviewed_task not in completed)
+
+    if raw_verdict == "CHANGES_REQUESTED":
+        target_fix = validate_one_key_task_id(str(decision.get("next_task_id") or "")) or reviewed_task
+        if not target_fix:
+            return False, raw_verdict, "", "CHANGES_REQUESTED requires a valid target Task ID."
+        if not review_notes:
+            return False, raw_verdict, "", "CHANGES_REQUESTED requires explicit non-empty review_notes."
+        commit_raw = str(decision.get("reviewed_commit") or "").strip()
+        commit_full = _commit_exists_in_repo(repo_root, commit_raw) if commit_raw else ""
+        return True, raw_verdict, commit_full or "", ""
+
+    # raw_verdict == "APPROVED"
+    if not requires_review_proof:
+        commit_raw = str(decision.get("reviewed_commit") or "").strip()
+        commit_full = _commit_exists_in_repo(repo_root, commit_raw) if commit_raw else ""
+        return True, raw_verdict, commit_full or "", ""
+
+    if not review_notes:
+        return False, raw_verdict, "", f"Cannot APPROVED {reviewed_task}: missing explicit review conclusion (review_notes)."
+
+    commit_raw = str(decision.get("reviewed_commit") or "").strip()
+    reviewed_full = _commit_exists_in_repo(repo_root, commit_raw)
+    if not reviewed_full:
+        return False, raw_verdict, "", f"Cannot APPROVED {reviewed_task}: missing or invalid reviewed_commit ({commit_raw or 'EMPTY'})."
+
+    resp_meta = _find_latest_response_file(repo_root, reviewed_task or "")
+    if resp_meta and resp_meta.get("implementation_commit"):
+        impl_raw = str(resp_meta["implementation_commit"]).strip()
+        impl_full = _commit_exists_in_repo(repo_root, impl_raw)
+        if not impl_full:
+            return False, raw_verdict, "", f"Cannot APPROVED {reviewed_task}: response IMPLEMENTATION_COMMIT ({impl_raw}) not in Git."
+        if reviewed_full != impl_full and not _is_ancestor_commit(repo_root, impl_full, reviewed_full):
+            return False, raw_verdict, "", (
+                f"Cannot APPROVED {reviewed_task}: reviewed_commit ({reviewed_full[:8]}) does not contain "
+                f"IMPLEMENTATION_COMMIT ({impl_full[:8]})."
+            )
+
+    test_ok, test_msg = _validate_test_evidence(repo_root, reviewed_task or "", str(decision.get("test_evidence") or ""))
+    if not test_ok:
+        return False, raw_verdict, "", f"Cannot APPROVED {reviewed_task}: {test_msg}"
+
+    return True, raw_verdict, reviewed_full, ""
+
+
+def _block_shared_report(repo_root: Path, shared: dict[str, str], reason: str) -> dict[str, Any]:
+    """Persist BLOCKED state atomically without approving or issuing new work."""
+    shared_path = repo_root / SHARED_REPORT_REL
+    shared["LAST_UPDATED"] = _now_iso()
+    shared["CURRENT_STATUS"] = "BLOCKED"
+    shared["NEXT_TASK_ID"] = "NONE"
+    shared["NEXT_TASK_URL"] = "NONE"
+    shared["BLOCKERS"] = reason
+    shared["NEXT_ACTION"] = f"DỪNG BLOCKED: {reason}"
+    shared["COST_STATUS"] = "0 VNĐ"
+    _apply_latest_three_to_shared(repo_root, shared)
+    write_shared_report(shared_path, shared)
+    return {"ok": False, "action": "blocked", "status": "BLOCKED", "reason": reason}
+
+
 class OneKeyWorkflow:
     """Executes one-key `1` (SỐ 1) and `2` (SỐ 2) cycles over GitHub `collaboration` branch."""
 
@@ -547,7 +722,7 @@ class OneKeyWorkflow:
 
         cur_status = (shared.get("CURRENT_STATUS") or "").upper()
         cur_next = (shared.get("NEXT_TASK_ID") or "NONE").strip()
-        if cur_status in {"PENDING", "TASK_PUSHED", "IN_PROGRESS", "EXECUTING"} and cur_next.upper() != "NONE":
+        if cur_status in {"PENDING", "TASK_PUSHED", "IN_PROGRESS", "EXECUTING", "CHANGES_REQUESTED"} and cur_next.upper() != "NONE":
             return {
                 "ok": True,
                 "action": "waiting_for_so2",
@@ -556,12 +731,20 @@ class OneKeyWorkflow:
             }
 
         ctx = build_so1_context(self.repo_root)
-        decision = reviewer_fn(ctx) or {}
-        verdict = str(decision.get("verdict") or "APPROVED").upper()
+        decision = reviewer_fn(ctx)
         completed = _parse_completed_ids(shared.get("COMPLETED_TASK_IDS", ""))
-
         reviewed_task = validate_one_key_task_id(shared.get("CURRENT_TASK_ID", ""))
-        reviewed_commit = str(decision.get("reviewed_commit") or expected_remote_sha or "").strip()
+
+        valid_ok, verdict, reviewed_commit, err_reason = validate_review_decision(
+            self.repo_root,
+            shared,
+            decision,
+            reviewed_task,
+            completed,
+        )
+        if not valid_ok:
+            return _block_shared_report(self.repo_root, shared, err_reason)
+
         files_to_stage: list[str] = [SHARED_REPORT_REL]
 
         if reviewed_task and verdict == "APPROVED" and reviewed_task not in completed:
@@ -573,7 +756,7 @@ class OneKeyWorkflow:
         if verdict == "CHANGES_REQUESTED":
             target_fix = validate_one_key_task_id(next_task_id) or reviewed_task
             if not target_fix:
-                return {"ok": False, "action": "invalid_task_id", "reason": "No valid Task ID for CHANGES_REQUESTED."}
+                return _block_shared_report(self.repo_root, shared, "No valid Task ID for CHANGES_REQUESTED.")
             rev_path = self.repo_root / "AI_COLLABORATION" / "reviews" / f"{target_fix}_REVIEW.md"
             rev_path.parent.mkdir(parents=True, exist_ok=True)
             rev_path.write_text(str(decision.get("review_notes") or f"CHANGES_REQUESTED for {target_fix}\n"), encoding="utf-8")
@@ -592,27 +775,29 @@ class OneKeyWorkflow:
             shared["NEXT_TASK_URL"] = f"{CANONICAL_REPO_URL}/blob/{self.branch}/AI_COLLABORATION/tasks/{target_fix}.md"
             shared["NEXT_ACTION"] = str(decision.get("next_action") or f"Nhập 2 để SỐ 2 sửa {target_fix} theo review.")
         else:
-            if reviewed_task:
+            valid_next: str | None = None
+            if next_task_id.upper() != "NONE":
+                valid_next = validate_one_key_task_id(next_task_id)
+                if not valid_next:
+                    return _block_shared_report(self.repo_root, shared, f"Invalid next_task_id: {next_task_id}")
+                if valid_next in completed or valid_next == reviewed_task:
+                    blocked = _block_shared_report(
+                        self.repo_root,
+                        shared,
+                        f"Duplicate next_task_id rejected: {valid_next} already completed or matches reviewed task.",
+                    )
+                    blocked["duplicate_task"] = True
+                    return blocked
+
+            if reviewed_task and (cur_status == "READY_FOR_REVIEW" or reviewed_task not in _parse_completed_ids(shared.get("COMPLETED_TASK_IDS", ""))):
                 rev_path = self.repo_root / "AI_COLLABORATION" / "reviews" / f"{reviewed_task}_REVIEW.md"
                 rev_path.parent.mkdir(parents=True, exist_ok=True)
-                rev_path.write_text(
-                    str(decision.get("review_notes") or f"REVIEW_STATUS: APPROVED ({reviewed_task})\n"),
-                    encoding="utf-8",
-                )
+                rev_path.write_text(str(decision.get("review_notes")).strip() + "\n", encoding="utf-8")
                 files_to_stage.append(f"AI_COLLABORATION/reviews/{reviewed_task}_REVIEW.md")
                 shared["LAST_REVIEWED_TASK"] = reviewed_task
                 shared["LAST_REVIEWED_COMMIT"] = reviewed_commit or "NONE"
 
-            if next_task_id.upper() != "NONE":
-                valid_next = validate_one_key_task_id(next_task_id)
-                if not valid_next:
-                    return {"ok": False, "action": "invalid_next_task", "reason": f"Invalid next_task_id: {next_task_id}"}
-                if valid_next in completed:
-                    return {
-                        "ok": False,
-                        "action": "duplicate_task_rejected",
-                        "reason": f"{valid_next} is already in COMPLETED_TASK_IDS.",
-                    }
+            if valid_next is not None:
                 task_rel = f"AI_COLLABORATION/tasks/{valid_next}.md"
                 task_abs = self.repo_root / task_rel
                 task_abs.parent.mkdir(parents=True, exist_ok=True)
@@ -660,6 +845,15 @@ class OneKeyWorkflow:
         executor_fn: Callable[[str, str], dict[str, Any]],
     ) -> dict[str, Any]:
         """Execute Command `2` (SỐ 2): sync -> check pending task -> execute -> concise report -> push."""
+        local_shared = parse_shared_report(self.repo_root / SHARED_REPORT_REL)
+        if (local_shared.get("CURRENT_STATUS") or "").upper() == "BLOCKED":
+            return {
+                "ok": False,
+                "action": "blocked",
+                "status": "BLOCKED",
+                "message": "Quy trình đang ở trạng thái BLOCKED. Cần kiểm tra và xử lý nguyên nhân trước khi chạy tiếp.",
+            }
+
         sync_res = sync_branch(self.repo_root, branch=self.branch, remote=self.remote)
         if not sync_res.get("ok"):
             return {"ok": False, "action": "sync_failed", **sync_res}
@@ -671,6 +865,13 @@ class OneKeyWorkflow:
             return {"ok": False, "action": "missing_shared_report", "reason": f"Missing {SHARED_REPORT_REL}"}
 
         cur_status = (shared.get("CURRENT_STATUS") or "").upper()
+        if cur_status == "BLOCKED":
+            return {
+                "ok": False,
+                "action": "blocked",
+                "status": "BLOCKED",
+                "message": "Quy trình đang ở trạng thái BLOCKED. Cần kiểm tra và xử lý nguyên nhân trước khi chạy tiếp.",
+            }
         raw_next = (shared.get("NEXT_TASK_ID") or "NONE").strip()
         if raw_next.upper() == "NONE" or cur_status not in {"PENDING", "TASK_PUSHED", "CHANGES_REQUESTED"}:
             return {
@@ -709,6 +910,12 @@ class OneKeyWorkflow:
 
         task_spec = task_path.read_text(encoding="utf-8", errors="ignore")
         base_commit = _git(self.repo_root, "rev-parse", "HEAD").stdout.strip()
+        if _has_handover_for_base_commit(self.repo_root, task_id, base_commit):
+            return {
+                "ok": True,
+                "action": "already_executed_commit",
+                "message": f"{task_id} tại commit {base_commit[:8]} đã được bàn giao trước đó. Không thực hiện trùng.",
+            }
         start_time = _now_iso()
 
         exec_res = executor_fn(task_id, task_spec) or {}
@@ -809,16 +1016,23 @@ def _main(argv: list[str] | None = None) -> int:
         raw_next = (shared.get("NEXT_TASK_ID") or "NONE").strip()
         completed = _parse_completed_ids(shared.get("COMPLETED_TASK_IDS", ""))
         pending_ok = (
-            raw_next.upper() != "NONE"
+            cur_status != "BLOCKED"
+            and raw_next.upper() != "NONE"
             and validate_one_key_task_id(raw_next) is not None
             and cur_status in {"PENDING", "TASK_PUSHED", "CHANGES_REQUESTED"}
             and not (raw_next in completed and cur_status != "CHANGES_REQUESTED")
         )
+        msg = (
+            "Quy trình đang ở trạng thái BLOCKED. Cần kiểm tra và xử lý nguyên nhân trước khi chạy tiếp."
+            if cur_status == "BLOCKED"
+            else (f"Ready to execute {raw_next}" if pending_ok else "Không có nhiệm vụ mới đang chờ thực hiện.")
+        )
         out = {
             "has_pending_task": pending_ok,
+            "blocked": cur_status == "BLOCKED",
             "next_task_id": raw_next,
             "current_status": cur_status,
-            "message": f"Ready to execute {raw_next}" if pending_ok else "Không có nhiệm vụ mới đang chờ thực hiện.",
+            "message": msg,
         }
     print(json.dumps(out, ensure_ascii=False, indent=2))
     return 0

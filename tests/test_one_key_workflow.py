@@ -41,6 +41,7 @@ def _git(cwd: Path, *args: str, check: bool = True) -> subprocess.CompletedProce
 
 
 def _setup_collaboration_repo(tmp_path: Path) -> tuple[Path, Path, str]:
+    tmp_path.mkdir(parents=True, exist_ok=True)
     bare = tmp_path / "remote.git"
     _git(tmp_path, "init", "--bare", "--initial-branch=main", str(bare))
 
@@ -311,3 +312,206 @@ def test_4_real_repo_shared_report_rules_and_zero_core_impact() -> None:
     assert not (REPO_ROOT / "ai_bridge" / "server.py").exists()
     assert DEFAULT_CONFIG["approval_timeout_seconds"] == 1800
     assert DEFAULT_CONFIG["auto_merge_main"] is False
+
+
+def _prepare_ready_handover(tmp_path: Path, task_id: str = "TASK-TRIAL-004") -> tuple[Path, Path, str, str]:
+    bare, repo, main_sha = _setup_collaboration_repo(tmp_path)
+    wf = OneKeyWorkflow(repo, allowed_remotes=[str(bare)], allowed_authors=["hathanh2508yb-png"])
+    r1 = wf.run_so1_turn(
+        lambda ctx: {
+            "verdict": "APPROVED",
+            "next_task_id": task_id,
+            "next_task_spec": f"# {task_id}\nHarmless trial.\nEND OF {task_id}.\n",
+        }
+    )
+    assert r1["ok"] is True
+
+    def harmless_exec(tid: str, spec: str) -> dict[str, object]:
+        p = repo / "AI_COLLABORATION" / "bridge_trials" / f"{tid}_NOTE.txt"
+        p.write_text(f"{tid} executed.\n", encoding="utf-8")
+        return {
+            "changed_files": [f"AI_COLLABORATION/bridge_trials/{tid}_NOTE.txt"],
+            "summary": "harmless check",
+            "test_results": "pytest 5/5 PASSED",
+        }
+
+    r2 = wf.run_so2_turn(harmless_exec)
+    assert r2["ok"] is True
+    return bare, repo, main_sha, str(r2["implementation_commit"])
+
+
+def test_5_strict_review_blocks_missing_empty_and_invalid_verdict(tmp_path: Path) -> None:
+    for idx, bad_payload in enumerate((None, {}, {"verdict": ""}, {"verdict": "LGTM", "review_notes": "ok"})):
+        case_dir = tmp_path / f"case_{idx}"
+        case_dir.mkdir(parents=True, exist_ok=True)
+        _, repo, _, _ = _prepare_ready_handover(case_dir, "TASK-TRIAL-004")
+        wf = OneKeyWorkflow(repo)
+
+        res = wf.run_so1_turn(lambda ctx, p=bad_payload: p)  # type: ignore[arg-type,return-value]
+        assert res["ok"] is False
+        assert res["status"] == "BLOCKED"
+        assert res["action"] == "blocked"
+
+        shared = parse_shared_report(repo / SHARED_REPORT_REL)
+        assert shared["CURRENT_STATUS"] == "BLOCKED"
+        assert shared["NEXT_TASK_ID"] == "NONE"
+        assert "TASK-TRIAL-004" not in shared["COMPLETED_TASK_IDS"]
+        assert not (repo / "AI_COLLABORATION" / "reviews" / "TASK-TRIAL-004_REVIEW.md").exists()
+
+        # Pressing `2` while BLOCKED must stop immediately without edits or commits
+        r2_blocked = wf.run_so2_turn(lambda tid, s: {"summary": "must not execute"})
+        assert r2_blocked["ok"] is False
+        assert r2_blocked["status"] == "BLOCKED"
+
+
+def test_6_strict_review_requires_valid_commit_and_passing_test_evidence(tmp_path: Path) -> None:
+    # (a) missing reviewed_commit -> BLOCKED
+    _, repo_a, _, _ = _prepare_ready_handover(tmp_path / "a", "TASK-TRIAL-004")
+    res_a = OneKeyWorkflow(repo_a).run_so1_turn(
+        lambda ctx: {"verdict": "APPROVED", "next_task_id": "NONE", "review_notes": "Looks good"}
+    )
+    assert res_a["ok"] is False and res_a["status"] == "BLOCKED"
+
+    # (b) nonexistent commit -> BLOCKED
+    _, repo_b, _, _ = _prepare_ready_handover(tmp_path / "b", "TASK-TRIAL-004")
+    res_b = OneKeyWorkflow(repo_b).run_so1_turn(
+        lambda ctx: {
+            "verdict": "APPROVED",
+            "next_task_id": "NONE",
+            "reviewed_commit": "deadbeef1234",
+            "review_notes": "Looks good",
+        }
+    )
+    assert res_b["ok"] is False and res_b["status"] == "BLOCKED"
+
+    # (c) wrong commit (main_sha instead of implementation_commit) -> BLOCKED
+    _, repo_c, main_sha_c, _ = _prepare_ready_handover(tmp_path / "c", "TASK-TRIAL-004")
+    res_c = OneKeyWorkflow(repo_c).run_so1_turn(
+        lambda ctx: {
+            "verdict": "APPROVED",
+            "next_task_id": "NONE",
+            "reviewed_commit": main_sha_c,
+            "review_notes": "Looks good",
+        }
+    )
+    assert res_c["ok"] is False and res_c["status"] == "BLOCKED"
+
+    # (d) empty review_notes -> BLOCKED
+    _, repo_d, _, impl_d = _prepare_ready_handover(tmp_path / "d", "TASK-TRIAL-004")
+    res_d = OneKeyWorkflow(repo_d).run_so1_turn(
+        lambda ctx: {"verdict": "APPROVED", "next_task_id": "NONE", "reviewed_commit": impl_d, "review_notes": "   "}
+    )
+    assert res_d["ok"] is False and res_d["status"] == "BLOCKED"
+
+    # (e) missing test result file -> BLOCKED
+    _, repo_e, _, impl_e = _prepare_ready_handover(tmp_path / "e", "TASK-TRIAL-004")
+    _git(repo_e, "rm", "AI_COLLABORATION/test_results/TASK-TRIAL-004_TEST.md")
+    _git(repo_e, "commit", "-m", "remove test results file")
+    _git(repo_e, "push", "origin", COLLABORATION_BRANCH)
+    res_e = OneKeyWorkflow(repo_e).run_so1_turn(
+        lambda ctx: {
+            "verdict": "APPROVED",
+            "next_task_id": "NONE",
+            "reviewed_commit": impl_e,
+            "review_notes": "REVIEW_STATUS: APPROVED",
+        }
+    )
+    assert res_e["ok"] is False and res_e["status"] == "BLOCKED"
+
+    # (f) failing test result file -> BLOCKED; valid passing test + commit + notes -> APPROVED!
+    _, repo_f, _, impl_f = _prepare_ready_handover(tmp_path / "f", "TASK-TRIAL-004")
+    test_f = repo_f / "AI_COLLABORATION" / "test_results" / "TASK-TRIAL-004_TEST.md"
+    test_f.write_text("# TASK-TRIAL-004 TEST\nFAILED tests/test_x.py (1 failed)\n", encoding="utf-8")
+    _git(repo_f, "add", "AI_COLLABORATION/test_results/TASK-TRIAL-004_TEST.md")
+    _git(repo_f, "commit", "-m", "simulate failing test results")
+    _git(repo_f, "push", "origin", COLLABORATION_BRANCH)
+    res_f_fail = OneKeyWorkflow(repo_f).run_so1_turn(
+        lambda ctx: {
+            "verdict": "APPROVED",
+            "next_task_id": "NONE",
+            "reviewed_commit": impl_f,
+            "review_notes": "REVIEW_STATUS: APPROVED",
+        }
+    )
+    assert res_f_fail["ok"] is False and res_f_fail["status"] == "BLOCKED"
+
+    # Restore valid passing test evidence and reset READY_FOR_REVIEW -> valid APPROVED succeeds
+    test_f.write_text("# TASK-TRIAL-004 TEST\n19 passed, 0 failed\n", encoding="utf-8")
+    sh = parse_shared_report(repo_f / SHARED_REPORT_REL)
+    sh["CURRENT_STATUS"] = "READY_FOR_REVIEW"
+    write_shared_report(repo_f / SHARED_REPORT_REL, sh)
+    _git(repo_f, "add", AI_COLLABORATION_TEST_REL := "AI_COLLABORATION/test_results/TASK-TRIAL-004_TEST.md", SHARED_REPORT_REL)
+    _git(repo_f, "commit", "-m", "restore valid test evidence")
+    _git(repo_f, "push", "origin", COLLABORATION_BRANCH)
+
+    res_f_ok = OneKeyWorkflow(repo_f).run_so1_turn(
+        lambda ctx: {
+            "verdict": "APPROVED",
+            "next_task_id": "NONE",
+            "reviewed_commit": impl_f,
+            "review_notes": "REVIEW_STATUS: APPROVED (verified commit + test evidence)",
+        }
+    )
+    assert res_f_ok["ok"] is True
+    assert res_f_ok["action"] == "review_completed"
+    assert "TASK-TRIAL-004" in parse_shared_report(repo_f / SHARED_REPORT_REL)["COMPLETED_TASK_IDS"]
+
+
+def test_7_anti_duplication_blocks_duplicate_task_issuance_and_reexecution(tmp_path: Path) -> None:
+    _, repo, _, impl_sha = _prepare_ready_handover(tmp_path, "TASK-TRIAL-004")
+    wf = OneKeyWorkflow(repo)
+
+    # 1. Issuing an already completed Task ID (TASK-001) or self-same Task ID -> BLOCKED
+    res_dup = wf.run_so1_turn(
+        lambda ctx: {
+            "verdict": "APPROVED",
+            "reviewed_commit": impl_sha,
+            "review_notes": "REVIEW_STATUS: APPROVED",
+            "next_task_id": "TASK-001",
+        }
+    )
+    assert res_dup["ok"] is False
+    assert res_dup["status"] == "BLOCKED"
+    assert res_dup.get("duplicate_task") is True
+
+    # 2. When CHANGES_REQUESTED is pending, pressing `1` stops cleanly (`waiting_for_so2`) instead of issuing a second task
+    sh = parse_shared_report(repo / SHARED_REPORT_REL)
+    sh["CURRENT_STATUS"] = "CHANGES_REQUESTED"
+    sh["NEXT_TASK_ID"] = "TASK-TRIAL-004"
+    write_shared_report(repo / SHARED_REPORT_REL, sh)
+    _git(repo, "add", SHARED_REPORT_REL)
+    _git(repo, "commit", "-m", "simulate changes requested")
+    _git(repo, "push", "origin", COLLABORATION_BRANCH)
+
+    res_wait = wf.run_so1_turn(lambda ctx: {"verdict": "APPROVED", "next_task_id": "TASK-999"})
+    assert res_wait["ok"] is True and res_wait["action"] == "waiting_for_so2"
+
+    # 3. Same exact (task_id, base_commit) handover already exists -> SỐ 2 refuses duplicate re-execution
+    bare2, repo2, _ = _setup_collaboration_repo(tmp_path / "reexec")
+    wf2 = OneKeyWorkflow(repo2)
+    r_issue = wf2.run_so1_turn(
+        lambda ctx: {
+            "verdict": "APPROVED",
+            "next_task_id": "TASK-TRIAL-005",
+            "next_task_spec": "# TASK-TRIAL-005\nCheck.\nEND OF TASK-TRIAL-005.\n",
+        }
+    )
+    assert r_issue["ok"] is True
+    base_same = _git(repo2, "rev-parse", "HEAD").stdout.strip()
+    r_exec1 = wf2.run_so2_turn(lambda tid, s: {"changed_files": [], "test_results": "1/1 PASSED"})
+    assert r_exec1["ok"] is True
+    from ai_bridge.one_key import _has_handover_for_base_commit
+
+    assert _has_handover_for_base_commit(repo2, "TASK-TRIAL-005", base_same) is True
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr("ai_bridge.one_key._has_handover_for_base_commit", lambda r, t, b: True)
+        sh2 = parse_shared_report(repo2 / SHARED_REPORT_REL)
+        sh2["CURRENT_STATUS"] = "TASK_PUSHED"
+        sh2["NEXT_TASK_ID"] = "TASK-TRIAL-005"
+        write_shared_report(repo2 / SHARED_REPORT_REL, sh2)
+        _git(repo2, "add", SHARED_REPORT_REL)
+        _git(repo2, "commit", "-m", "requeue duplicate task commit")
+        _git(repo2, "push", "origin", COLLABORATION_BRANCH)
+        res_reexec = wf2.run_so2_turn(lambda tid, s: {"summary": "must not duplicate"})
+        assert res_reexec["ok"] is True
+        assert res_reexec["action"] == "already_executed_commit"
