@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Bảng Điều Khiển AI Bridge — SỐ 1 (ChatGPT) ↔ SỐ 2 (Antigravity)</title>
+  <title>BOSS Control Center — tool-AFF-studio (SỐ 1 ↔ SỐ 2)</title>
   <style>
     :root {
-      --bg: #0f172a;
-      --card: #1e293b;
-      --border: #334155;
+      --bg: #0b1220;
+      --card: #162033;
+      --border: #2b3b55;
       --text: #f8fafc;
       --muted: #94a3b8;
       --green: #16a34a;
@@ -16,55 +16,58 @@
       --amber: #d97706;
       --red: #dc2626;
       --teal: #0d9488;
+      --purple: #7c3aed;
       --slate: #475569;
     }
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); padding: 24px; line-height: 1.5; }
-    .wrap { max-width: 980px; margin: 0 auto; }
-    .header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 20px; line-height: 1.5; }
+    .wrap { max-width: 1100px; margin: 0 auto; }
+    .header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
     .title h1 { margin: 0; font-size: 22px; }
-    .title p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+    .title p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
     .badges { display: flex; flex-wrap: wrap; gap: 8px; }
     .pill { background: var(--card); border: 1px solid var(--border); padding: 6px 12px; border-radius: 999px; font-size: 13px; }
     .pill.ok { border-color: #22c55e; color: #86efac; }
     .pill.warn { border-color: #f59e0b; color: #fde68a; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px; margin-bottom: 18px; }
-    .status-banner { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
-    .status-big { font-size: 18px; font-weight: 700; }
-    .sub { color: var(--muted); font-size: 14px; margin-top: 4px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; margin-bottom: 16px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 16px; }
+    .metric-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+    .metric-val { font-size: 18px; font-weight: 700; margin-top: 4px; word-break: break-word; }
+    .countdown-val { font-size: 28px; font-weight: 800; color: #38bdf8; }
     textarea {
-      width: 100%; min-height: 92px; padding: 12px; border-radius: 10px;
-      border: 1px solid var(--border); background: #0f172a; color: var(--text);
-      font-size: 15px; resize: vertical; margin-top: 10px;
+      width: 100%; min-height: 82px; padding: 12px; border-radius: 10px;
+      border: 1px solid var(--border); background: #0b1220; color: var(--text);
+      font-size: 14px; resize: vertical; margin-top: 8px;
     }
     .btn-grid {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-      gap: 12px; margin-top: 14px;
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+      gap: 10px; margin-top: 12px;
     }
     button {
-      border: none; border-radius: 10px; padding: 14px 16px; font-size: 15px;
+      border: none; border-radius: 10px; padding: 12px 14px; font-size: 14px;
       font-weight: 700; cursor: pointer; color: #fff; transition: opacity 0.15s;
     }
     button:hover { opacity: 0.9; }
-    button:disabled { opacity: 0.45; cursor: not-allowed; }
     .btn-blue { background: var(--blue); }
     .btn-green { background: var(--green); }
     .btn-amber { background: var(--amber); }
     .btn-teal { background: var(--teal); }
+    .btn-purple { background: var(--purple); }
     .btn-red { background: var(--red); }
     .btn-slate { background: var(--slate); }
-    .panel-title { font-size: 16px; font-weight: 700; margin: 0 0 10px; display: flex; justify-content: space-between; align-items: center; }
-    pre, .report-box {
-      background: #0b1220; border: 1px solid var(--border); border-radius: 10px;
-      padding: 14px; font-size: 13px; white-space: pre-wrap; word-break: break-word;
-      max-height: 360px; overflow-y: auto; margin: 0;
+    .toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); }
+    pre, .scroll-box {
+      background: #0a101d; border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px; font-size: 13px; white-space: pre-wrap; word-break: break-word;
+      max-height: 290px; overflow-y: auto; margin: 0;
     }
     .log-row { padding: 6px 0; border-bottom: 1px dashed #1e293b; font-size: 13px; }
     .log-row:last-child { border-bottom: none; }
     .toast {
       position: fixed; bottom: 20px; right: 20px; background: #0f172a;
       border: 1px solid #38bdf8; color: #fff; padding: 12px 18px; border-radius: 10px;
-      font-size: 14px; box-shadow: 0 10px 25px rgba(0,0,0,0.45);
+      font-size: 14px; z-index: 99; box-shadow: 0 10px 25px rgba(0,0,0,0.45);
     }
     .hidden { display: none; }
   </style>
@@ -73,62 +76,95 @@
   <div class="wrap">
     <div class="header">
       <div class="title">
-        <h1>Bảng Điều Khiển AI Bridge — tool-AFF-studio</h1>
-        <p>Tự động phối hợp SỐ 1 (ChatGPT / Codex) ↔ SỐ 2 (Antigravity) • 0 VNĐ phát sinh (tận dụng gói sẵn có)</p>
+        <h1>BOSS Control Center — tool-AFF-studio</h1>
+        <p>Cộng tác tự động SỐ 1 (ChatGPT/Codex) ↔ SỐ 2 (Antigravity) • Cơ chế 30 phút chờ BOSS duyệt • 0 VNĐ phát sinh</p>
       </div>
       <div class="badges">
-        <span class="pill" id="pillCodex">SỐ 1 (Codex): đang kiểm tra...</span>
-        <span class="pill" id="pillAgy">SỐ 2 (Antigravity): đang kiểm tra...</span>
+        <span class="pill" id="pillSo1">SỐ 1: IDLE</span>
+        <span class="pill" id="pillSo2">SỐ 2: IDLE</span>
+        <span class="pill ok" id="pillQuota">Hạn mức AI: đang kiểm tra...</span>
         <span class="pill ok">Chi phí thêm: 0 VNĐ</span>
       </div>
     </div>
 
-    <div class="card">
-      <div class="status-banner">
-        <div>
-          <div class="status-big" id="statusTitle">Trạng thái: Sẵn sàng (IDLE)</div>
-          <div class="sub" id="statusStep">Chưa bắt đầu vòng chạy nào.</div>
-        </div>
-        <div class="pill" id="roundBadge">Số vòng đã chạy: 0 / Giới hạn an toàn: 1 vòng</div>
+    <div class="grid-3">
+      <div class="card" style="margin-bottom:0">
+        <div class="metric-label">TASK ID đang theo dõi</div>
+        <div class="metric-val" id="valTaskId">Chưa có</div>
+        <div class="metric-label" style="margin-top:8px">Trạng thái chu trình</div>
+        <div class="metric-val" id="valStatus" style="font-size:15px">IDLE</div>
+      </div>
+      <div class="card" style="margin-bottom:0">
+        <div class="metric-label">Commit bàn giao mới nhất</div>
+        <div class="metric-val" id="valCommit" style="font-size:14px; font-family:monospace">Chưa có</div>
+        <div class="metric-label" style="margin-top:8px">Nhánh Git</div>
+        <div class="metric-val" id="valBranch" style="font-size:14px; font-family:monospace">—</div>
+      </div>
+      <div class="card" style="margin-bottom:0">
+        <div class="metric-label">Bộ đếm ngược 30 phút (chờ BOSS duyệt)</div>
+        <div class="countdown-val" id="valCountdown">--:--</div>
+        <div class="metric-label" style="margin-top:4px">Thời điểm tự động tiếp tục: <span id="valDeadline">—</span></div>
       </div>
     </div>
 
-    <div class="card">
-      <label for="txtDirective" style="font-weight:700; font-size:15px;">Chỉ đạo từ BOSS gửi cho SỐ 1 &amp; SỐ 2:</label>
-      <textarea id="txtDirective" placeholder="Ví dụ: Kiểm tra nhanh trạng thái dự án tool-AFF-studio và giao 1 nhiệm vụ an toàn cho SỐ 2..."></textarea>
+    <div class="card" style="margin-top:16px">
+      <div class="metric-label">Bước hiện tại</div>
+      <div id="valCurrentStep" style="font-weight:700; margin-top:4px;">Sẵn sàng chờ chỉ đạo từ BOSS</div>
+
+      <label for="txtDirective" style="display:block; font-weight:700; font-size:14px; margin-top:12px;">
+        Chỉ đạo / Nội dung YÊU CẦU SỬA của BOSS:
+      </label>
+      <textarea id="txtDirective" placeholder="Nhập chỉ đạo mới hoặc nội dung yêu cầu sửa..."></textarea>
 
       <div class="btn-grid">
         <button class="btn-blue" id="btnDirective">📝 NHẬP CHỈ ĐẠO</button>
+        <button class="btn-green" id="btnApproveNow">✅ DUYỆT NGAY</button>
+        <button class="btn-purple" id="btnRequestChanges">🛠 YÊU CẦU SỬA</button>
         <button class="btn-green" id="btnStart">▶ BẮT ĐẦU</button>
-        <button class="btn-amber" id="btnPause">⏸ TẠM DỪNG</button>
+        <button class="btn-amber" id="btnPause">⏸ TẠM DỪNG TỰ ĐỘNG</button>
         <button class="btn-teal" id="btnResume">⏯ TIẾP TỤC</button>
-        <button class="btn-red" id="btnEmergency">🛑 DỪNG KHẨN CẤP</button>
+        <button class="btn-red" id="btnEmergency">🛑 DỪNG KHẨN CẤP (STOP)</button>
         <button class="btn-slate" id="btnProgress">📊 XEM TIẾN ĐỘ</button>
         <button class="btn-slate" id="btnReport">📄 XEM BÁO CÁO</button>
       </div>
+
+      <div class="toggle-row">
+        <div>
+          <strong>Công tắc AUTO CONTINUE (Tự động tiếp tục sau 30 phút):</strong>
+          <span id="autoContinueLabel" style="color:#86efac; font-weight:700;">ĐANG BẬT</span>
+        </div>
+        <button class="btn-slate" id="btnToggleAuto">BẬT / TẮT TỰ ĐỘNG SAU 30 PHÚT</button>
+      </div>
     </div>
 
-    <div class="card" id="progressCard">
-      <div class="panel-title">
-        <span>📊 Tiến Độ Giao Tiếp Trực Tiếp</span>
-        <button class="btn-slate" style="padding:6px 12px; font-size:12px;" onclick="loadStatus()">Làm mới</button>
+    <div class="grid-2">
+      <div class="card" style="margin-bottom:0">
+        <div class="metric-label" style="margin-bottom:8px">Tiến độ Roadmap &amp; Kiểm thử / Kiểm định gần nhất</div>
+        <pre id="roadmapBox">Đang tải roadmap...</pre>
+        <div style="margin-top:10px; font-size:13px;">
+          <div><strong>Kiểm định gần nhất:</strong> <span id="valReviewSummary">—</span></div>
+          <div><strong>Kiểm thử gần nhất:</strong> <span id="valTestSummary">—</span></div>
+        </div>
       </div>
-      <div class="report-box" id="logBox">Chưa có nhật ký hoạt động.</div>
+
+      <div class="card" id="progressCard" style="margin-bottom:0">
+        <div class="metric-label" style="margin-bottom:8px">Nhật ký kiểm định &amp; Sự kiện (XEM TIẾN ĐỘ)</div>
+        <div class="scroll-box" id="logBox">Chưa có nhật ký.</div>
+      </div>
     </div>
 
-    <div class="card" id="reportCard">
-      <div class="panel-title">
-        <span>📄 Báo Cáo Mới Nhất (AI Bridge &amp; GitHub Handover)</span>
-        <button class="btn-slate" style="padding:6px 12px; font-size:12px;" onclick="loadReports()">Tải lại báo cáo</button>
-      </div>
-      <pre id="reportBox">Bấm XEM BÁO CÁO để hiển thị nội dung báo cáo mới nhất...</pre>
+    <div class="card" id="reportCard" style="margin-top:16px">
+      <div class="metric-label" style="margin-bottom:8px">Báo cáo bàn giao &amp; Phản biện mới nhất (XEM BÁO CÁO)</div>
+      <pre id="reportBox">Bấm XEM BÁO CÁO để tải báo cáo mới nhất...</pre>
     </div>
   </div>
 
   <div class="toast hidden" id="toast"></div>
 
   <script>
+    const BRIDGE_TOKEN = "__BRIDGE_TOKEN__";
     const $ = (id) => document.getElementById(id);
+    let _autoEnabled = true;
 
     function showToast(msg) {
       const el = $("toast");
@@ -139,131 +175,173 @@
     }
 
     async function api(url, opts = {}) {
-      const r = await fetch(url, opts);
+      const headers = Object.assign({}, opts.headers || {});
+      if ((opts.method || "GET").toUpperCase() === "POST") {
+        headers["X-Bridge-Token"] = BRIDGE_TOKEN;
+      }
+      const r = await fetch(url, Object.assign({}, opts, { headers }));
       const data = await r.json();
       if (!r.ok) throw new Error(data.detail || "Lỗi kết nối server");
       return data;
     }
 
-    const STATUS_VI = {
-      IDLE: "Sẵn sàng (IDLE)",
-      RUNNING: "Đang chạy tự động (RUNNING)",
-      PAUSED: "Đang tạm dừng (PAUSED)",
-      STOPPED_EMERGENCY: "ĐÃ DỪNG KHẨN CẤP",
-      WAITING_BOSS_APPROVAL: "Xong 1 vòng — Chờ BOSS duyệt",
-      COMPLETED_ROUND: "Hoàn thành 1 vòng",
-      ERROR: "Gặp lỗi (ERROR)",
-    };
+    function fmtMMSS(sec) {
+      if (sec === null || sec === undefined) return "--:--";
+      const s = Math.max(0, Math.floor(sec));
+      const m = String(Math.floor(s / 60)).padStart(2, "0");
+      const r = String(s % 60).padStart(2, "0");
+      return `${m}:${r}`;
+    }
 
-    function renderStatus(data) {
+    function renderSnapshot(data) {
       const st = data.state || {};
-      $("statusTitle").textContent = "Trạng thái: " + (STATUS_VI[st.status] || st.status);
-      $("statusStep").textContent = st.current_step || "";
-      $("roundBadge").textContent = `Số vòng đã chạy: ${st.round_count || 0} / Giới hạn thử nghiệm: ${st.max_rounds || 1} vòng`;
-      if (document.activeElement !== $("txtDirective") && st.directive && !$("txtDirective").dataset.dirty) {
-        $("txtDirective").value = st.directive;
+      const cfg = data.config || {};
+      _autoEnabled = !!cfg.auto_continue_enabled;
+
+      $("pillSo1").textContent = `SỐ 1: ${st.so1_status || "IDLE"}`;
+      $("pillSo2").textContent = `SỐ 2: ${st.so2_status || "IDLE"}`;
+      $("valTaskId").textContent = st.active_task_id || "Chưa có";
+      $("valStatus").textContent = st.status || "IDLE";
+      $("valCommit").textContent = st.verified_commit ? st.verified_commit.slice(0, 12) : "Chưa có";
+      $("valBranch").textContent = st.active_branch || "—";
+      $("valCountdown").textContent = fmtMMSS(data.countdown_seconds_left);
+      $("valDeadline").textContent = data.approval_deadline_iso || "—";
+      $("valCurrentStep").textContent = st.current_step || "";
+      $("valReviewSummary").textContent = st.last_review_summary || "—";
+      $("valTestSummary").textContent = st.last_test_summary || "—";
+      $("roadmapBox").textContent = data.roadmap_preview || "(trống)";
+
+      $("autoContinueLabel").textContent = _autoEnabled ? "ĐANG BẬT (1800s)" : "ĐANG TẮT";
+      $("autoContinueLabel").style.color = _autoEnabled ? "#86efac" : "#fca5a5";
+
+      const q = st.quota || {};
+      if (q.gemini_five_hour_pct !== undefined && q.gemini_five_hour_pct !== null) {
+        $("pillQuota").textContent = `Gemini 5h: ${q.gemini_five_hour_pct}% | Tuần: ${q.gemini_weekly_pct ?? "?"}% • ChatGPT: ${q.codex_subscription ? "OK" : "?"}`;
+        $("pillQuota").className = `pill ${q.quota_exhausted ? "warn" : "ok"}`;
       }
-      const logs = data.logs || [];
-      $("logBox").innerHTML = logs.length
-        ? logs.slice().reverse().map((l) => `<div class="log-row"><strong>[${l.actor}]</strong> <span style="color:#94a3b8">${l.ts}</span> — ${l.message}</div>`).join("")
-        : "Chưa có nhật ký hoạt động.";
+
+      if (document.activeElement !== $("txtDirective") && st.boss_directive && !$("txtDirective").dataset.dirty) {
+        $("txtDirective").value = st.boss_directive;
+      }
+
+      const events = data.events || [];
+      const legacyLogs = data.logs || [];
+      const merged = events.length
+        ? events.map((e) => `<div class="log-row"><strong>[${e.actor}]</strong> <span style="color:#94a3b8">${e.ts}</span> — ${e.message}</div>`)
+        : legacyLogs.slice().reverse().map((l) => `<div class="log-row"><strong>[${l.actor}]</strong> <span style="color:#94a3b8">${l.ts}</span> — ${l.message}</div>`);
+      $("logBox").innerHTML = merged.length ? merged.join("") : "Chưa có nhật ký.";
+    }
+
+    async function loadStatus() {
+      try {
+        renderSnapshot(await api("/api/bridge/status"));
+      } catch (e) { showToast(e.message); }
     }
 
     async function loadHealth() {
       try {
         const h = await api("/api/bridge/health?check_auth=true");
-        const c = h.clis.codex || {};
-        const a = h.clis.agy || {};
-        $("pillCodex").textContent = c.authenticated ? `SỐ 1 (Codex): Sẵn sàng ✓` : `SỐ 1 (Codex): Cần đăng nhập`;
-        $("pillCodex").className = `pill ${c.authenticated ? "ok" : "warn"}`;
-        $("pillAgy").textContent = a.authenticated ? `SỐ 2 (Antigravity): Sẵn sàng ✓` : `SỐ 2 (Antigravity): Cần đăng nhập`;
-        $("pillAgy").className = `pill ${a.authenticated ? "ok" : "warn"}`;
-      } catch (e) {
-        showToast(e.message);
-      }
-    }
-
-    async function loadStatus() {
-      try {
-        const data = await api("/api/bridge/status");
-        renderStatus(data);
-      } catch (e) {
-        showToast(e.message);
-      }
+        const q = h.subscription || {};
+        if (q.gemini_five_hour_pct !== undefined && q.gemini_five_hour_pct !== null) {
+          $("pillQuota").textContent = `Gemini 5h: ${q.gemini_five_hour_pct}% | Tuần: ${q.gemini_weekly_pct ?? "?"}% • ChatGPT: ${q.codex_subscription ? "OK" : "?"}`;
+          $("pillQuota").className = `pill ${q.ok ? "ok" : "warn"}`;
+        }
+      } catch (e) { showToast(e.message); }
     }
 
     async function loadReports() {
       try {
         const data = await api("/api/bridge/reports");
-        const latestBridge = (data.bridge_reports || [])[0];
-        const latestCollab = (data.collab_reports || [])[0];
-        if (latestBridge) {
-          $("reportBox").textContent = latestBridge.content;
-        } else if (latestCollab) {
-          $("reportBox").textContent = latestCollab.content;
-        } else {
-          $("reportBox").textContent = "Chưa có báo cáo nào. Bấm BẮT ĐẦU để chạy 1 vòng thử nghiệm!";
-        }
-      } catch (e) {
-        showToast(e.message);
-      }
+        const rep = (data.collab_reports || [])[0] || (data.bridge_reports || [])[0];
+        $("reportBox").textContent = rep ? rep.content : "Chưa có báo cáo.";
+      } catch (e) { showToast(e.message); }
     }
 
     $("txtDirective").addEventListener("input", () => { $("txtDirective").dataset.dirty = "1"; });
 
     $("btnDirective").onclick = async () => {
       try {
-        const val = $("txtDirective").value.trim();
         const data = await api("/api/bridge/directive", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ directive: val }),
+          body: JSON.stringify({ directive: $("txtDirective").value.trim() }),
         });
         $("txtDirective").dataset.dirty = "";
-        renderStatus(data);
+        renderSnapshot(data);
         showToast("Đã lưu chỉ đạo của BOSS!");
+      } catch (e) { showToast(e.message); }
+    };
+
+    $("btnApproveNow").onclick = async () => {
+      try {
+        renderSnapshot(await api("/api/bridge/approve-now", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ note: $("txtDirective").value.trim() }),
+        }));
+        showToast("Đã gửi lệnh DUYỆT NGAY!");
+      } catch (e) { showToast(e.message); }
+    };
+
+    $("btnRequestChanges").onclick = async () => {
+      try {
+        renderSnapshot(await api("/api/bridge/request-changes", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ note: $("txtDirective").value.trim() }),
+        }));
+        showToast("Đã ưu tiên YÊU CẦU SỬA của BOSS!");
       } catch (e) { showToast(e.message); }
     };
 
     $("btnStart").onclick = async () => {
       try {
-        const val = $("txtDirective").value.trim();
-        const data = await api("/api/bridge/start", {
+        await api("/api/bridge/start", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ directive: val }),
+          body: JSON.stringify({ directive: $("txtDirective").value.trim() }),
         });
-        $("txtDirective").dataset.dirty = "";
-        renderStatus(data);
-        showToast("Đã BẮT ĐẦU chạy 1 vòng giao tiếp SỐ 1 ↔ SỐ 2!");
+        await loadStatus();
+        showToast("Đã BẮT ĐẦU vòng phối hợp!");
       } catch (e) { showToast(e.message); }
     };
 
     $("btnPause").onclick = async () => {
       try {
-        renderStatus(await api("/api/bridge/pause", { method: "POST" }));
-        showToast("Đã TẠM DỪNG.");
+        renderSnapshot(await api("/api/bridge/pause", { method: "POST" }));
+        showToast("Đã TẠM DỪNG TỰ ĐỘNG.");
       } catch (e) { showToast(e.message); }
     };
 
     $("btnResume").onclick = async () => {
       try {
-        renderStatus(await api("/api/bridge/resume", { method: "POST" }));
+        renderSnapshot(await api("/api/bridge/resume", { method: "POST" }));
         showToast("Đã TIẾP TỤC.");
       } catch (e) { showToast(e.message); }
     };
 
     $("btnEmergency").onclick = async () => {
       try {
-        renderStatus(await api("/api/bridge/emergency-stop", { method: "POST" }));
-        showToast("ĐÃ DỪNG KHẨN CẤP toàn bộ tiến trình!");
+        renderSnapshot(await api("/api/bridge/emergency-stop", { method: "POST" }));
+        showToast("ĐÃ DỪNG KHẨN CẤP (STOP)!");
+      } catch (e) { showToast(e.message); }
+    };
+
+    $("btnToggleAuto").onclick = async () => {
+      try {
+        renderSnapshot(await api("/api/bridge/auto-continue", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ enabled: !_autoEnabled }),
+        }));
+        showToast(`Đã ${_autoEnabled ? "BẬT" : "TẮT"} tự động sau 30 phút!`);
       } catch (e) { showToast(e.message); }
     };
 
     $("btnProgress").onclick = async () => {
       await loadStatus();
       $("progressCard").scrollIntoView({ behavior: "smooth" });
-      showToast("Đã cập nhật tiến độ mới nhất.");
+      showToast("Đã cập nhật tiến độ.");
     };
 
     $("btnReport").onclick = async () => {
@@ -275,7 +353,7 @@
     loadStatus();
     loadHealth();
     loadReports();
-    setInterval(loadStatus, 2500);
+    setInterval(loadStatus, 2000);
   </script>
 </body>
 </html>
