@@ -5,14 +5,14 @@ Tài liệu điều phối dùng chung giữa **SỐ 1** và **SỐ 2**. Chỉ l
 ## Trạng Thái Hiện Tại
 
 - **PROJECT_NAME:** `AFFILI STUDIO (tool-AFF-studio)`
-- **LAST_UPDATED:** `2026-12-10T12:47:30+07:00`
+- **LAST_UPDATED:** `2026-12-10T15:27:03+07:00`
 - **CURRENT_TASK_ID:** `TASK-BRIDGE-004A`
-- **CURRENT_STATUS:** `READY_FOR_REVIEW`
-- **LAST_REVIEWED_TASK:** `TASK-TRIAL-004`
-- **LAST_REVIEWED_COMMIT:** `20cc73f25789f513bc29000ff4404c911b0c71e1`
-- **NEXT_TASK_ID:** `NONE`
-- **NEXT_TASK_URL:** `NONE`
-- **NEXT_ACTION:** `Nhập 1 trong ứng dụng ChatGPT (Codex local) để SỐ 1 kiểm định TASK-BRIDGE-004A trên nhánh collaboration.`
+- **CURRENT_STATUS:** `CHANGES_REQUESTED`
+- **LAST_REVIEWED_TASK:** `TASK-BRIDGE-004A`
+- **LAST_REVIEWED_COMMIT:** `8add1729a6f39c99445f472553e6b81d669c0d77`
+- **NEXT_TASK_ID:** `TASK-BRIDGE-004A`
+- **NEXT_TASK_URL:** `https://github.com/hathanh2508yb-png/tool-AFF-studio/blob/collaboration/AI_COLLABORATION/tasks/TASK-BRIDGE-004A.md`
+- **NEXT_ACTION:** `Nhập 2 trong Antigravity để sửa TASK-BRIDGE-004A revision 2; chỉ một nhiệm vụ.`
 
 ## 3 Báo Cáo Gần Nhất (Rule of Three)
 
@@ -23,6 +23,6 @@ Tài liệu điều phối dùng chung giữa **SỐ 1** và **SỐ 2**. Chỉ l
 ## Tổng Hợp
 
 - **COMPLETED_TASK_IDS:** `TASK-000, TASK-000A, TASK-BRIDGE-001, TASK-BRIDGE-002, TASK-TRIAL-004`
-- **OPEN_ISSUES:** `Chờ SỐ 1 kiểm định TASK-BRIDGE-003, TASK-BRIDGE-004 (_r2) và TASK-BRIDGE-004A`
+- **OPEN_ISSUES:** `TASK-BRIDGE-004A: sửa xác minh test evidence; TASK-BRIDGE-003 và TASK-BRIDGE-004 (r2) còn chờ chốt trạng thái trên GitHub.`
 - **BLOCKERS:** `NONE`
 - **COST_STATUS:** `0 VNĐ`
