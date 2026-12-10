@@ -25,4 +25,10 @@
 - `2`: đồng bộ `collaboration`, đọc `SHARED_REPORT.md`, kiểm tra `NEXT_TASK_ID` (dừng ngay nếu không có nhiệm vụ chờ hoặc đã làm), thực hiện đúng phạm vi, kiểm thử, viết báo cáo ngắn gọn (Section 8) không ghi đè báo cáo cũ, cập nhật `SHARED_REPORT.md` + 3 báo cáo gần nhất, commit & push `collaboration`, xác minh remote.
 - Chống trùng lặp, mỗi lần 1 nhiệm vụ, giữ cơ chế 30 phút ở chế độ chưa tự kích hoạt, chi phí `0 VNĐ`, kiểm thử đầy đủ bằng nhiệm vụ vô hại trước khi bàn giao.
 
+## 5. CHỈ THỊ BỔ SUNG (ADDENDUM TASK-BRIDGE-004)
+- Tận dụng Codex đã cài sẵn trên MacBook M2, không cài lại không cần thiết, dùng tài khoản ChatGPT hiện có (`0 VNĐ`, không API trả phí).
+- Thiết lập quyền Git phù hợp trong phạm vi dự án để phiên Codex local (`SỐ 1`) tự tạo mệnh đề, commit và push lên GitHub khi BOSS nhập `1` (không mở quyền toàn máy tính, không tự merge `main`).
+- Kiểm thử thực tế toàn bộ chu trình `1 → GitHub → 2 → GitHub → 1` không cần BOSS copy-paste.
+- Hướng dẫn BOSS rõ ràng bằng tiếng Việt nên mở ứng dụng nào, gõ `1` ở đâu (và phân biệt rõ nếu ChatGPT Web thông thường không tự push GitHub được), không yêu cầu Terminal.
+
 END OF TASK-BRIDGE-004.

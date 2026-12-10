@@ -42,7 +42,11 @@ def _now_iso() -> str:
 
 
 def resolve_cli_binary(name: str) -> str:
-    """Locate official CLI binary in PATH or ~/.local/bin without assuming Homebrew."""
+    """Locate official CLI binary (preferring bundled ChatGPT.app Codex runtime) without Homebrew."""
+    if name == "codex":
+        bundled = Path("/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex")
+        if bundled.is_file() and os.access(bundled, os.X_OK):
+            return str(bundled)
     found = shutil.which(name)
     if found:
         return found
