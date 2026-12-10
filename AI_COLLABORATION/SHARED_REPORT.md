@@ -5,14 +5,14 @@ Tài liệu điều phối dùng chung giữa **SỐ 1** và **SỐ 2**. Chỉ l
 ## Trạng Thái Hiện Tại
 
 - **PROJECT_NAME:** `AFFILI STUDIO (tool-AFF-studio)`
-- **LAST_UPDATED:** `2026-12-10T12:18:10+07:00`
-- **CURRENT_TASK_ID:** `TASK-BRIDGE-004`
-- **CURRENT_STATUS:** `READY_FOR_REVIEW`
+- **LAST_UPDATED:** `2026-12-10T12:26:53+07:00`
+- **CURRENT_TASK_ID:** `TASK-TRIAL-004`
+- **CURRENT_STATUS:** `TASK_PUSHED`
 - **LAST_REVIEWED_TASK:** `TASK-BRIDGE-002`
 - **LAST_REVIEWED_COMMIT:** `26c8cf45db3de8fa0cf05e550083838ecd353846`
-- **NEXT_TASK_ID:** `NONE`
-- **NEXT_TASK_URL:** `NONE`
-- **NEXT_ACTION:** `Nhập 1 trong Codex local để SỐ 1 kiểm định TASK-BRIDGE-004 (và TASK-BRIDGE-003) trên nhánh collaboration.`
+- **NEXT_TASK_ID:** `TASK-TRIAL-004`
+- **NEXT_TASK_URL:** `https://github.com/hathanh2508yb-png/tool-AFF-studio/blob/collaboration/AI_COLLABORATION/tasks/TASK-TRIAL-004.md`
+- **NEXT_ACTION:** `Nhập 2 để SỐ 2 thực hiện TASK-TRIAL-004 trên collaboration.`
 
 ## 3 Báo Cáo Gần Nhất (Rule of Three)
 
