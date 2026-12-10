@@ -530,19 +530,15 @@ def _is_ancestor_commit(repo_root: Path, ancestor: str, descendant: str) -> bool
     return _git(repo_root, "merge-base", "--is-ancestor", ancestor, descendant, check=False).returncode == 0
 
 
-def _find_latest_test_result_file(repo_root: Path, task_id: str) -> Path | None:
+def _find_matching_test_result_file(repo_root: Path, task_id: str, expected_revision: int = 1) -> Path | None:
     tr_dir = repo_root / "AI_COLLABORATION" / "test_results"
     if not tr_dir.is_dir():
         return None
-    candidates = sorted(tr_dir.glob(f"{task_id}_TEST*.md"))
-    if not candidates:
-        return None
-
-    def _rev_key(p: Path) -> tuple[int, str]:
-        m = re.search(r"_TEST(?:_r(\d+))?\.md$", p.name)
-        return (int(m.group(1)) if (m and m.group(1)) else 1, p.name)
-
-    return max(candidates, key=_rev_key)
+    if expected_revision <= 1:
+        p = tr_dir / f"{task_id}_TEST.md"
+        return p if p.is_file() else None
+    p = tr_dir / f"{task_id}_TEST_r{expected_revision}.md"
+    return p if p.is_file() else None
 
 
 def _find_latest_response_file(repo_root: Path, task_id: str) -> dict[str, Any] | None:
@@ -558,10 +554,63 @@ def _find_latest_response_file(repo_root: Path, task_id: str) -> dict[str, Any] 
     return max(metas, key=lambda m: (int(m.get("revision") or 1), str(m.get("end_time") or ""), str(m.get("path") or "")))
 
 
-def _validate_test_evidence(repo_root: Path, task_id: str, extra_evidence: str = "") -> tuple[bool, str]:
-    test_file = _find_latest_test_result_file(repo_root, task_id)
+def _detect_test_failure_or_zero(txt: str) -> str | None:
+    """Return a non-empty failure reason if text contains real test failures, errors, or 0-test runs."""
+    if re.search(r"\b[1-9]\d*\s+(?:failed|failures?|errors?|errored)\b", txt, re.IGNORECASE):
+        return "contains non-zero failed/error count"
+    if re.search(r"(?i)\b(?:exit\s*code\s*[:=]|command exited with code)\s*`?[1-9]\d*", txt):
+        return "contains non-zero command exit code"
+    if re.search(r"\b0\s+passed\b|\bno tests ran\b|\bcollected\s+0\s+items\b", txt, re.IGNORECASE):
+        return "reports zero tests passed/collected"
+    for num_s, den_s in re.findall(r"\b(\d+)\s*/\s*(\d+)\s+PASSED\b", txt, re.IGNORECASE):
+        if int(den_s) == 0 or int(num_s) < int(den_s):
+            return f"contains incomplete pass fraction {num_s}/{den_s}"
+
+    for line in txt.splitlines():
+        if re.match(r"^\s*={3,}\s*(?:FAILURES|ERRORS)\s*={3,}\s*$", line):
+            return "contains pytest FAILURES/ERRORS banner"
+        if re.match(r"^\s*(?:FAILED|ERROR)\s+\S+", line):
+            return "contains pytest FAILED/ERROR summary line"
+        if re.match(r"^\s*tests/\S+::\S+\s+(?:FAILED|ERROR)\b", line):
+            return "contains pytest node failure line"
+        if re.match(
+            r"^\s*[-*]?\s*\*\*(?:Result|Status|Test Result|Kết quả kiểm thử):\*\*[ \t]*`?(?:FAIL|FAILED|TEST_FAILED|ERROR)\b",
+            line,
+            re.IGNORECASE,
+        ):
+            return "explicit test status line reports failure"
+        if re.match(r"^\s*(?:Result|Status|Test Result)\s*[:=][ \t]*`?(?:FAIL|FAILED|TEST_FAILED|ERROR)\b", line, re.IGNORECASE):
+            return "explicit test result line reports failure"
+        if re.match(
+            r"^\s*[-*]?\s*`?(?:tests/[^\s`]+|test_[A-Za-z0-9_]+)`?\s*[:\-][ \t]*`?(?:FAILED|TEST_FAILED|FAIL|ERROR)\b",
+            line,
+            re.IGNORECASE,
+        ):
+            return "test-case outcome line reports failure"
+    return None
+
+
+def _extract_positive_passed_counts(txt: str) -> list[int]:
+    """Extract strictly positive passed test counts from real test report text."""
+    counts = [int(n) for n in re.findall(r"\b(\d+)\s+passed\b", txt, re.IGNORECASE) if int(n) > 0]
+    for num_s, den_s in re.findall(r"\b(\d+)\s*/\s*(\d+)\s+PASSED\b", txt, re.IGNORECASE):
+        num, den = int(num_s), int(den_s)
+        if den > 0 and num == den:
+            counts.append(num)
+    return counts
+
+
+def _validate_test_evidence(
+    repo_root: Path,
+    task_id: str,
+    expected_commit: str,
+    expected_revision: int = 1,
+    extra_evidence: str = "",
+    reviewed_commit: str = "",
+) -> tuple[bool, str]:
+    test_file = _find_matching_test_result_file(repo_root, task_id, expected_revision=expected_revision)
     if test_file is None:
-        return False, f"Missing test results file for {task_id}."
+        return False, f"Missing matching test results file for {task_id} (revision {expected_revision})."
     try:
         txt = test_file.read_text(encoding="utf-8", errors="ignore").strip()
     except OSError:
@@ -569,21 +618,55 @@ def _validate_test_evidence(repo_root: Path, task_id: str, extra_evidence: str =
     if not txt:
         return False, f"Empty test results file for {task_id}."
 
-    combined = f"{txt}\n{extra_evidence or ''}"
-    fail_hit = (
-        re.search(r"(?m)^.*\b(?:FAILED|TEST_FAILED)\b", combined)
-        or re.search(r"\b[1-9]\d*\s+failed\b", combined, re.IGNORECASE)
-        or re.search(r"\b0\s+passed\b", combined, re.IGNORECASE)
-        or re.search(r"(?i)\bstatus:\s*[\"']?FAIL", combined)
-    )
-    if fail_hit:
-        return False, f"Test evidence for {task_id} contains failure markers."
+    # Verify Task ID metadata inside the test report matches reviewed task_id
+    stated_tids = [
+        _clean_val(m.group(1)).split()[0]
+        for line in txt.splitlines()[:30]
+        for m in [re.match(r"^\s*[-*]?\s*\*\*Task[_ ]ID:\*\*[ \t]*(.+)$", line, re.IGNORECASE)]
+        if m and _clean_val(m.group(1))
+    ]
+    if not stated_tids:
+        return False, f"Test report {test_file.name} is missing explicit Task ID metadata."
+    for raw_tid in stated_tids:
+        if validate_one_key_task_id(raw_tid) != task_id:
+            return False, f"Test report {test_file.name} Task ID mismatch ({raw_tid} != {task_id})."
 
-    pass_hit = re.search(r"\b(?:PASSED|PASS|passed|0 failed)\b", combined, re.IGNORECASE)
-    if not pass_hit:
-        return False, f"Test evidence for {task_id} lacks explicit passing confirmation."
+    # Verify commit metadata inside the test report matches expected/reviewed commit in Git
+    commit_lines = [
+        line
+        for line in txt.splitlines()[:30]
+        if re.match(r"^\s*[-*]?\s*\*\*(?:Addendum )?(?:Implementation )?Commit(?:s)?:\*\*", line, re.IGNORECASE)
+    ]
+    stated_commits = [
+        sha
+        for line in commit_lines
+        for sha in re.findall(r"\b[0-9a-fA-F]{7,40}\b", line)
+    ]
+    if not stated_commits:
+        return False, f"Test report {test_file.name} is missing explicit Implementation Commit metadata."
+    allowed_targets = {c for c in (expected_commit, reviewed_commit) if c}
+    resolved_stated = [_commit_exists_in_repo(repo_root, sha) for sha in stated_commits]
+    if not any(full and full in allowed_targets for full in resolved_stated):
+        return False, f"Test report {test_file.name} commit does not match reviewed/implementation commit."
 
-    return True, f"{test_file.name}: verified passing"
+    # Check failures/errors/zero-test runs inside real test report (do NOT let extra_evidence replace it)
+    fail_reason = _detect_test_failure_or_zero(txt)
+    if fail_reason:
+        return False, f"Test report {test_file.name} {fail_reason}."
+
+    if extra_evidence:
+        extra_fail = _detect_test_failure_or_zero(extra_evidence)
+        if extra_fail:
+            return False, f"Contradictory extra_evidence {extra_fail}."
+
+    pos_counts = _extract_positive_passed_counts(txt)
+    if not pos_counts:
+        return False, (
+            f"Test report {test_file.name} lacks positive passed test count (passed > 0); "
+            f"bare PASS/0 failed alone is insufficient."
+        )
+
+    return True, f"{test_file.name}: verified {max(pos_counts)} passed, 0 failed"
 
 
 def _has_handover_for_base_commit(repo_root: Path, task_id: str, base_commit: str) -> bool:
@@ -655,18 +738,43 @@ def validate_review_decision(
         return False, raw_verdict, "", f"Cannot APPROVED {reviewed_task}: missing or invalid reviewed_commit ({commit_raw or 'EMPTY'})."
 
     resp_meta = _find_latest_response_file(repo_root, reviewed_task or "")
-    if resp_meta and resp_meta.get("implementation_commit"):
-        impl_raw = str(resp_meta["implementation_commit"]).strip()
-        impl_full = _commit_exists_in_repo(repo_root, impl_raw)
-        if not impl_full:
-            return False, raw_verdict, "", f"Cannot APPROVED {reviewed_task}: response IMPLEMENTATION_COMMIT ({impl_raw}) not in Git."
-        if reviewed_full != impl_full and not _is_ancestor_commit(repo_root, impl_full, reviewed_full):
-            return False, raw_verdict, "", (
-                f"Cannot APPROVED {reviewed_task}: reviewed_commit ({reviewed_full[:8]}) does not contain "
-                f"IMPLEMENTATION_COMMIT ({impl_full[:8]})."
-            )
+    if resp_meta is None:
+        return False, raw_verdict, "", f"Cannot APPROVED {reviewed_task}: missing response report."
 
-    test_ok, test_msg = _validate_test_evidence(repo_root, reviewed_task or "", str(decision.get("test_evidence") or ""))
+    raw_resp_tid = str(resp_meta.get("raw_task_id") or "").strip()
+    if not raw_resp_tid or validate_one_key_task_id(raw_resp_tid) != reviewed_task:
+        return False, raw_verdict, "", (
+            f"Cannot APPROVED {reviewed_task}: invalid or missing TASK_ID in response report ({raw_resp_tid or 'EMPTY'})."
+        )
+
+    resp_status = str(resp_meta.get("status") or "").strip().upper()
+    if resp_status != "READY_FOR_REVIEW":
+        return False, raw_verdict, "", (
+            f"Cannot APPROVED {reviewed_task}: response TASK_STATUS is '{resp_status or 'EMPTY'}' (must be READY_FOR_REVIEW)."
+        )
+
+    impl_raw = str(resp_meta.get("implementation_commit") or "").strip()
+    impl_full = _commit_exists_in_repo(repo_root, impl_raw) if impl_raw else None
+    if not impl_full:
+        return False, raw_verdict, "", (
+            f"Cannot APPROVED {reviewed_task}: missing or invalid response IMPLEMENTATION_COMMIT ({impl_raw or 'EMPTY'})."
+        )
+
+    if reviewed_full != impl_full and not _is_ancestor_commit(repo_root, impl_full, reviewed_full):
+        return False, raw_verdict, "", (
+            f"Cannot APPROVED {reviewed_task}: reviewed_commit ({reviewed_full[:8]}) does not contain "
+            f"IMPLEMENTATION_COMMIT ({impl_full[:8]})."
+        )
+
+    expected_rev = int(resp_meta.get("revision") or 1)
+    test_ok, test_msg = _validate_test_evidence(
+        repo_root,
+        reviewed_task or "",
+        expected_commit=impl_full,
+        expected_revision=expected_rev,
+        extra_evidence=str(decision.get("test_evidence") or ""),
+        reviewed_commit=reviewed_full,
+    )
     if not test_ok:
         return False, raw_verdict, "", f"Cannot APPROVED {reviewed_task}: {test_msg}"
 
@@ -928,12 +1036,22 @@ class OneKeyWorkflow:
 
         resp_path = _next_revision_response_path(self.repo_root, task_id)
         resp_rel = str(resp_path.relative_to(self.repo_root))
-        test_rel = f"AI_COLLABORATION/test_results/{task_id}_TEST.md"
+        m_rev = _REPORT_FILE_RE.match(resp_path.name)
+        resp_rev = int(m_rev.group(2)) if (m_rev and m_rev.group(2)) else 1
+        test_rel = (
+            f"AI_COLLABORATION/test_results/{task_id}_TEST.md"
+            if resp_rev <= 1
+            else f"AI_COLLABORATION/test_results/{task_id}_TEST_r{resp_rev}.md"
+        )
         test_path = self.repo_root / test_rel
         test_path.parent.mkdir(parents=True, exist_ok=True)
         test_summary = str(exec_res.get("test_results") or "PASSED (0 failed)")
         test_path.write_text(
-            f"# {task_id} TEST RESULTS\n\n- **Commit:** `{impl_commit}`\n- **Result:** `{test_summary}`\n- **Additional Cost:** `0 VNĐ`\n",
+            f"# {task_id} TEST RESULTS\n\n"
+            f"- **Task ID:** `{task_id}`\n"
+            f"- **Implementation Commit:** `{impl_commit}`\n"
+            f"- **Result:** `{test_summary}`\n"
+            f"- **Additional Cost:** `0 VNĐ`\n",
             encoding="utf-8",
         )
 

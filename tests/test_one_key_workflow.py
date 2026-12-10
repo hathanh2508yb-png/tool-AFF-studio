@@ -436,7 +436,10 @@ def test_6_strict_review_requires_valid_commit_and_passing_test_evidence(tmp_pat
     assert res_f_fail["ok"] is False and res_f_fail["status"] == "BLOCKED"
 
     # Restore valid passing test evidence and reset READY_FOR_REVIEW -> valid APPROVED succeeds
-    test_f.write_text("# TASK-TRIAL-004 TEST\n19 passed, 0 failed\n", encoding="utf-8")
+    test_f.write_text(
+        f"# TASK-TRIAL-004 TEST\n- **Task ID:** `TASK-TRIAL-004`\n- **Implementation Commit:** `{impl_f}`\n\n19 passed, 0 failed\n",
+        encoding="utf-8",
+    )
     sh = parse_shared_report(repo_f / SHARED_REPORT_REL)
     sh["CURRENT_STATUS"] = "READY_FOR_REVIEW"
     write_shared_report(repo_f / SHARED_REPORT_REL, sh)
@@ -515,3 +518,212 @@ def test_7_anti_duplication_blocks_duplicate_task_issuance_and_reexecution(tmp_p
         res_reexec = wf2.run_so2_turn(lambda tid, s: {"summary": "must not duplicate"})
         assert res_reexec["ok"] is True
         assert res_reexec["action"] == "already_executed_commit"
+
+
+def test_8_regression_real_task_bridge_004a_test_report_with_failed_in_prose_passes(tmp_path: Path) -> None:
+    """Real TASK-BRIDGE-004A_TEST.md describes `FAILED` inside a PASSED test note without falsely triggering BLOCKED."""
+    _, repo, main_sha = _setup_collaboration_repo(tmp_path)
+    (repo / "AI_COLLABORATION" / "note.txt").write_text("impl\n", encoding="utf-8")
+    _git(repo, "add", "AI_COLLABORATION/note.txt")
+    _git(repo, "commit", "-m", "impl 004A")
+    impl_sha = _git(repo, "rev-parse", "HEAD").stdout.strip()
+
+    real_test_txt = (REPO_ROOT / "AI_COLLABORATION" / "test_results" / "TASK-BRIDGE-004A_TEST.md").read_text(encoding="utf-8")
+    # Rebind commit SHA cleanly to the temp repo's real implementation commit while preserving exact prose containing `FAILED`
+    bound_test_txt = real_test_txt.replace("8add1729a6f39c99445f472553e6b81d669c0d77", impl_sha)
+    assert "`FAILED`" in bound_test_txt
+    assert "23 passed, 1 warning" in bound_test_txt
+
+    test_path = repo / "AI_COLLABORATION" / "test_results" / "TASK-BRIDGE-004A_TEST.md"
+    test_path.write_text(bound_test_txt, encoding="utf-8")
+    resp_path = repo / "AI_COLLABORATION" / "responses" / "TASK-BRIDGE-004A_RESPONSE.md"
+    resp_path.write_text(
+        f"# TASK-BRIDGE-004A RESPONSE\n\n"
+        f"- **TASK_ID:** `TASK-BRIDGE-004A`\n"
+        f"- **END_TIME:** `2026-12-10T12:47:30+07:00`\n"
+        f"- **BASE_COMMIT:** `{main_sha}`\n"
+        f"- **IMPLEMENTATION_COMMIT:** `{impl_sha}`\n"
+        f"- **TASK_STATUS:** `READY_FOR_REVIEW`\n",
+        encoding="utf-8",
+    )
+    sh = parse_shared_report(repo / SHARED_REPORT_REL)
+    sh["CURRENT_TASK_ID"] = "TASK-BRIDGE-004A"
+    sh["CURRENT_STATUS"] = "READY_FOR_REVIEW"
+    sh["NEXT_TASK_ID"] = "NONE"
+    write_shared_report(repo / SHARED_REPORT_REL, sh)
+    _git(repo, "add", "AI_COLLABORATION/test_results/TASK-BRIDGE-004A_TEST.md", "AI_COLLABORATION/responses/TASK-BRIDGE-004A_RESPONSE.md", SHARED_REPORT_REL)
+    _git(repo, "commit", "-m", "handover 004A regression fixture")
+    _git(repo, "push", "origin", COLLABORATION_BRANCH)
+
+    res = OneKeyWorkflow(repo).run_so1_turn(
+        lambda ctx: {
+            "verdict": "APPROVED",
+            "next_task_id": "NONE",
+            "reviewed_commit": impl_sha,
+            "review_notes": "REVIEW_STATUS: APPROVED — regression prose containing `FAILED` does not false-block.",
+        }
+    )
+    assert res["ok"] is True
+    assert res["action"] == "review_completed"
+    assert "TASK-BRIDGE-004A" in parse_shared_report(repo / SHARED_REPORT_REL)["COMPLETED_TASK_IDS"]
+
+
+def test_9_test_evidence_rejects_bare_pass_zero_tests_real_failures_contradictions_and_extra_evidence(tmp_path: Path) -> None:
+    bad_cases = [
+        ("bare_pass", "Result: PASS\nPASSED\n", ""),
+        ("bare_zero_failed", "Result: 0 failed\n", ""),
+        ("zero_passed", "0 passed, 0 failed\n", ""),
+        ("collected_zero", "collected 0 items\nno tests ran\n", ""),
+        ("real_fail_count", "22 passed, 1 failed\n", ""),
+        ("real_error_count", "22 passed, 2 errors\n", ""),
+        ("real_failed_line", "22 passed\nFAILED tests/test_x.py::test_a\n", ""),
+        ("nonzero_exit_code", "22 passed\nExit Code: 1\n", ""),
+        ("incomplete_fraction", "Result: 4/5 PASSED\n", ""),
+        ("contradictory_summary", "23 passed, 0 failed\n1 failed\n", ""),
+        ("contradictory_extra", "23 passed, 0 failed\n", "FAILED tests/test_x.py (1 failed)"),
+        ("extra_cannot_substitute_weak_report", "Result: PASS\n", "23 passed, 0 failed"),
+    ]
+    for label, report_body, extra_ev in bad_cases:
+        _, repo, _, impl_sha = _prepare_ready_handover(tmp_path / label, "TASK-TRIAL-004")
+        test_p = repo / "AI_COLLABORATION" / "test_results" / "TASK-TRIAL-004_TEST.md"
+        test_p.write_text(
+            f"# TASK-TRIAL-004 TEST\n- **Task ID:** `TASK-TRIAL-004`\n- **Implementation Commit:** `{impl_sha}`\n\n{report_body}",
+            encoding="utf-8",
+        )
+        _git(repo, "add", "AI_COLLABORATION/test_results/TASK-TRIAL-004_TEST.md")
+        _git(repo, "commit", "-m", f"case {label}")
+        _git(repo, "push", "origin", COLLABORATION_BRANCH)
+
+        res = OneKeyWorkflow(repo).run_so1_turn(
+            lambda ctx, ev=extra_ev: {
+                "verdict": "APPROVED",
+                "next_task_id": "NONE",
+                "reviewed_commit": impl_sha,
+                "review_notes": "REVIEW_STATUS: APPROVED",
+                "test_evidence": ev,
+            }
+        )
+        assert res["ok"] is False and res["status"] == "BLOCKED", f"Case {label} was not blocked: {res}"
+        assert "TASK-TRIAL-004" not in parse_shared_report(repo / SHARED_REPORT_REL)["COMPLETED_TASK_IDS"]
+
+    # Also extra_evidence CANNOT substitute when test report file is completely missing!
+    _, repo_missing, _, impl_m = _prepare_ready_handover(tmp_path / "missing_with_extra", "TASK-TRIAL-004")
+    _git(repo_missing, "rm", "AI_COLLABORATION/test_results/TASK-TRIAL-004_TEST.md")
+    _git(repo_missing, "commit", "-m", "drop test file")
+    _git(repo_missing, "push", "origin", COLLABORATION_BRANCH)
+    res_m = OneKeyWorkflow(repo_missing).run_so1_turn(
+        lambda ctx: {
+            "verdict": "APPROVED",
+            "next_task_id": "NONE",
+            "reviewed_commit": impl_m,
+            "review_notes": "REVIEW_STATUS: APPROVED",
+            "test_evidence": "23 passed, 0 failed",
+        }
+    )
+    assert res_m["ok"] is False and res_m["status"] == "BLOCKED"
+
+
+def test_10_mandatory_response_task_id_commit_and_revision_matching_and_anti_duplication(tmp_path: Path) -> None:
+    # 1. Missing response file -> BLOCKED
+    _, repo1, _, impl1 = _prepare_ready_handover(tmp_path / "no_resp", "TASK-TRIAL-004")
+    _git(repo1, "rm", "AI_COLLABORATION/responses/TASK-TRIAL-004_RESPONSE.md")
+    _git(repo1, "commit", "-m", "drop response")
+    _git(repo1, "push", "origin", COLLABORATION_BRANCH)
+    r1 = OneKeyWorkflow(repo1).run_so1_turn(
+        lambda ctx: {"verdict": "APPROVED", "next_task_id": "NONE", "reviewed_commit": impl1, "review_notes": "APPROVED"}
+    )
+    assert r1["ok"] is False and r1["status"] == "BLOCKED"
+
+    # 2. Mismatched TASK_ID in response -> BLOCKED
+    _, repo2, _, impl2 = _prepare_ready_handover(tmp_path / "bad_resp_tid", "TASK-TRIAL-004")
+    resp2 = repo2 / "AI_COLLABORATION" / "responses" / "TASK-TRIAL-004_RESPONSE.md"
+    resp2.write_text(resp2.read_text(encoding="utf-8").replace("TASK-TRIAL-004", "TASK-999"), encoding="utf-8")
+    _git(repo2, "add", "AI_COLLABORATION/responses/TASK-TRIAL-004_RESPONSE.md")
+    _git(repo2, "commit", "-m", "mismatch response task id")
+    _git(repo2, "push", "origin", COLLABORATION_BRANCH)
+    r2 = OneKeyWorkflow(repo2).run_so1_turn(
+        lambda ctx: {"verdict": "APPROVED", "next_task_id": "NONE", "reviewed_commit": impl2, "review_notes": "APPROVED"}
+    )
+    assert r2["ok"] is False and r2["status"] == "BLOCKED"
+
+    # 3. Missing IMPLEMENTATION_COMMIT in response -> BLOCKED
+    _, repo3, _, impl3 = _prepare_ready_handover(tmp_path / "no_impl_commit", "TASK-TRIAL-004")
+    resp3 = repo3 / "AI_COLLABORATION" / "responses" / "TASK-TRIAL-004_RESPONSE.md"
+    resp3.write_text(
+        f"# TASK-TRIAL-004 RESPONSE\n- **TASK_ID:** `TASK-TRIAL-004`\n- **TASK_STATUS:** `READY_FOR_REVIEW`\n",
+        encoding="utf-8",
+    )
+    _git(repo3, "add", "AI_COLLABORATION/responses/TASK-TRIAL-004_RESPONSE.md")
+    _git(repo3, "commit", "-m", "drop impl commit in response")
+    _git(repo3, "push", "origin", COLLABORATION_BRANCH)
+    r3 = OneKeyWorkflow(repo3).run_so1_turn(
+        lambda ctx: {"verdict": "APPROVED", "next_task_id": "NONE", "reviewed_commit": impl3, "review_notes": "APPROVED"}
+    )
+    assert r3["ok"] is False and r3["status"] == "BLOCKED"
+
+    # 4. Mismatched Task ID or Commit in test report -> BLOCKED
+    _, repo4, main4, impl4 = _prepare_ready_handover(tmp_path / "bad_test_meta", "TASK-TRIAL-004")
+    test4 = repo4 / "AI_COLLABORATION" / "test_results" / "TASK-TRIAL-004_TEST.md"
+    test4.write_text(
+        f"# TASK-TRIAL-004 TEST\n- **Task ID:** `TASK-TRIAL-004`\n- **Implementation Commit:** `{main4}`\n\n23 passed, 0 failed\n",
+        encoding="utf-8",
+    )
+    _git(repo4, "add", "AI_COLLABORATION/test_results/TASK-TRIAL-004_TEST.md")
+    _git(repo4, "commit", "-m", "wrong commit in test report")
+    _git(repo4, "push", "origin", COLLABORATION_BRANCH)
+    r4 = OneKeyWorkflow(repo4).run_so1_turn(
+        lambda ctx: {"verdict": "APPROVED", "next_task_id": "NONE", "reviewed_commit": impl4, "review_notes": "APPROVED"}
+    )
+    assert r4["ok"] is False and r4["status"] == "BLOCKED"
+
+    # 5. Revision 2 response WITHOUT matching _TEST_r2.md -> BLOCKED (cannot reuse stale _TEST.md!), then passes with _TEST_r2.md + anti-duplication check!
+    _, repo5, main5, _ = _prepare_ready_handover(tmp_path / "rev_mismatch", "TASK-TRIAL-004")
+    (repo5 / "AI_COLLABORATION" / "bridge_trials" / "r2_fix.txt").write_text("fix r2\n", encoding="utf-8")
+    _git(repo5, "add", "AI_COLLABORATION/bridge_trials/r2_fix.txt")
+    _git(repo5, "commit", "-m", "r2 impl commit")
+    impl_r2 = _git(repo5, "rev-parse", "HEAD").stdout.strip()
+    resp_r2 = repo5 / "AI_COLLABORATION" / "responses" / "TASK-TRIAL-004_RESPONSE_r2.md"
+    resp_r2.write_text(
+        f"# TASK-TRIAL-004 r2\n- **TASK_ID:** `TASK-TRIAL-004`\n- **END_TIME:** `2026-12-10T15:00:00+07:00`\n"
+        f"- **BASE_COMMIT:** `{main5}`\n- **IMPLEMENTATION_COMMIT:** `{impl_r2}`\n- **TASK_STATUS:** `READY_FOR_REVIEW`\n",
+        encoding="utf-8",
+    )
+    _git(repo5, "add", "AI_COLLABORATION/responses/TASK-TRIAL-004_RESPONSE_r2.md")
+    _git(repo5, "commit", "-m", "add r2 response without _TEST_r2")
+    _git(repo5, "push", "origin", COLLABORATION_BRANCH)
+
+    r5_missing_r2_test = OneKeyWorkflow(repo5).run_so1_turn(
+        lambda ctx: {"verdict": "APPROVED", "next_task_id": "NONE", "reviewed_commit": impl_r2, "review_notes": "APPROVED"}
+    )
+    assert r5_missing_r2_test["ok"] is False and r5_missing_r2_test["status"] == "BLOCKED"
+
+    # Provide matching _TEST_r2.md and restore READY_FOR_REVIEW -> succeeds, then re-issuing TASK-TRIAL-004 is BLOCKED!
+    test_r2 = repo5 / "AI_COLLABORATION" / "test_results" / "TASK-TRIAL-004_TEST_r2.md"
+    test_r2.write_text(
+        f"# TASK-TRIAL-004 TEST r2\n- **Task ID:** `TASK-TRIAL-004`\n- **Implementation Commit:** `{impl_r2}`\n\n26 passed, 0 failed\n",
+        encoding="utf-8",
+    )
+    sh5 = parse_shared_report(repo5 / SHARED_REPORT_REL)
+    sh5["CURRENT_STATUS"] = "READY_FOR_REVIEW"
+    write_shared_report(repo5 / SHARED_REPORT_REL, sh5)
+    _git(repo5, "add", "AI_COLLABORATION/test_results/TASK-TRIAL-004_TEST_r2.md", SHARED_REPORT_REL)
+    _git(repo5, "commit", "-m", "add matching _TEST_r2")
+    _git(repo5, "push", "origin", COLLABORATION_BRANCH)
+
+    wf5 = OneKeyWorkflow(repo5)
+    r5_ok = wf5.run_so1_turn(
+        lambda ctx: {"verdict": "APPROVED", "next_task_id": "NONE", "reviewed_commit": impl_r2, "review_notes": "APPROVED"}
+    )
+    assert r5_ok["ok"] is True and r5_ok["action"] == "review_completed"
+
+    # Duplicate re-issue check -> BLOCKED; Command `2` when NONE -> no_pending_task
+    r5_dup = wf5.run_so1_turn(lambda ctx: {"verdict": "APPROVED", "next_task_id": "TASK-TRIAL-004"})
+    assert r5_dup["ok"] is False and r5_dup["status"] == "BLOCKED" and r5_dup.get("duplicate_task") is True
+    sh5_reset = parse_shared_report(repo5 / SHARED_REPORT_REL)
+    sh5_reset["CURRENT_STATUS"] = "APPROVED"
+    sh5_reset["NEXT_TASK_ID"] = "NONE"
+    write_shared_report(repo5 / SHARED_REPORT_REL, sh5_reset)
+    _git(repo5, "add", SHARED_REPORT_REL)
+    _git(repo5, "commit", "-m", "clear blocked after dup rejection")
+    _git(repo5, "push", "origin", COLLABORATION_BRANCH)
+    assert wf5.run_so2_turn(lambda tid, s: {"summary": "noop"})["action"] == "no_pending_task"
