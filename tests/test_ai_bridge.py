@@ -1,4 +1,4 @@
-"""Comprehensive tests for TASK-BRIDGE-002: 30-min timeout, GitHub two-way sync, worktrees, safety & UI security."""
+"""Comprehensive tests for headless AI Bridge (30-min timeout, GitHub two-way sync, worktrees, safety) & TASK-BRIDGE-003 UI removal."""
 
 from __future__ import annotations
 
@@ -9,13 +9,11 @@ import sys
 from pathlib import Path
 from unittest.mock import patch
 
-from fastapi.testclient import TestClient
-
 from ai_bridge.engine import AIBridgeEngine, build_subscription_env
 from ai_bridge.github_sync import verify_authorized_commit, verify_subscription_mode
 from ai_bridge.orchestrator import AutonomousBridgeOrchestrator
 from ai_bridge.role_context import build_so1_bootstrap_prompt, load_project_snapshot
-from ai_bridge.server import BRIDGE_SESSION_TOKEN, app
+from ai_bridge.storage import DEFAULT_CONFIG
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -382,7 +380,7 @@ def test_10_11_12_13_two_way_worktree_rounds_and_stranger_rejection(tmp_path: Pa
     assert "Unauthorized commit author" in auth_chk["reason"]
 
 
-def test_14_control_center_ui_elements_and_endpoint_security() -> None:
+def test_14_control_center_removed_backed_up_and_subscription_guards_intact() -> None:
     snap = load_project_snapshot(REPO_ROOT)
     assert "tool-AFF-studio" in snap["repository"]
     assert "ZERO EXTRA COST" in build_so1_bootstrap_prompt(REPO_ROOT, "Test")
@@ -394,40 +392,21 @@ def test_14_control_center_ui_elements_and_endpoint_security() -> None:
         # verify_subscription_mode also checks no paid API key present
         assert verify_subscription_mode({"OPENAI_API_KEY": "sk-test"})["ok"] is False
 
-    with TestClient(app) as client:
-        r_idx = client.get("/")
-        assert r_idx.status_code == 200
-        assert "no-store" in r_idx.headers.get("cache-control", "")
-        assert r_idx.headers.get("x-frame-options") == "DENY"
-        html = r_idx.text
-        for required_ui in (
-            "NHẬP CHỈ ĐẠO",
-            "DUYỆT NGAY",
-            "YÊU CẦU SỬA",
-            "BẮT ĐẦU",
-            "TẠM DỪNG TỰ ĐỘNG",
-            "TIẾP TỤC",
-            "DỪNG KHẨN CẤP",
-            "XEM TIẾN ĐỘ",
-            "XEM BÁO CÁO",
-            "BẬT / TẮT TỰ ĐỘNG SAU 30 PHÚT",
-            "Bộ đếm ngược 30 phút",
-        ):
-            assert required_ui in html
+    # Control Center UI & launcher removed per TASK-BRIDGE-003
+    assert not (REPO_ROOT / "ai_bridge" / "server.py").exists()
+    assert not (REPO_ROOT / "ai_bridge" / "static" / "index.html").exists()
+    assert not (REPO_ROOT / "start_bridge.command").exists()
 
-        # Unauthorized POST without X-Bridge-Token -> 403 Forbidden
-        r_no_tok = client.post("/api/bridge/pause")
-        assert r_no_tok.status_code == 403
+    # Source backups archived safely before removal
+    backup_dir = REPO_ROOT / "AI_COLLABORATION" / "archive" / "control_center_backup_task_bridge_003"
+    assert (backup_dir / "server.py").is_file()
+    assert (backup_dir / "static" / "index.html").is_file()
+    assert (backup_dir / "start_bridge.command").is_file()
+    assert (backup_dir / "RESTORE_NOTES.md").is_file()
 
-        # Foreign Origin -> 403 Forbidden
-        r_foreign = client.post(
-            "/api/bridge/pause",
-            headers={"Origin": "https://evil.example.com", "X-Bridge-Token": BRIDGE_SESSION_TOKEN},
-        )
-        assert r_foreign.status_code == 403
-
-        # Authorized GET /status works
-        r_st = client.get("/api/bridge/status")
-        assert r_st.status_code == 200
-        assert "config" in r_st.json()
-        assert r_st.json()["config"]["approval_timeout_seconds"] == 1800
+    # Headless bridge modules & 30-minute auto-continue config remain intact
+    for rel in ("__init__.py", "storage.py", "role_context.py", "engine.py", "github_sync.py", "orchestrator.py"):
+        assert (REPO_ROOT / "ai_bridge" / rel).is_file()
+    assert DEFAULT_CONFIG["approval_timeout_seconds"] == 1800
+    assert DEFAULT_CONFIG["auto_merge_main"] is False
+    assert DEFAULT_CONFIG["extra_budget_vnd"] == 0

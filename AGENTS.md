@@ -17,6 +17,7 @@ This rule file governs official engineering tasks in the `tool-AFF-studio` works
 - **ZERO EXTRA COST**: Leverage the existing **GEMINI 135K** (135,000 VNĐ/month) plan and local Python/FFmpeg tooling.
 - **NO NEW PAID SERVICES**: Never integrate new paid APIs, purchase extra credits, call Google Flow from automated scripts, activate Cloud Billing, rent paid servers, or add paid GitHub Actions workflows.
 - **INTEGRITY & STABILITY**: Never break existing AFFILI Studio features (`app/`, `static/`, `config/`, `start.command`), never fabricate results, never hide errors, and never expand permissions or refactor outside task scope.
+- **ABSOLUTE SIMPLICITY (`NGUYÊN TẮC ĐƠN GIẢN TUYỆT ĐỐI`)**: BOSS communicates directly with SỐ 1 or SỐ 2 in natural language; all technical orchestration, task exchange, and testing are handled by the two AIs. **NEVER** create additional control panels, dashboards, or management UIs unless explicitly requested by BOSS.
 - **SECURITY & VISIBILITY**:
   - Never push API keys, access/refresh tokens, cookies, Google login sessions, browser profiles, `.env`, passwords, private user data, personal home-directory paths, or unauthorized media.
   - Always verify real repository visibility (`Public` vs `Private`) against GitHub API before stating it in reports. Never change visibility (`Private` ↔ `Public`) without explicit BOSS permission.

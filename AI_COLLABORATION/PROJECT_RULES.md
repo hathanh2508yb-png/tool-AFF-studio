@@ -10,6 +10,9 @@
 - **ENGINEERING INTEGRITY**:
   - Không sửa logic nghiệp vụ AFFILI Studio (`app/`, `static/`, `config/`, `start.command`) ngoài phạm vi `TASK-<ID>`.
   - Không báo cáo giả, không che giấu lỗi, không mở rộng quyền tự động.
+- **NGUYÊN TẮC ĐƠN GIẢN TUYỆT ĐỐI (TASK-BRIDGE-003)**:
+  - Ưu tiên sự đơn giản tuyệt đối: `BOSS` chỉ giao tiếp trực tiếp với `SỐ 1` hoặc `SỐ 2` bằng ngôn ngữ tự nhiên; mọi công việc kỹ thuật, điều phối, trao đổi mệnh đề và kiểm thử do hai AI đảm nhiệm.
+  - Tuyệt đối không tạo thêm bảng điều khiển, dashboard hay công cụ quản lý nếu `BOSS` không yêu cầu.
 
 ## 2. Git Delivery & Validation Rules
 - Nhánh mặc định: `main`. Nhánh nhiệm vụ: `antigravity/<task-id-lowercase>` (hỗ trợ `TASK-000`, `TASK-000A`, `TASK-002`, `TASK-BRIDGE-001`).
