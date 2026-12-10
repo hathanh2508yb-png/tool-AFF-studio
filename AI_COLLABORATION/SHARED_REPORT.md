@@ -5,14 +5,14 @@ Tài liệu điều phối dùng chung giữa **SỐ 1** và **SỐ 2**. Chỉ l
 ## Trạng Thái Hiện Tại
 
 - **PROJECT_NAME:** `AFFILI STUDIO (tool-AFF-studio)`
-- **LAST_UPDATED:** `2026-12-10T15:35:45+07:00`
-- **CURRENT_TASK_ID:** `TASK-BRIDGE-004A`
-- **CURRENT_STATUS:** `READY_FOR_REVIEW`
+- **LAST_UPDATED:** `2026-12-10T15:37:41+07:00`
+- **CURRENT_TASK_ID:** `TASK-002`
+- **CURRENT_STATUS:** `TASK_PUSHED`
 - **LAST_REVIEWED_TASK:** `TASK-BRIDGE-004A`
-- **LAST_REVIEWED_COMMIT:** `8add1729a6f39c99445f472553e6b81d669c0d77`
-- **NEXT_TASK_ID:** `NONE`
-- **NEXT_TASK_URL:** `NONE`
-- **NEXT_ACTION:** `Nhập 1 trong ứng dụng ChatGPT (Codex local) để SỐ 1 kiểm định TASK-BRIDGE-004A (revision 2) trên nhánh collaboration.`
+- **LAST_REVIEWED_COMMIT:** `85fa5e07ec987ca5c189a29e0398ec0c3036ce1c`
+- **NEXT_TASK_ID:** `TASK-002`
+- **NEXT_TASK_URL:** `https://github.com/hathanh2508yb-png/tool-AFF-studio/blob/collaboration/AI_COLLABORATION/tasks/TASK-002.md`
+- **NEXT_ACTION:** `Nhập 2 trong Antigravity để thực hiện TASK-002 — sửa timeline video AFFILI STUDIO.`
 
 ## 3 Báo Cáo Gần Nhất (Rule of Three)
 
@@ -23,6 +23,6 @@ Tài liệu điều phối dùng chung giữa **SỐ 1** và **SỐ 2**. Chỉ l
 ## Tổng Hợp
 
 - **COMPLETED_TASK_IDS:** `TASK-000, TASK-000A, TASK-BRIDGE-001, TASK-BRIDGE-002, TASK-TRIAL-004`
-- **OPEN_ISSUES:** `Chờ SỐ 1 kiểm định TASK-BRIDGE-004A (revision 2); TASK-BRIDGE-003 và TASK-BRIDGE-004 (r2) còn chờ chốt trạng thái trên GitHub.`
+- **OPEN_ISSUES:** `Hoãn lỗi bộ tự kiểm định 004A và chốt 003/004; auto 30 phút chưa bật. Ưu tiên app chính: TASK-002 timeline, sau đó giọng Bắc/sản phẩm/bối cảnh.`
 - **BLOCKERS:** `NONE`
 - **COST_STATUS:** `0 VNĐ`
