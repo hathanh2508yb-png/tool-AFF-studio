@@ -42,3 +42,22 @@ This rule file governs official engineering tasks in the `tool-AFF-studio` works
 9. **Git Push to Task Branch**: `GIT_TERMINAL_PROMPT=0 git push -u origin antigravity/<task-id-lowercase>`. Never force-push or delete remote branches.
 10. **Strict Handover Verification**: Confirm `git ls-remote origin refs/heads/antigravity/<task-id-lowercase>` matches `git rev-parse HEAD`, and run `python3 AI_COLLABORATION/scripts/deliver_task.py check --task <TASK_ID>`.
 11. **Return Handover URLs**: Output exact GitHub URLs for `<TASK_ID>_RESPONSE.md`, `<TASK_ID>_TEST.md`, commits, and PR compare link — or report `BLOCKED` with exact failure reasons (never claim completion when failed).
+
+## 5. One-Key Workflow (`1` = SỐ 1, `2` = SỐ 2) on `collaboration`
+- **Shared Coordination File:** `AI_COLLABORATION/SHARED_REPORT.md` on fixed GitHub branch `collaboration` (never auto-merge/push `main`, never force-push).
+- **Rule of Three:** SỐ 1 reads `SHARED_REPORT.md`, `PROJECT_RULES.md`, current task/tests, and **at most 3 latest distinct task reports** (revisions `_r2`/`_r3` of the same Task ID count as 1 report). Older reports (4th+) stay archived and are opened only if BOSS requests or for a critical unresolved bug with explicit justification.
+- **When BOSS inputs exactly `2` (SỐ 2 — Antigravity, 12 steps):**
+  1. Sync GitHub `collaboration` branch (`git fetch origin collaboration` & fast-forward cleanly).
+  2. Read `AI_COLLABORATION/SHARED_REPORT.md` (and `python3 -m ai_bridge.one_key check-so2`).
+  3. Identify pending `NEXT_TASK_ID`. **Anti-duplication:** If `NEXT_TASK_ID` is `NONE`, status is not `PENDING`/`TASK_PUSHED`/`CHANGES_REQUESTED`, or the task is already completed without `CHANGES_REQUESTED`, reply concisely that there is no pending task and **STOP**.
+  4. Verify `TASK_ID`, task spec (`AI_COLLABORATION/tasks/<TASK_ID>.md`), and commit hash.
+  5. Execute strictly within scope (One Task at a Time, never alter core AFFILI Studio unless instructed, zero extra cost `0 VNĐ`).
+  6. Edit source cleanly without personal home paths or secrets.
+  7. Run relevant tests (`.venv/bin/pytest -v`).
+  8. Write concise evidence-based report without overwriting older reports (use `_r2.md` for revisions), including: Task ID, issue handled, root cause, modified files/functions, test results, commit hash, remaining bugs, extra cost (`0 VNĐ`), next suggestion, and handover status (`READY_FOR_REVIEW`, never `APPROVED`).
+  9. Commit explicitly and push to `collaboration` (check conflicts first; never force-push).
+  10. Update `AI_COLLABORATION/SHARED_REPORT.md`.
+  11. Refresh `LATEST_REPORT_1..3` in `SHARED_REPORT.md` using Rule of Three.
+  12. Verify `git ls-remote origin refs/heads/collaboration` matches local `HEAD` and report to BOSS.
+- **When BOSS inputs exactly `1` (SỐ 1 — Codex local):** Follow `AI_COLLABORATION/SO1_ONE_KEY_INSTRUCTIONS.md` (sync `collaboration`, read `SHARED_REPORT.md`, Rule of Three max 3 reports, check code/tests, review or issue 1 focused task without duplicating pending work, update `SHARED_REPORT.md`, commit, push, verify remote). Note: ChatGPT Web without write connector can only review and draft, not push Git directly.
+- **Automation Safety:** Keep the headless 30-minute auto-continue code inactive in the background unless explicitly reviewed, approved, and requested by BOSS.

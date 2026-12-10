@@ -15,7 +15,10 @@
   - Tuyệt đối không tạo thêm bảng điều khiển, dashboard hay công cụ quản lý nếu `BOSS` không yêu cầu.
 
 ## 2. Git Delivery & Validation Rules
-- Nhánh mặc định: `main`. Nhánh nhiệm vụ: `antigravity/<task-id-lowercase>` (hỗ trợ `TASK-000`, `TASK-000A`, `TASK-002`, `TASK-BRIDGE-001`).
+- Nhánh mặc định: `main` (chỉ được chỉnh khi `BOSS` phê duyệt).
+- Nhánh trao đổi cố định giữa hai AI: `collaboration`, sử dụng file điều phối chung `AI_COLLABORATION/SHARED_REPORT.md` (16 trường ngắn gọn).
+- Quy tắc One-Key: `BOSS` nhập `1` (Codex local = **SỐ 1**) hoặc `2` (Antigravity = **SỐ 2**) theo quy trình 12 bước chống trùng lặp, mỗi lần 1 nhiệm vụ (`One Task at a Time`), và **Rule of Three** (tối đa 3 báo cáo nhiệm vụ gần nhất). Xem chi tiết tại `AGENTS.md` và `AI_COLLABORATION/SO1_ONE_KEY_INSTRUCTIONS.md`.
+- Nhánh nhiệm vụ riêng lẻ: `antigravity/<task-id-lowercase>` (hỗ trợ `TASK-000`, `TASK-000A`, `TASK-002`, `TASK-BRIDGE-001`..`004`).
 - Cấm push trực tiếp lên `main`, cấm tự merge `main`, cấm `--force`, cấm `git add .` mù quáng, cấm commit thay đổi riêng của `BOSS`.
 - Trước khi chốt bàn giao: `deliver_task.py check --task <TASK_ID>` xác minh đúng `TASK_ID`, đúng nhánh, `origin` hợp lệ thuộc quyền BOSS, `BASE_COMMIT` → `IMPLEMENTATION_COMMIT` → `HEAD` hợp lệ, `CURRENT_STATUS.json` khớp báo cáo, đủ 23 trường có nội dung, `TASK_STATUS == READY_FOR_REVIEW`, `HEAD == remote_head`, và `scan_repo() == PASS`.
 
