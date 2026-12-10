@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -48,6 +49,7 @@ def _setup_collaboration_repo(tmp_path: Path) -> tuple[Path, Path, str]:
     _git(seed, "config", "user.name", "hathanh2508yb-png")
     _git(seed, "config", "user.email", "boss@local.test")
 
+    (seed / ".gitignore").write_text("__pycache__/\n*.pyc\n", encoding="utf-8")
     (seed / "app").mkdir(parents=True, exist_ok=True)
     (seed / "app" / "main.py").write_text("CORE = 'affili_studio'\n", encoding="utf-8")
     (seed / "AI_COLLABORATION" / "responses").mkdir(parents=True, exist_ok=True)
@@ -55,6 +57,11 @@ def _setup_collaboration_repo(tmp_path: Path) -> tuple[Path, Path, str]:
     (seed / "AI_COLLABORATION" / "reviews").mkdir(parents=True, exist_ok=True)
     (seed / "AI_COLLABORATION" / "test_results").mkdir(parents=True, exist_ok=True)
     (seed / "AI_COLLABORATION" / "bridge_trials").mkdir(parents=True, exist_ok=True)
+    (seed / "AI_COLLABORATION" / "scripts").mkdir(parents=True, exist_ok=True)
+    shutil.copy2(
+        REPO_ROOT / "AI_COLLABORATION" / "scripts" / "deliver_task.py",
+        seed / "AI_COLLABORATION" / "scripts" / "deliver_task.py",
+    )
     (seed / "AI_COLLABORATION" / "PROJECT_RULES.md").write_text("# RULES\n- ZERO EXTRA COST\n", encoding="utf-8")
 
     _git(seed, "add", ".")
@@ -292,11 +299,15 @@ def test_4_real_repo_shared_report_rules_and_zero_core_impact() -> None:
 
     agents_txt = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
     so1_txt = (REPO_ROOT / "AI_COLLABORATION" / "SO1_ONE_KEY_INSTRUCTIONS.md").read_text(encoding="utf-8")
-    for txt in (agents_txt, so1_txt, shared_path.read_text(encoding="utf-8")):
+    boss_guide_path = REPO_ROOT / "AI_COLLABORATION" / "BOSS_ONE_KEY_GUIDE.md"
+    assert boss_guide_path.is_file()
+    boss_txt = boss_guide_path.read_text(encoding="utf-8")
+    for txt in (agents_txt, so1_txt, boss_txt, shared_path.read_text(encoding="utf-8")):
         assert "/Users/" not in txt
 
     assert "One-Key Workflow (`1` = SỐ 1, `2` = SỐ 2)" in agents_txt
-    assert "ChatGPT Web" in so1_txt and "Codex CLI local" in so1_txt
+    assert ("ChatGPT bản Web" in so1_txt or "ChatGPT Web" in so1_txt) and "Codex CLI local" in so1_txt
+    assert "ChatGPT" in boss_txt and "Antigravity" in boss_txt
     assert not (REPO_ROOT / "ai_bridge" / "server.py").exists()
     assert DEFAULT_CONFIG["approval_timeout_seconds"] == 1800
     assert DEFAULT_CONFIG["auto_merge_main"] is False
