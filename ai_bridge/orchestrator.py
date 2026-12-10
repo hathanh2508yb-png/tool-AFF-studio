@@ -122,11 +122,14 @@ class AutonomousBridgeOrchestrator:
             raise FileNotFoundError("Codex CLI chưa được cài đặt.")
         out_file = self.repo_root / "data" / f"so1_{mode}_{task_id}.txt"
         if mode == "review":
+            diff_proc = _git(worktree, ["show", "--no-color", commit_sha])
+            diff_excerpt = (diff_proc.stdout or "(không lấy được diff)")[:4000]
             prompt = (
                 f"BẠN LÀ SỐ 1. Kiểm định bàn giao {task_id} tại commit {commit_sha}.\n"
                 f"Kết quả kiểm tra khách quan (pytest + deliver_task): ok={objective_result.get('ok')}, "
                 f"reason={objective_result.get('reason', '')}, test={objective_result.get('test_summary', '')}.\n"
-                f"Chỉ đạo bổ sung từ BOSS (nếu có): {boss_note}\n"
+                f"Chỉ đạo bổ sung từ BOSS (nếu có): {boss_note}\n\n"
+                f"--- VERIFIED COMMIT DIFF (`git show {commit_sha[:8]}`) ---\n{diff_excerpt}\n\n"
                 "Trả lời ngắn gọn bằng tiếng Việt, dòng đầu ghi chính xác: DECISION: APPROVED hoặc DECISION: CHANGES_REQUESTED.\n"
             )
         else:
