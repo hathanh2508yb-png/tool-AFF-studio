@@ -5,14 +5,14 @@ Tài liệu điều phối dùng chung giữa **SỐ 1** và **SỐ 2**. Chỉ l
 ## Trạng Thái Hiện Tại
 
 - **PROJECT_NAME:** `AFFILI STUDIO (tool-AFF-studio)`
-- **LAST_UPDATED:** `2026-12-11T12:34:46+07:00`
-- **CURRENT_TASK_ID:** `TASK-002`
-- **CURRENT_STATUS:** `READY_FOR_REVIEW`
+- **LAST_UPDATED:** `2026-12-11T12:37:39+07:00`
+- **CURRENT_TASK_ID:** `TASK-003`
+- **CURRENT_STATUS:** `TASK_PUSHED`
 - **LAST_REVIEWED_TASK:** `TASK-002`
-- **LAST_REVIEWED_COMMIT:** `45e702b097004972cb6edca4a390351258095704`
-- **NEXT_TASK_ID:** `NONE`
-- **NEXT_TASK_URL:** `NONE`
-- **NEXT_ACTION:** `Nhập 1 trong ứng dụng ChatGPT (Codex local) để SỐ 1 kiểm định TASK-002 revision 2 trên nhánh collaboration.`
+- **LAST_REVIEWED_COMMIT:** `d4213bab87ecb579ac84846ea7a7504403a9955f`
+- **NEXT_TASK_ID:** `TASK-003`
+- **NEXT_TASK_URL:** `https://github.com/hathanh2508yb-png/tool-AFF-studio/blob/collaboration/AI_COLLABORATION/tasks/TASK-003.md`
+- **NEXT_ACTION:** `Nhập 2 trong Antigravity để thực hiện TASK-003 — khóa giọng miền Bắc.`
 
 ## 3 Báo Cáo Gần Nhất (Rule of Three)
 
@@ -22,7 +22,7 @@ Tài liệu điều phối dùng chung giữa **SỐ 1** và **SỐ 2**. Chỉ l
 
 ## Tổng Hợp
 
-- **COMPLETED_TASK_IDS:** `TASK-000, TASK-000A, TASK-BRIDGE-001, TASK-BRIDGE-002, TASK-TRIAL-004`
-- **OPEN_ISSUES:** `Chờ SỐ 1 kiểm định TASK-002 revision 2 (bảo toàn lời thoại cuối clip/TTS); tiếp theo giọng Bắc, khóa sản phẩm và nền. Bridge 004A r2 hoãn, auto 30 phút chưa bật.`
+- **COMPLETED_TASK_IDS:** `TASK-000, TASK-000A, TASK-BRIDGE-001, TASK-BRIDGE-002, TASK-TRIAL-004, TASK-002`
+- **OPEN_ISSUES:** `TASK-003 giọng Bắc; tiếp theo khóa sản phẩm/nền và kiểm thử video Flow thật. TASK-002 có giới hạn ngưỡng âm thanh rất nhỏ; bridge 004A hoãn, auto 30 phút chưa bật.`
 - **BLOCKERS:** `NONE`
 - **COST_STATUS:** `0 VNĐ`
