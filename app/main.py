@@ -200,9 +200,9 @@ class GeneratePlanRequest(BaseModel):
 
 
 class RenderFinalRequest(BaseModel):
-    voice_option: str = "keep_clip_audio"  # keep_clip_audio | vi-VN-HoaiMyNeural | vi-VN-NamMinhNeural | en-US-AvaNeural | none
+    voice_option: str | None = None  # keep_clip_audio | vi-VN-HoaiMyNeural | vi-VN-NamMinhNeural | en-US-AvaNeural | none
     voice_text: str = ""
-    bgm_choice: str = "soft_tvc"  # soft_tvc | upbeat_deal | none | custom
+    bgm_choice: str | None = None  # none | soft_tvc | upbeat_deal | custom
     anti_duplicate: bool = False
     keep_clip_audio: bool | None = None
     burn_captions: bool = True
@@ -423,6 +423,8 @@ def api_health() -> dict[str, Any]:
         "ok": True,
         "app": "AffiliStudio",
         "version": "2.2.0",
+        "ui_build": "2.4",
+        "one_click_export": True,
         "categories": CATEGORIES,
         "pov_settings": POV_SETTINGS,
         "voice_styles": VOICE_STYLES,
@@ -1199,6 +1201,8 @@ async def api_generate_plan(
     if effective_backup_id:
         new_script["last_backup_project_id"] = effective_backup_id
         new_script["last_backup_project_name"] = effective_backup_name
+    if isinstance(prior_script.get("render_audio_prefs"), dict) and prior_script.get("render_audio_prefs"):
+        new_script["render_audio_prefs"] = dict(prior_script["render_audio_prefs"])
 
     project_updates = {
         "continuity_profile": norm_cont,
@@ -1685,28 +1689,8 @@ async def _render_final_impl(project_id: str, req: RenderFinalRequest) -> dict[s
         if missing_labels:
             raise HTTPException(
                 status_code=400,
-                detail=f"Chưa đủ clip cho toàn bộ cảnh: thiếu {', '.join(missing_labels)}. Cần nạp đủ {expected_count}/{expected_count} cảnh trước khi xuất video.",
+                detail=f"Thiếu clip ở {', '.join(missing_labels)}. Hãy vào Bước 3 nạp đủ {expected_count}/{expected_count} clip rồi bấm Xuất video lại.",
             )
-        if not req.is_draft:
-            script_chk = proj.get("script") or {}
-            if script_chk.get("voice_plan_stale") or script_chk.get("continuity_plan_stale"):
-                raise HTTPException(
-                    status_code=400,
-                    detail="Không thể xuất video thương mại vì kịch bản đang lệch hồ sơ giọng hoặc đồng nhất (stale). Hãy tạo lại kịch bản và duyệt lại clip ở Bước 3, hoặc dùng 'Ghép Bản Nháp Xem Thử'.",
-                )
-            review_failures: list[str] = []
-            for sc in all_scenes:
-                ev = _evaluate_scene_clip_review(proj, sc)
-                if not ev["ok_for_commercial"]:
-                    review_failures.append(f"Cảnh {int(sc['scene_index'])} ({'; '.join(ev['reasons'])})")
-            if review_failures:
-                raise HTTPException(
-                    status_code=400,
-                    detail=(
-                        f"Chưa thể xuất video thương mại đạt chuẩn do cổng kiểm tra clip chưa đạt: {' | '.join(review_failures)}. "
-                        f"Hãy xem/nghe kiểm tra đủ 5 tiêu chí và bấm Đạt cho từng cảnh ở Bước 3 (hoặc chọn Ghép Bản Nháp để xem thử)."
-                    ),
-                )
         selected_scenes = all_scenes
         target_durations = [
             float(s.get("duration_sec") or proj.get("clip_duration_sec") or 8.0) for s in selected_scenes
@@ -1716,6 +1700,24 @@ async def _render_final_impl(project_id: str, req: RenderFinalRequest) -> dict[s
         if not selected_scenes:
             raise HTTPException(status_code=400, detail="Chưa có cảnh video nào được render hoặc nạp vào.")
         target_durations = [float(s.get("duration_sec") or proj.get("clip_duration_sec") or 8.0) for s in selected_scenes]
+
+    script_data = proj.get("script") or {}
+    review_warnings: list[str] = []
+    if script_data.get("voice_plan_stale") or script_data.get("continuity_plan_stale"):
+        review_warnings.append(
+            "Kịch bản/cấu hình có thay đổi sau khi tạo prompt (không chặn xuất; hãy xem/nghe kiểm trực tiếp video vừa ghép)."
+        )
+    for sc in selected_scenes:
+        rev = _normalize_clip_review(sc.get("clip_review"))
+        if rev["decision"] == "replace_needed":
+            note_suffix = f" ({rev['notes']})" if rev["notes"] else ""
+            review_warnings.append(
+                f"Cảnh {int(sc['scene_index'])} đang ghi chú cần thay clip{note_suffix} — vẫn xuất theo clip hiện có."
+            )
+        elif rev["stale"]:
+            review_warnings.append(
+                f"Cảnh {int(sc['scene_index'])} có ghi chú kiểm tra cũ hơn cấu hình hiện tại."
+            )
 
     out_dir = _project_dir(project_id) / "outputs"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -1728,21 +1730,36 @@ async def _render_final_impl(project_id: str, req: RenderFinalRequest) -> dict[s
     staging_vo = staging_dir / "voiceover.mp3"
     staging_pack_dir = staging_dir / "pack"
 
-    keep_clip_audio = req.keep_clip_audio if req.keep_clip_audio is not None else (req.voice_option == "keep_clip_audio")
+    saved_prefs = script_data.get("render_audio_prefs") if isinstance(script_data.get("render_audio_prefs"), dict) else {}
+    effective_voice_option = (
+        req.voice_option
+        if req.voice_option is not None
+        else str(saved_prefs.get("voice_option") or "keep_clip_audio")
+    )
+    default_bgm = "none" if is_flow_exact else "soft_tvc"
+    effective_bgm_choice = (
+        req.bgm_choice
+        if req.bgm_choice is not None
+        else str(saved_prefs.get("bgm_choice") or default_bgm)
+    )
+    keep_clip_audio = (
+        req.keep_clip_audio
+        if req.keep_clip_audio is not None
+        else (effective_voice_option == "keep_clip_audio")
+    )
     vo_path: Path | None = None
     tts_res: dict[str, Any] = {"ok": False, "bytes": 0, "reason": "kept_clip_audio" if keep_clip_audio else "voice_disabled"}
 
     try:
-        if not keep_clip_audio and req.voice_option != "none":
-            script_data = proj.get("script") or {}
+        if not keep_clip_audio and effective_voice_option != "none":
             vo_text = req.voice_text.strip() or (
                 script_data.get("voiceover_en", "")
-                if req.voice_option.startswith("en-")
+                if effective_voice_option.startswith("en-")
                 else script_data.get("voiceover_vi", "")
             )
             if not vo_text.strip():
                 raise HTTPException(status_code=400, detail="Chưa có lời thoại TTS. Hãy nhập lời thoại hoặc chuyển sang giữ âm thanh gốc / tắt giọng đọc.")
-            tts_res = await synthesize_voiceover_edge_tts(vo_text, req.voice_option, staging_vo)
+            tts_res = await synthesize_voiceover_edge_tts(vo_text, effective_voice_option, staging_vo)
             if not tts_res.get("ok") or not staging_vo.is_file() or staging_vo.stat().st_size <= 0:
                 raise HTTPException(
                     status_code=502,
@@ -1761,9 +1778,9 @@ async def _render_final_impl(project_id: str, req: RenderFinalRequest) -> dict[s
 
         bgms = ensure_default_bgm()
         bgm_path: Path | None = None
-        if req.bgm_choice == "none":
+        if effective_bgm_choice == "none":
             bgm_path = None
-        elif req.bgm_choice == "custom":
+        elif effective_bgm_choice == "custom":
             custom_matches = list((_project_dir(project_id) / "inputs").glob("custom_bgm.*"))
             if not custom_matches:
                 raise HTTPException(
@@ -1771,10 +1788,10 @@ async def _render_final_impl(project_id: str, req: RenderFinalRequest) -> dict[s
                     detail="Bạn đã chọn nhạc MP3 riêng nhưng chưa tải file nhạc lên. Hãy tải MP3 hoặc chọn nhạc có sẵn / Tắt nhạc nền.",
                 )
             bgm_path = custom_matches[0]
-        elif req.bgm_choice in bgms:
-            bgm_path = bgms[req.bgm_choice]
+        elif effective_bgm_choice in bgms:
+            bgm_path = bgms[effective_bgm_choice]
         else:
-            raise HTTPException(status_code=400, detail=f"Tùy chọn nhạc nền không hợp lệ: {req.bgm_choice}")
+            raise HTTPException(status_code=400, detail=f"Tùy chọn nhạc nền không hợp lệ: {effective_bgm_choice}")
 
         seg_paths = [Path(str(s["video_path"])) for s in selected_scenes]
         seg_labels = [f"Cảnh {int(s['scene_index'])}" for s in selected_scenes]
@@ -1814,12 +1831,18 @@ async def _render_final_impl(project_id: str, req: RenderFinalRequest) -> dict[s
             if vo_path is not None and staging_vo.is_file():
                 shutil.move(str(staging_vo), str(out_dir / "voiceover.mp3"))
 
+            new_script = dict(script_data)
+            new_script["render_audio_prefs"] = {
+                "voice_option": effective_voice_option,
+                "bgm_choice": effective_bgm_choice,
+            }
             updated = db.update_project(
                 project_id,
                 {
                     "output_video_path": str(final_mp4),
                     "thumbnail_path": str(thumb_jpg),
                     "status": "completed",
+                    "script": new_script,
                 },
             )
         else:
@@ -1830,7 +1853,11 @@ async def _render_final_impl(project_id: str, req: RenderFinalRequest) -> dict[s
             serialized["draft_video_url"] = _media_url(project_id, str(final_mp4))
         serialized["final_probe"] = info
         serialized["timeline_warnings"] = info.get("timeline_warnings", [])
+        serialized["review_warnings"] = review_warnings
+        serialized["commercial_quality_verified"] = False
         serialized["audio_report"] = {
+            "voice_option": effective_voice_option,
+            "bgm_choice": effective_bgm_choice,
             "keep_clip_audio": keep_clip_audio,
             "voiceover_ok": bool(tts_res.get("ok")),
             "voiceover_bytes": int(tts_res.get("bytes", 0)),

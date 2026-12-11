@@ -558,8 +558,19 @@ function hydrateProjectToUI(proj) {
     dlFlow.classList.add("hidden");
   }
 
-  if (proj.cost_tier === "google_flow_135k") {
-    $("inpVoiceChoice").value = "keep_clip_audio";
+  const isFlowProject = proj.cost_tier === "google_flow_135k" || proj.mode === "google_flow_135k";
+  const savedAudioPrefs = (sc && sc.render_audio_prefs && typeof sc.render_audio_prefs === "object")
+    ? sc.render_audio_prefs
+    : null;
+  if ($("inpVoiceChoice")) {
+    $("inpVoiceChoice").value = (savedAudioPrefs && savedAudioPrefs.voice_option)
+      ? savedAudioPrefs.voice_option
+      : (isFlowProject ? "keep_clip_audio" : ($("inpVoiceChoice").value || "keep_clip_audio"));
+  }
+  if ($("inpBgmChoice")) {
+    $("inpBgmChoice").value = (savedAudioPrefs && savedAudioPrefs.bgm_choice)
+      ? savedAudioPrefs.bgm_choice
+      : (isFlowProject ? "none" : "soft_tvc");
   }
 
   const bkBanner = $("backupProjectBanner");
@@ -636,21 +647,23 @@ function updatePreviewPlayer(proj, preferMode = "final") {
     player.src = `${proj.draft_video_url}?t=${Date.now()}`;
     emptyBox.classList.add("hidden");
     if (badge) {
-      badge.textContent = "BẢN NHÁP (chưa phải Final)";
+      badge.textContent = "BẢN NHÁP (file riêng)";
       badge.className = "badge badge-amber";
     }
     if (info && !info.textContent.includes("BẢN NHÁP")) {
-      info.textContent = hasFinal ? "Đang xem Bản nháp (Final chính thức vẫn bảo toàn)" : "Đang xem Bản nháp thử (chưa đạt chuẩn xuất Final)";
+      info.textContent = hasFinal
+        ? "Đang xem Bản nháp riêng (video đã xuất chính thức vẫn bảo toàn)"
+        : "Đang xem Bản nháp riêng";
     }
   } else if (active === "final") {
     player.src = `${proj.output_video_url}?t=${Date.now()}`;
     emptyBox.classList.add("hidden");
     if (badge) {
-      badge.textContent = "FINAL THƯƠNG MẠI ✓";
+      badge.textContent = "ĐÃ XUẤT VIDEO ✓";
       badge.className = "badge badge-green";
     }
     if (info) {
-      info.textContent = `Đã chi API: ${fmtVnd(proj.actual_cost_vnd)}`;
+      info.textContent = `Đã xuất MP4 (chưa tự chứng nhận chất lượng — hãy xem/nghe trực tiếp) • Chi API: ${fmtVnd(proj.actual_cost_vnd)}`;
     }
   } else {
     player.removeAttribute("src");
@@ -821,7 +834,7 @@ function renderScenesStep3() {
         </select>
       </label>
       <div class="row-gap">
-        <label class="btn btn-primary small-btn">📤 Nạp clip Flow / Quay tay
+        <label class="btn btn-primary small-btn">📤 Nạp / Thay clip Flow
           <input type="file" class="inp-up-vid" accept="video/*" hidden />
         </label>
         <button class="btn btn-secondary small-btn btn-render-sc">▶ Render tự động</button>
@@ -829,31 +842,35 @@ function renderScenesStep3() {
           ? `<a class="btn btn-secondary small-btn" href="/api/projects/${state.project.id}/scenes/${sc.id}/last-frame?t=${Date.now()}" download="scene_${sc.scene_index}_last_frame.png" title="Tách đúng khung hình cuối 1080×1920 để nạp làm ảnh đầu Cảnh ${sc.scene_index + 1} trên Google Flow (Frames to Video)">${sc.scene_index < scenes.length ? `📸 Tách ảnh cuối (→ Cảnh ${sc.scene_index + 1})` : "📸 Tách ảnh cuối"}</a>`
           : ""}
       </div>
-      <div class="mt-8" style="border-top:1px dashed rgba(255,255,255,0.12);padding-top:8px;">
-        <div class="row-between mb-4">
-          <span class="muted small"><strong>Kiểm tra đồng nhất trước khi ghép</strong></span>
-          <span class="badge ${(sc.clip_review && sc.clip_review.decision === "approved") ? "badge-green" : ((sc.clip_review && sc.clip_review.decision === "replace_needed") ? "badge-amber" : "")}">
-            ${(sc.clip_review && sc.clip_review.decision === "approved") ? "Đạt ✓" : ((sc.clip_review && sc.clip_review.decision === "replace_needed") ? "Cần thay clip" : (sc.clip_review && sc.clip_review.stale ? "Cần kiểm lại" : "Chờ duyệt"))}
-          </span>
+      <details class="review-optional mt-8" style="border-top:1px dashed rgba(255,255,255,0.12);padding-top:8px;">
+        <summary class="row-between muted small" style="cursor:pointer;list-style:none;">
+          <span>📝 Ghi chú kiểm tra thủ công (tùy chọn — không chặn xuất)</span>
+          ${(sc.clip_review && sc.clip_review.decision === "approved")
+            ? `<span class="badge badge-green">Đã ghi nhận đạt</span>`
+            : ((sc.clip_review && sc.clip_review.decision === "replace_needed")
+              ? `<span class="badge badge-amber">Cần thay clip</span>`
+              : (sc.clip_review && sc.clip_review.stale ? `<span class="badge badge-amber">Cũ</span>` : ""))}
+        </summary>
+        <div class="mt-8">
+          ${(sc.clip_review && sc.clip_review.stale && sc.clip_review.stale_reason) ? `<div class="small" style="color:#f59e0b;margin-bottom:4px;">⚠️ ${sc.clip_review.stale_reason}</div>` : ""}
+          <div class="small muted" style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">
+            <label><input type="checkbox" class="rv-chk" data-k="product_match" ${(sc.clip_review && sc.clip_review.product_match) ? "checked" : ""} /> Đúng SP Ảnh #1</label>
+            <label><input type="checkbox" class="rv-chk" data-k="logo_color_match" ${(sc.clip_review && sc.clip_review.logo_color_match) ? "checked" : ""} /> Đúng logo/màu</label>
+            <label><input type="checkbox" class="rv-chk" data-k="hands_bg_match" ${(sc.clip_review && sc.clip_review.hands_bg_match) ? "checked" : ""} /> Đúng tay &amp; nền</label>
+            <label><input type="checkbox" class="rv-chk" data-k="voice_match" ${(sc.clip_review && sc.clip_review.voice_match) ? "checked" : ""} /> Đúng giọng đọc</label>
+            <label style="grid-column:1 / -1;"><input type="checkbox" class="rv-chk" data-k="motion_continuity_match" ${(sc.clip_review && sc.clip_review.motion_continuity_match) ? "checked" : ""} /> Không mở/bôi/cắt lặp lại</label>
+          </div>
+          <div class="form-grid compact mt-4">
+            <select class="rv-dec">
+              <option value="pending" ${(!sc.clip_review || sc.clip_review.decision === "pending") ? "selected" : ""}>Chờ duyệt</option>
+              <option value="approved" ${(sc.clip_review && sc.clip_review.decision === "approved") ? "selected" : ""}>Đạt — Giữ clip này ✓</option>
+              <option value="replace_needed" ${(sc.clip_review && sc.clip_review.decision === "replace_needed") ? "selected" : ""}>Cần tạo &amp; nạp lại riêng cảnh này</option>
+            </select>
+            <input type="text" class="rv-note" value="${String((sc.clip_review && sc.clip_review.notes) || "").replace(/"/g, "&quot;")}" placeholder="Ghi chú lỗi nếu cần thay..." />
+          </div>
+          <button type="button" class="btn btn-ghost small-btn mt-4 btn-save-review">💾 Lưu ghi chú Cảnh ${sc.scene_index}</button>
         </div>
-        ${(sc.clip_review && sc.clip_review.stale && sc.clip_review.stale_reason) ? `<div class="small" style="color:#f59e0b;margin-bottom:4px;">⚠️ ${sc.clip_review.stale_reason}</div>` : ""}
-        <div class="small muted" style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">
-          <label><input type="checkbox" class="rv-chk" data-k="product_match" ${(sc.clip_review && sc.clip_review.product_match) ? "checked" : ""} /> Đúng SP Ảnh #1</label>
-          <label><input type="checkbox" class="rv-chk" data-k="logo_color_match" ${(sc.clip_review && sc.clip_review.logo_color_match) ? "checked" : ""} /> Đúng logo/màu</label>
-          <label><input type="checkbox" class="rv-chk" data-k="hands_bg_match" ${(sc.clip_review && sc.clip_review.hands_bg_match) ? "checked" : ""} /> Đúng tay &amp; nền</label>
-          <label><input type="checkbox" class="rv-chk" data-k="voice_match" ${(sc.clip_review && sc.clip_review.voice_match) ? "checked" : ""} /> Đúng giọng đọc</label>
-          <label style="grid-column:1 / -1;"><input type="checkbox" class="rv-chk" data-k="motion_continuity_match" ${(sc.clip_review && sc.clip_review.motion_continuity_match) ? "checked" : ""} /> Không mở/bôi/cắt lặp lại</label>
-        </div>
-        <div class="form-grid compact mt-4">
-          <select class="rv-dec">
-            <option value="pending" ${(!sc.clip_review || sc.clip_review.decision === "pending") ? "selected" : ""}>Chờ duyệt</option>
-            <option value="approved" ${(sc.clip_review && sc.clip_review.decision === "approved") ? "selected" : ""}>Đạt — Giữ clip này ✓</option>
-            <option value="replace_needed" ${(sc.clip_review && sc.clip_review.decision === "replace_needed") ? "selected" : ""}>Cần tạo &amp; nạp lại riêng cảnh này</option>
-          </select>
-          <input type="text" class="rv-note" value="${String((sc.clip_review && sc.clip_review.notes) || "").replace(/"/g, "&quot;")}" placeholder="Ghi chú lỗi nếu cần thay..." />
-        </div>
-        <button type="button" class="btn btn-ghost small-btn mt-4 btn-save-review">💾 Lưu kiểm tra Cảnh ${sc.scene_index}</button>
-      </div>
+      </details>
     `;
 
     card.querySelector(".btn-save-review").onclick = async () => {
@@ -1135,6 +1152,27 @@ async function init() {
   $("btnGoStep3").onclick = () => switchStep(3);
   $("btnGoStep4").onclick = () => switchStep(4);
 
+  const persistAudioPrefsIfProject = async () => {
+    if (!state.project) return;
+    const nextPrefs = {
+      voice_option: $("inpVoiceChoice") ? ($("inpVoiceChoice").value || "keep_clip_audio") : "keep_clip_audio",
+      bgm_choice: $("inpBgmChoice") ? ($("inpBgmChoice").value || "none") : "none",
+    };
+    const nextScript = { ...(state.project.script || {}), render_audio_prefs: nextPrefs };
+    try {
+      const updated = await api(`/api/projects/${state.project.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ script: nextScript }),
+      });
+      state.project = updated;
+    } catch (err) {
+      showToast(err.message, 5000);
+    }
+  };
+  if ($("inpVoiceChoice")) $("inpVoiceChoice").addEventListener("change", persistAudioPrefsIfProject);
+  if ($("inpBgmChoice")) $("inpBgmChoice").addEventListener("change", persistAudioPrefsIfProject);
+
   $("bgmFileInput").onchange = async (e) => {
     if (!state.project) return showToast("Hãy tạo dự án ở Bước 1 trước.");
     const file = e.target.files[0];
@@ -1143,6 +1181,7 @@ async function init() {
     fd.append("file", file);
     await api(`/api/projects/${state.project.id}/upload-bgm`, { method: "POST", body: fd });
     $("inpBgmChoice").value = "custom";
+    await persistAudioPrefsIfProject();
     showToast("Đã tải nhạc nền riêng thành công!");
   };
 
@@ -1156,7 +1195,7 @@ async function init() {
     state.isRendering = true;
     if (btnFinal) btnFinal.disabled = true;
     if (btnDraft) btnDraft.disabled = true;
-    btn.textContent = isDraft ? "Đang ghép bản nháp xem thử..." : "Đang ghép video 9:16 + âm thanh (0đ)...";
+    btn.textContent = isDraft ? "Đang ghép bản nháp riêng..." : "Đang ghép video 9:16 + âm thanh (0đ)...";
     try {
       const voiceOpt = $("inpVoiceChoice").value;
       const voText = voiceOpt.startsWith("en-") ? $("inpVoiceEn").value : $("inpVoiceVi").value;
@@ -1181,6 +1220,10 @@ async function init() {
       const ar = updated.audio_report || {};
       const reportBox = $("audioReportBox");
       reportBox.classList.remove("hidden", "warn");
+      const allWarns = [
+        ...(Array.isArray(updated.timeline_warnings) ? updated.timeline_warnings : []),
+        ...(Array.isArray(updated.review_warnings) ? updated.review_warnings : []),
+      ];
       if (!ar.keep_clip_audio && voiceOpt !== "none" && !ar.voiceover_ok) {
         reportBox.classList.add("warn");
         reportBox.textContent = `⚠️ Giọng đọc Edge-TTS gặp lỗi mạng (${ar.voiceover_reason}) nên video chỉ có nhạc nền (${ar.final_mean_db} dB).`;
@@ -1188,19 +1231,17 @@ async function init() {
         const voStatus = ar.keep_clip_audio
           ? "Giữ giọng nói gốc trong clip ✓"
           : (ar.voiceover_ok ? `Giọng đọc Edge-TTS ✓ (${Math.round((ar.voiceover_bytes || 0) / 1024)} KB)` : "Chỉ nhạc nền");
-        const warns = Array.isArray(updated.timeline_warnings) && updated.timeline_warnings.length
-          ? ` • ⚠️ ${updated.timeline_warnings.join(" | ")}`
-          : "";
+        const warns = allWarns.length ? ` • ⚠️ ${allWarns.join(" | ")}` : "";
         if (warns || isDraft) reportBox.classList.add("warn");
-        const prefix = isDraft ? "👁 BẢN NHÁP (chưa tính là Final đạt chuẩn) • " : "";
+        const prefix = isDraft ? "👁 BẢN NHÁP RIÊNG • " : "";
         reportBox.textContent = `${prefix}🔊 ${voStatus} • Âm lượng trung bình: ${ar.final_mean_db ?? "?"} dB (${p.video_frames ?? "?"} frames)${warns}`;
       }
       if (isDraft && updated.draft_video_url) {
-        $("finalVideoInfo").textContent = `BẢN NHÁP • ${p.width}×${p.height} • ${p.duration}s (Final chính thức vẫn bảo toàn)`;
-        showToast("Đã ghép xong bản nháp xem thử (chưa ghi đè Final)!");
+        $("finalVideoInfo").textContent = `BẢN NHÁP • ${p.width}×${p.height} • ${p.duration}s (video chính thức vẫn bảo toàn)`;
+        showToast("Đã ghép xong bản nháp riêng!");
       } else {
-        $("finalVideoInfo").textContent = `${p.width}×${p.height} • ${p.duration}s • Chi API: ${fmtVnd(updated.actual_cost_vnd)}`;
-        showToast("Xuất video TikTok 9:16 thành công!");
+        $("finalVideoInfo").textContent = `Đã xuất ${p.width}×${p.height} • ${p.duration}s (hãy xem/nghe kiểm chất lượng) • Chi API: ${fmtVnd(updated.actual_cost_vnd)}`;
+        showToast("Đã xuất video 9:16! Hãy xem trước và tải MP4 ngay.");
       }
     } catch (err) {
       showToast(err.message, 6000);
@@ -1240,6 +1281,8 @@ async function init() {
     if (!e.target.value) {
       state.project = null;
       state.pendingFiles = [];
+      if ($("inpVoiceChoice")) $("inpVoiceChoice").value = "keep_clip_audio";
+      if ($("inpBgmChoice")) $("inpBgmChoice").value = "none";
       renderMultiGallery();
       switchStep(1);
       return;
@@ -1251,6 +1294,8 @@ async function init() {
   $("btnNewProject").onclick = () => {
     state.project = null;
     state.pendingFiles = [];
+    if ($("inpVoiceChoice")) $("inpVoiceChoice").value = "keep_clip_audio";
+    if ($("inpBgmChoice")) $("inpBgmChoice").value = "none";
     renderMultiGallery();
     $("projectSelector").value = "";
     switchStep(1);

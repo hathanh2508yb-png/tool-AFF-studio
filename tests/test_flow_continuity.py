@@ -631,10 +631,10 @@ def test_7_structural_change_blocks_with_409_and_clones_backup_safely(
     assert _sha256(Path(backup_proj["scenes"][0]["video_path"])) == pre_clip_sha
 
 
-def test_8_commercial_final_review_gate_draft_preview_and_single_replace_recovery(
+def test_8_one_click_export_without_mandatory_review_gate_draft_and_single_replace(
     tmp_path: Path, monkeypatch
 ):
-    """TASK-004 r2 (3d, 3e): Blocks approve without clip/all 5 checks; blocks commercial render before encode on replace_needed/pending/stale; allows non-destructive draft preview; recovers after single-scene replace & approval."""
+    """TASK-006 (updating TASK-004 r2 semantics per BOSS directive): PUT /clip-review still prevents fake approval without clip/5 checks, but final /render-final exports in one click even on replace_needed/pending (emitting non-blocking review_warnings without auto-approving), keeps optional draft isolated, and preserves other clips when replacing one scene."""
     client = _setup_temp_workspace(tmp_path, monkeypatch)
     proj = client.post(
         "/api/projects",
@@ -644,7 +644,7 @@ def test_8_commercial_final_review_gate_draft_preview_and_single_replace_recover
     planned = client.post(f"/api/projects/{pid}/generate-plan").json()
     s1, s2, s3 = planned["scenes"]
 
-    # 1. Cannot approve Scene 1 before clip exists on disk
+    # 1. Optional manual review endpoint still rejects fake approval before clip exists on disk
     r_no_clip = client.put(
         f"/api/projects/{pid}/scenes/{s1['id']}/clip-review",
         json={
@@ -671,7 +671,7 @@ def test_8_commercial_final_review_gate_draft_preview_and_single_replace_recover
                 == 200
             )
 
-    # 2. Cannot approve Scene 1 when one checklist tick is False
+    # 2. Optional manual review endpoint still rejects fake approval when one checklist tick is False
     r_missing_tick = client.put(
         f"/api/projects/{pid}/scenes/{s1['id']}/clip-review",
         json={
@@ -685,7 +685,7 @@ def test_8_commercial_final_review_gate_draft_preview_and_single_replace_recover
     )
     assert r_missing_tick.status_code == 400
 
-    # Approve Scene 1 and Scene 3 properly, mark Scene 2 replace_needed
+    # Approve Scene 1 and Scene 3 optionally, mark Scene 2 replace_needed
     _approve_scene(client, pid, s1["id"], "Cảnh 1 OK")
     _approve_scene(client, pid, s3["id"], "Cảnh 3 OK")
     assert (
@@ -704,17 +704,7 @@ def test_8_commercial_final_review_gate_draft_preview_and_single_replace_recover
         == 200
     )
 
-    # 3. Commercial render MUST fail 400 BEFORE calling FFmpeg stitch_final_video
-    with patch("app.main.stitch_final_video", side_effect=AssertionError("FFmpeg should not run on rejected gate!")):
-        r_blocked = client.post(
-            f"/api/projects/{pid}/render-final",
-            json={"voice_option": "keep_clip_audio", "bgm_choice": "none"},
-        )
-    assert r_blocked.status_code == 400
-    assert "Cảnh 2" in r_blocked.json()["detail"]
-    assert client.get(f"/api/projects/{pid}").json()["status"] != "completed"
-
-    # 4. Draft preview succeeds separately into draft_preview_9_16.mp4 WITHOUT marking completed or creating final output
+    # 3. TASK-006: Optional draft preview still outputs separately into draft_preview_9_16.mp4 WITHOUT overwriting final
     r_draft = client.post(
         f"/api/projects/{pid}/render-final",
         json={"voice_option": "keep_clip_audio", "bgm_choice": "none", "is_draft": True},
@@ -725,8 +715,24 @@ def test_8_commercial_final_review_gate_draft_preview_and_single_replace_recover
     assert d_draft["draft_video_url"]
     assert not d_draft["output_video_url"]
     assert d_draft["status"] != "completed"
+    assert d_draft["commercial_quality_verified"] is False
+    assert any("Cảnh 2" in w for w in d_draft.get("review_warnings", []))
 
-    # 5. Replace ONLY Scene 2 -> Scenes 1 & 3 remain approved; commercial render blocked (Scene 2 pending) until Scene 2 approved -> outputs 720 frames / 24.0s
+    # 4. TASK-006: Final export is NO LONGER blocked by replace_needed — succeeds in one click with non-blocking warning and never auto-approves
+    r_warn_export = client.post(
+        f"/api/projects/{pid}/render-final",
+        json={"voice_option": "keep_clip_audio", "bgm_choice": "none"},
+    )
+    assert r_warn_export.status_code == 200, r_warn_export.text
+    d_warn = r_warn_export.json()
+    assert d_warn["status"] == "completed"
+    assert d_warn["output_video_url"]
+    assert d_warn["commercial_quality_verified"] is False
+    assert any("Cảnh 2" in w and "cần thay clip" in w for w in d_warn.get("review_warnings", []))
+    by_idx_before_rep = {sc["scene_index"]: sc for sc in d_warn["scenes"]}
+    assert by_idx_before_rep[2]["clip_review"]["decision"] == "replace_needed"
+
+    # 5. Replace ONLY Scene 2 -> Scenes 1 & 3 remain untouched/approved; Scene 2 resets to pending; one-click final export succeeds while Scene 2 stays pending
     c2_v2 = tmp_path / "mk_2_v2.mp4"
     _make_small_mp4(c2_v2, freq=680, duration=8.0)
     with c2_v2.open("rb") as fh:
@@ -739,14 +745,6 @@ def test_8_commercial_final_review_gate_draft_preview_and_single_replace_recover
     assert by_idx[3]["clip_review"]["decision"] == "approved"
     assert by_idx[2]["clip_review"]["decision"] == "pending"
 
-    r_still_pending = client.post(
-        f"/api/projects/{pid}/render-final",
-        json={"voice_option": "keep_clip_audio", "bgm_choice": "none"},
-    )
-    assert r_still_pending.status_code == 400
-    assert "Cảnh 2" in r_still_pending.json()["detail"]
-
-    _approve_scene(client, pid, s2["id"], "Cảnh 2 bản mới đã chuẩn")
     r_final_ok = client.post(
         f"/api/projects/{pid}/render-final",
         json={"voice_option": "keep_clip_audio", "bgm_choice": "none"},
@@ -754,9 +752,12 @@ def test_8_commercial_final_review_gate_draft_preview_and_single_replace_recover
     assert r_final_ok.status_code == 200, r_final_ok.text
     final_data = r_final_ok.json()
     assert final_data["status"] == "completed"
+    assert final_data["commercial_quality_verified"] is False
     assert final_data["final_probe"]["video_frames"] == 720
     assert final_data["final_probe"]["video_duration_sec"] == 24.0
     assert final_data["final_probe"]["width"] == 1080 and final_data["final_probe"]["height"] == 1920
     assert final_data["final_probe"]["fps"] == 30.0
     assert final_data["audio_report"]["keep_clip_audio"] is True
     assert Path(final_data["output_video_path"]).with_name("subtitles.srt").is_file()
+    by_idx_after = {sc["scene_index"]: sc for sc in final_data["scenes"]}
+    assert by_idx_after[2]["clip_review"]["decision"] == "pending"

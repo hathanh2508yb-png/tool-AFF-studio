@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AffiliStudio v2.2 — POV Review Đa Ngành &amp; Khóa Bối Cảnh Cố Định</title>
-  <link rel="stylesheet" href="/static/styles.css?v=2.3" />
+  <link rel="stylesheet" href="/static/styles.css?v=2.4" />
 </head>
 <body>
   <header class="topbar">
@@ -286,7 +286,7 @@
         <div class="row-between mb-12">
           <div>
             <h2>Nạp Clip Google Flow / Quay Tay (0đ) hoặc Render Runware</h2>
-            <span class="muted">🎧 Nghe thử trực tiếp từng clip bên dưới trước khi sang Bước 4 — nếu cảnh nào bị Google Flow lệch giọng miền Bắc, hãy nạp lại clip cảnh đó hoặc sang Bước 4 chọn 1 giọng đọc thống nhất (Edge-TTS).</span>
+            <span class="muted">Nạp từng clip Flow (hoặc thay riêng cảnh muốn sửa), xem/nghe trực tiếp rồi sang Bước 4 bấm Xuất video ngay.</span>
           </div>
           <div class="row-gap">
             <a class="btn btn-ghost" href="https://labs.google/fx/tools/flow" target="_blank" rel="noopener">↗ Mở Google Flow</a>
@@ -319,10 +319,10 @@
             <label>
               Nhạc nền (BGM)
               <select id="inpBgmChoice">
+                <option value="none" selected>Tắt nhạc nền (giữ âm gốc Flow + SFX — khuyến nghị)</option>
                 <option value="soft_tvc">Nhạc Piano êm dịu (Có sẵn 0đ)</option>
                 <option value="upbeat_deal">Nhạc Săn Deal sôi động (Có sẵn 0đ)</option>
                 <option value="custom">Nhạc MP3 bạn tự tải lên</option>
-                <option value="none">Tắt nhạc nền (chỉ giữ tiếng nói)</option>
               </select>
             </label>
           </div>
@@ -342,12 +342,12 @@
             </label>
           </div>
 
-          <div class="mt-16 row-gap" style="flex-wrap:wrap;">
+          <div class="mt-16 row-gap" style="flex-wrap:wrap;align-items:center;">
             <button class="btn btn-primary btn-lg full-btn" id="btnRenderFinal">
-              🚀 Xuất Video TikTok 9:16 (1080×1920) — 0đ
+              🚀 Xuất Video (1080×1920 — 0đ)
             </button>
-            <button class="btn btn-secondary full-btn" id="btnRenderDraft" type="button">
-              👁 Ghép Bản Nháp Xem Thử (không ghi đè Final)
+            <button class="btn btn-ghost small-btn" id="btnRenderDraft" type="button">
+              👁 Ghép bản nháp riêng (tùy chọn)
             </button>
           </div>
 
@@ -384,7 +384,7 @@
               <div class="sz-bottom">Vùng bị giỏ hàng &amp; caption TikTok che — giữ chữ nằm trên khung này!</div>
             </div>
             <div class="empty-preview" id="emptyFinalPreview">
-              Bấm <strong>Xuất Video TikTok 9:16</strong> để xem thành phẩm tại đây.
+              Bấm <strong>Xuất Video</strong> để ghép, xem trước và tải MP4 ngay.
             </div>
           </div>
 
@@ -397,7 +397,7 @@
               <button class="btn btn-ghost small-btn hidden" id="btnPreviewFinal" type="button">Xem Final</button>
               <button class="btn btn-ghost small-btn hidden" id="btnPreviewDraft" type="button">Xem Bản Nháp</button>
               <a class="btn btn-secondary hidden" id="btnDownloadDraft" download="draft_preview_9_16.mp4">⬇ Tải Bản Nháp (.mp4)</a>
-              <a class="btn btn-primary hidden" id="btnDownloadFinal" download="tiktok_affiliate_9_16.mp4">⬇ Tải FINAL (.mp4)</a>
+              <a class="btn btn-primary hidden" id="btnDownloadFinal" download="tiktok_affiliate_9_16.mp4">⬇ Tải video (.mp4)</a>
             </div>
           </div>
         </div>
@@ -464,6 +464,6 @@
   </div>
 
   <div class="toast hidden" id="toast"></div>
-  <script src="/static/app.js?v=2.3"></script>
+  <script src="/static/app.js?v=2.4"></script>
 </body>
 </html>
