@@ -116,6 +116,22 @@ def _make_custom_av_clip(
     return dest
 
 
+def _approve_scene_clip(client: TestClient, pid: str, sid: str) -> None:
+    rv = client.put(
+        f"/api/projects/{pid}/scenes/{sid}/clip-review",
+        json={
+            "product_match": True,
+            "logo_color_match": True,
+            "hands_bg_match": True,
+            "voice_match": True,
+            "motion_continuity_match": True,
+            "decision": "approved",
+            "notes": "Timeline test fixture approved",
+        },
+    )
+    assert rv.status_code == 200, rv.text
+
+
 def _create_flow_project_with_clips(
     client: TestClient,
     clip_specs: list[tuple[Path, float]],
@@ -144,6 +160,7 @@ def _create_flow_project_with_clips(
                 files={"file": (clip_path.name, fh, "video/mp4")},
             )
         assert up.status_code == 200, up.text
+        _approve_scene_clip(client, pid, sid)
     return pid
 
 
@@ -341,12 +358,13 @@ def test_5_reject_missing_duplicate_corrupt_too_short_too_long_and_preserve_prio
                 )
             assert r_bad_up.status_code == 400
 
-            # Too short clip uploaded to Scene 2 -> render fails 400, prior valid output stays untouched!
+            # Too short clip uploaded to Scene 2 -> render fails 400 at FFmpeg timeline check, prior valid output stays untouched!
             with open(c_short, "rb") as sf:
                 assert client.post(
                     f"/api/projects/{pid_preserve}/scenes/{sid2}/upload-video",
                     files={"file": ("short.mp4", sf, "video/mp4")},
                 ).status_code == 200
+            _approve_scene_clip(client, pid_preserve, sid2)
             r_short = client.post(
                 f"/api/projects/{pid_preserve}/render-final",
                 json={"voice_option": "keep_clip_audio", "bgm_choice": "none"},
@@ -354,12 +372,13 @@ def test_5_reject_missing_duplicate_corrupt_too_short_too_long_and_preserve_prio
             assert r_short.status_code == 400
             assert out_file.read_bytes() == prior_bytes
 
-            # Too long clip uploaded to Scene 2 -> render fails 400, prior valid output stays untouched!
+            # Too long clip uploaded to Scene 2 -> render fails 400 at FFmpeg timeline check, prior valid output stays untouched!
             with open(c_long, "rb") as lf:
                 assert client.post(
                     f"/api/projects/{pid_preserve}/scenes/{sid2}/upload-video",
                     files={"file": ("long.mp4", lf, "video/mp4")},
                 ).status_code == 200
+            _approve_scene_clip(client, pid_preserve, sid2)
             r_long = client.post(
                 f"/api/projects/{pid_preserve}/render-final",
                 json={"voice_option": "keep_clip_audio", "bgm_choice": "none"},
@@ -470,6 +489,7 @@ def test_7_reject_overlong_speech_tail_clips_and_preserve_prior_output(tmp_path:
                     f"/api/projects/{pid}/scenes/{sid2}/upload-video",
                     files={"file": ("over_82.mp4", fh, "video/mp4")},
                 ).status_code == 200
+            _approve_scene_clip(client, pid, sid2)
             r_82 = client.post(
                 f"/api/projects/{pid}/render-final",
                 json={"voice_option": "keep_clip_audio", "bgm_choice": "none"},
@@ -492,6 +512,7 @@ def test_7_reject_overlong_speech_tail_clips_and_preserve_prior_output(tmp_path:
                     f"/api/projects/{pid}/scenes/{sid2}/upload-video",
                     files={"file": ("over_8v_a825.mp4", fh, "video/mp4")},
                 ).status_code == 200
+            _approve_scene_clip(client, pid, sid2)
             r_av = client.post(
                 f"/api/projects/{pid}/render-final",
                 json={"voice_option": "keep_clip_audio", "bgm_choice": "none"},

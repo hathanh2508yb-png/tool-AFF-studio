@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import shutil
 import uuid
 from contextlib import asynccontextmanager
@@ -190,6 +192,12 @@ class ClipReviewRequest(BaseModel):
     notes: str = ""
 
 
+class GeneratePlanRequest(BaseModel):
+    offline_only: bool = False
+    allow_structural_reset: bool = False
+    preserve_backup_project: bool = False
+
+
 class RenderFinalRequest(BaseModel):
     voice_option: str = "keep_clip_audio"  # keep_clip_audio | vi-VN-HoaiMyNeural | vi-VN-NamMinhNeural | en-US-AvaNeural | none
     voice_text: str = ""
@@ -197,6 +205,7 @@ class RenderFinalRequest(BaseModel):
     anti_duplicate: bool = False
     keep_clip_audio: bool | None = None
     burn_captions: bool = True
+    is_draft: bool = False
 
 
 def _project_dir(project_id: str) -> Path:
@@ -215,6 +224,60 @@ def _media_url(project_id: str, path_str: str) -> str:
         return ""
 
 
+_CLIP_CHECKLIST_KEYS: tuple[tuple[str, str], ...] = (
+    ("product_match", "Đúng sản phẩm Ảnh #1"),
+    ("logo_color_match", "Đúng logo/màu"),
+    ("hands_bg_match", "Đúng tay & nền"),
+    ("voice_match", "Đúng giọng đọc"),
+    ("motion_continuity_match", "Không lặp thao tác mở/bôi/cắt"),
+)
+
+
+def _file_sha256(path: Path) -> str:
+    if not path or not path.is_file():
+        return ""
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _scene_review_context_hash(proj: dict[str, Any], prompt_flow: str) -> str:
+    norm_cp = normalize_continuity_profile(
+        proj.get("continuity_profile"),
+        product_name=str(proj.get("name") or ""),
+        pov_setting=str(proj.get("pov_setting") or "auto"),
+        voice_style=str(proj.get("voice_style") or DEFAULT_VOICE_STYLE),
+        flow_model=str(proj.get("flow_model") or "omni_flash"),
+        product_images=list(proj.get("product_images") or []),
+    )
+    payload = {
+        "name": str(proj.get("name") or ""),
+        "category": str(proj.get("category") or "general"),
+        "pov_setting": str(proj.get("pov_setting") or "auto"),
+        "voice_style": str(proj.get("voice_style") or DEFAULT_VOICE_STYLE),
+        "flow_model": str(proj.get("flow_model") or "omni_flash"),
+        "prompt_flow": str(prompt_flow or "").strip(),
+        "continuity": {
+            k: norm_cp.get(k)
+            for k in (
+                "variant_shade",
+                "packaging_details",
+                "label_logo_text",
+                "dimensions_scale",
+                "hand_style",
+                "workflow_mode",
+                "effective_workflow_mode",
+                "voice_ref_name",
+                "voice_ref_status",
+                "primary_anchor_filename",
+            )
+        },
+    }
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
 def _default_clip_review() -> dict[str, Any]:
     return {
         "product_match": False,
@@ -224,6 +287,10 @@ def _default_clip_review() -> dict[str, Any]:
         "motion_continuity_match": False,
         "decision": "pending",
         "notes": "",
+        "reviewed_clip_sha256": "",
+        "reviewed_context_hash": "",
+        "stale": False,
+        "stale_reason": "",
     }
 
 
@@ -231,12 +298,90 @@ def _normalize_clip_review(raw: Any) -> dict[str, Any]:
     base = _default_clip_review()
     if not isinstance(raw, dict):
         return base
-    for k in ("product_match", "logo_color_match", "hands_bg_match", "voice_match", "motion_continuity_match"):
+    for k, _ in _CLIP_CHECKLIST_KEYS:
         base[k] = bool(raw.get(k, False))
     dec = str(raw.get("decision") or "pending").strip()
     base["decision"] = dec if dec in ("pending", "approved", "replace_needed") else "pending"
     base["notes"] = str(raw.get("notes") or "").strip()[:500]
+    base["reviewed_clip_sha256"] = str(raw.get("reviewed_clip_sha256") or "")
+    base["reviewed_context_hash"] = str(raw.get("reviewed_context_hash") or "")
+    base["stale"] = bool(raw.get("stale", False))
+    base["stale_reason"] = str(raw.get("stale_reason") or "").strip()[:300]
     return base
+
+
+def _evaluate_scene_clip_review(proj: dict[str, Any], sc: dict[str, Any]) -> dict[str, Any]:
+    """Compute live commercial readiness & staleness for one scene without mutating DB."""
+    rev = _normalize_clip_review(sc.get("clip_review"))
+    vpath = Path(str(sc.get("video_path") or "")) if sc.get("video_path") else None
+    clip_exists = bool(vpath and vpath.is_file())
+    cur_clip_sha = _file_sha256(vpath) if clip_exists and vpath else ""
+    cur_ctx_hash = _scene_review_context_hash(proj, str(sc.get("prompt_flow") or ""))
+    script = proj.get("script") or {}
+    plan_stale = bool(script.get("voice_plan_stale") or script.get("continuity_plan_stale"))
+
+    reasons: list[str] = []
+    is_stale = bool(rev["stale"])
+    stale_reason = rev["stale_reason"]
+
+    if not clip_exists:
+        reasons.append("chưa có file clip hợp lệ trên đĩa")
+    if rev["decision"] == "replace_needed":
+        reasons.append("đã đánh dấu Cần thay clip (replace_needed)")
+    elif rev["decision"] != "approved":
+        reasons.append(f"chưa được duyệt Đạt (hiện tại: {rev['decision']})")
+
+    missing_checks = [label for key, label in _CLIP_CHECKLIST_KEYS if not rev.get(key)]
+    if missing_checks:
+        reasons.append(f"thiếu xác nhận checklist: {', '.join(missing_checks)}")
+
+    if plan_stale:
+        is_stale = True
+        stale_reason = stale_reason or "Kịch bản/cấu hình dự án đang stale sau khi chỉnh sửa."
+    elif rev["decision"] == "approved":
+        if rev["reviewed_clip_sha256"] and cur_clip_sha and rev["reviewed_clip_sha256"] != cur_clip_sha:
+            is_stale = True
+            stale_reason = "File clip đã thay đổi so với lần duyệt trước."
+        elif not rev["reviewed_clip_sha256"]:
+            is_stale = True
+            stale_reason = "Bản duyệt chưa gắn dấu vân tay clip hiện tại."
+        elif rev["reviewed_context_hash"] and rev["reviewed_context_hash"] != cur_ctx_hash:
+            is_stale = True
+            stale_reason = "Hồ sơ đồng nhất/giọng/prompt cảnh đã thay đổi so với lần duyệt trước."
+        elif not rev["reviewed_context_hash"]:
+            is_stale = True
+            stale_reason = "Bản duyệt chưa gắn dấu vân tay cấu hình hiện tại."
+
+    if is_stale:
+        reasons.append(stale_reason or "đánh giá đã lỗi thời (stale)")
+
+    return {
+        "ok_for_commercial": len(reasons) == 0,
+        "reasons": reasons,
+        "clip_exists": clip_exists,
+        "is_stale": is_stale,
+        "stale_reason": stale_reason,
+        "current_clip_sha256": cur_clip_sha,
+        "current_context_hash": cur_ctx_hash,
+    }
+
+
+def _mark_project_scene_reviews_stale(project_id: str, reason: str) -> None:
+    """Demote previously approved scene reviews to pending/stale without deleting any clip or replace_needed note."""
+    fresh = db.get_project(project_id)
+    if not fresh:
+        return
+    for sc in fresh.get("scenes") or []:
+        rev = _normalize_clip_review(sc.get("clip_review"))
+        if rev["decision"] == "approved":
+            rev["decision"] = "pending"
+            rev["stale"] = True
+            rev["stale_reason"] = reason
+            db.update_scene(sc["id"], {"clip_review": rev})
+        elif sc.get("video_path") and Path(str(sc["video_path"])).is_file() and rev["decision"] == "pending" and not rev["stale"]:
+            rev["stale"] = True
+            rev["stale_reason"] = reason
+            db.update_scene(sc["id"], {"clip_review": rev})
 
 
 def _serialize_project(proj: dict[str, Any]) -> dict[str, Any]:
@@ -255,10 +400,19 @@ def _serialize_project(proj: dict[str, Any]) -> dict[str, Any]:
     )
     proj["output_video_url"] = _media_url(pid, proj.get("output_video_path", ""))
     proj["thumbnail_url"] = _media_url(pid, proj.get("thumbnail_path", ""))
+    draft_mp4 = _project_dir(pid) / "outputs" / "draft_preview_9_16.mp4"
+    proj["draft_video_url"] = _media_url(pid, str(draft_mp4)) if draft_mp4.is_file() else ""
     for sc in proj.get("scenes", []):
         sc["image_url"] = _media_url(pid, sc.get("image_path", ""))
         sc["video_url"] = _media_url(pid, sc.get("video_path", ""))
-        sc["clip_review"] = _normalize_clip_review(sc.get("clip_review"))
+        rev = _normalize_clip_review(sc.get("clip_review"))
+        ev = _evaluate_scene_clip_review(proj, sc)
+        if ev["is_stale"]:
+            rev["stale"] = True
+            rev["stale_reason"] = ev["stale_reason"]
+            if rev["decision"] == "approved":
+                rev["decision"] = "pending"
+        sc["clip_review"] = rev
     return proj
 
 
@@ -468,7 +622,116 @@ def api_update_project(project_id: str, req: ProjectUpdateRequest) -> dict[str, 
         )
         updates["estimated_cost_vnd"] = est["with_reserve_vnd"]
     updated = db.update_project(project_id, updates)
+    if script_changed and (
+        script.get("voice_plan_stale") or script.get("continuity_plan_stale")
+    ):
+        _mark_project_scene_reviews_stale(
+            project_id,
+            "Cấu hình giọng hoặc hồ sơ đồng nhất vừa thay đổi — cần tạo lại kịch bản và kiểm tra lại clip.",
+        )
+        updated = db.get_project(project_id)
     return _serialize_project(updated)
+
+
+def _rewrite_cloned_path(path_str: str, old_root: Path, new_root: Path) -> str:
+    if not path_str:
+        return ""
+    p = Path(path_str)
+    try:
+        rel = p.resolve().relative_to(old_root.resolve())
+        return str(new_root / rel)
+    except ValueError:
+        return path_str
+
+
+def _clone_project_with_media(project_id: str, suffix: str = "Bản sao giữ media") -> dict[str, Any]:
+    """Create a complete backup copy of a project including all disk clips, images, outputs, and reviews."""
+    src = db.get_project(project_id)
+    if not src:
+        raise HTTPException(status_code=404, detail="Không tìm thấy dự án để nhân bản.")
+    created = db.create_project(
+        {
+            "name": f"{src['name']} ({suffix})",
+            "brand_name": src["brand_name"],
+            "category": src["category"],
+            "pov_setting": src["pov_setting"],
+            "voice_style": src["voice_style"],
+            "scene_count": int(src.get("scene_count") or 3),
+            "clip_duration_sec": int(src.get("clip_duration_sec") or 8),
+            "aspect_ratio": src.get("aspect_ratio") or "9:16",
+            "flow_model": src.get("flow_model") or "omni_flash",
+            "mode": src["mode"],
+            "cost_tier": src["cost_tier"],
+            "product_price_vnd": int(src["product_price_vnd"]),
+            "commission_pct": float(src["commission_pct"]),
+            "theme_color": src["theme_color"],
+            "props_text": src["props_text"],
+            "deal_text": src["deal_text"],
+            "win_index": src.get("win_index") or {},
+            "estimated_cost_vnd": int(src.get("estimated_cost_vnd") or 0),
+        }
+    )
+    new_pid = created["id"]
+    old_root = _project_dir(project_id)
+    new_root = _project_dir(new_pid)
+    if old_root.exists():
+        shutil.copytree(old_root, new_root, dirs_exist_ok=True)
+
+    new_prod_imgs = [_rewrite_cloned_path(p, old_root, new_root) for p in (src.get("product_images") or [])]
+    cont = dict(src.get("continuity_profile") or {})
+    if isinstance(cont.get("reference_assets"), list):
+        cloned_assets = []
+        for a in cont["reference_assets"]:
+            if isinstance(a, dict):
+                ac = dict(a)
+                if ac.get("path"):
+                    ac["path"] = _rewrite_cloned_path(str(ac["path"]), old_root, new_root)
+                cloned_assets.append(ac)
+        cont["reference_assets"] = cloned_assets
+
+    cloned_scenes = []
+    for sc in sorted(src.get("scenes") or [], key=lambda s: int(s.get("scene_index") or 0)):
+        row = {
+            "scene_index": sc["scene_index"],
+            "role": sc["role"],
+            "duration_sec": sc["duration_sec"],
+            "render_mode": sc["render_mode"],
+            "prompt_image": sc.get("prompt_image", ""),
+            "prompt_video": sc.get("prompt_video", ""),
+            "prompt_flow": sc.get("prompt_flow", ""),
+            "caption_vi": sc.get("caption_vi", ""),
+            "image_path": _rewrite_cloned_path(str(sc.get("image_path") or ""), old_root, new_root),
+            "image_approved": int(sc.get("image_approved") or 0),
+            "video_path": _rewrite_cloned_path(str(sc.get("video_path") or ""), old_root, new_root),
+            "video_status": sc.get("video_status", "pending"),
+            "cost_usd": float(sc.get("cost_usd") or 0.0),
+            "cost_vnd": int(sc.get("cost_vnd") or 0),
+            "provider_task_id": sc.get("provider_task_id", ""),
+            "error_message": sc.get("error_message", ""),
+            "clip_review": sc.get("clip_review") or _default_clip_review(),
+        }
+        cloned_scenes.append(row)
+
+    updates = {
+        "product_image_path": _rewrite_cloned_path(str(src.get("product_image_path") or ""), old_root, new_root),
+        "product_images": new_prod_imgs,
+        "continuity_profile": cont,
+        "script": src.get("script") or {},
+        "posting_pack": src.get("posting_pack") or {},
+        "status": src.get("status") or "planned",
+        "actual_cost_vnd": int(src.get("actual_cost_vnd") or 0),
+        "output_video_path": _rewrite_cloned_path(str(src.get("output_video_path") or ""), old_root, new_root),
+        "thumbnail_path": _rewrite_cloned_path(str(src.get("thumbnail_path") or ""), old_root, new_root),
+    }
+    saved = db.save_generated_plan_atomic(new_pid, cloned_scenes, updates)
+    return saved or created
+
+
+@app.post("/api/projects/{project_id}/clone")
+def api_clone_project(project_id: str) -> dict[str, Any]:
+    """Clone an existing project along with all uploaded clips, images, outputs, and reviews."""
+    cloned = _clone_project_with_media(project_id, suffix="Bản sao giữ media")
+    return _serialize_project(cloned)
 
 
 @app.delete("/api/projects/{project_id}")
@@ -717,38 +980,97 @@ async def api_upload_bgm(project_id: str, file: UploadFile = File(...)) -> dict[
 
 
 @app.post("/api/projects/{project_id}/generate-plan")
-async def api_generate_plan(project_id: str) -> dict[str, Any]:
+async def api_generate_plan(
+    project_id: str,
+    req: GeneratePlanRequest | None = None,
+) -> dict[str, Any]:
+    req = req or GeneratePlanRequest()
     proj = db.get_project(project_id)
     if not proj:
         raise HTTPException(status_code=404, detail="Không tìm thấy dự án.")
+
+    existing_scenes = sorted(proj.get("scenes") or [], key=lambda s: int(s.get("scene_index") or 0))
+    existing_with_video = [
+        s for s in existing_scenes if s.get("video_path") and Path(str(s["video_path"])).is_file()
+    ]
+    is_flow_exact = (proj.get("mode") == "google_flow_135k" or proj.get("cost_tier") == "google_flow_135k")
+    target_n = max(2, min(5, int(proj.get("scene_count") or 3)))
+    target_dur = float(max(4, min(10, int(proj.get("clip_duration_sec") or 8))))
+    eff_cat = _detect_effective_category(
+        str(proj.get("category") or "general"),
+        str(proj.get("name") or ""),
+        str(proj.get("props_text") or ""),
+    )
+    prior_script = dict(proj.get("script") or {})
+    prior_cat = str(prior_script.get("effective_category") or "").strip()
+
+    structural_conflicts: list[str] = []
+    if existing_with_video:
+        indices = [int(s.get("scene_index") or 0) for s in existing_scenes]
+        if len(existing_scenes) != target_n or indices != list(range(1, target_n + 1)):
+            structural_conflicts.append(
+                f"số cảnh đổi từ {len(existing_scenes)} sang {target_n}"
+            )
+        if is_flow_exact and any(
+            abs(float(s.get("duration_sec") or target_dur) - target_dur) >= 0.01
+            for s in existing_with_video
+        ):
+            structural_conflicts.append(f"thời lượng cảnh đổi sang {int(target_dur)}s")
+        if prior_cat and prior_cat != eff_cat:
+            structural_conflicts.append(f"ngành hàng đổi từ '{prior_cat}' sang '{eff_cat}'")
+
+    if structural_conflicts and not req.allow_structural_reset:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"Không thể tự ghi đè kịch bản vì dự án đang giữ {len(existing_with_video)} clip đã tạo "
+                f"nhưng cấu trúc đã thay đổi ({', '.join(structural_conflicts)}). "
+                f"Hãy nhân bản dự án giữ media cũ (POST /clone) hoặc xác nhận tạo lại kèm sao lưu bản cũ."
+            ),
+        )
+
     settings = db.get_settings()
     rate = int(settings.get("usd_vnd_rate", 25500))
     prod_img = Path(proj["product_image_path"]) if proj.get("product_image_path") else None
     prod_imgs = [Path(p) for p in (proj.get("product_images") or []) if p]
+    effective_api_key = "" if req.offline_only else str(settings.get("gemini_api_key", ""))
 
-    plan = await generate_plan_with_gemini(
-        api_key=str(settings.get("gemini_api_key", "")),
-        gemini_model=str(settings.get("gemini_model", "gemini-2.5-flash")),
-        product_name=proj["name"],
-        brand_name=proj["brand_name"],
-        price_vnd=int(proj["product_price_vnd"]),
-        props_text=proj["props_text"],
-        deal_text=proj["deal_text"],
-        theme_color=proj["theme_color"],
-        mode=proj["mode"],
-        cost_tier=proj["cost_tier"],
-        product_image_path=prod_img,
-        product_images=prod_imgs,
-        usd_vnd_rate=rate,
-        category=proj.get("category", "general"),
-        pov_setting=proj.get("pov_setting", "auto"),
-        voice_style=proj.get("voice_style") or DEFAULT_VOICE_STYLE,
-        scene_count=int(proj.get("scene_count", 3)),
-        clip_duration_sec=int(proj.get("clip_duration_sec", 8)),
-        aspect_ratio=proj.get("aspect_ratio", "9:16"),
-        flow_model=proj.get("flow_model", "omni_flash"),
-        continuity_profile=proj.get("continuity_profile") or {},
-    )
+    try:
+        plan = await generate_plan_with_gemini(
+            api_key=effective_api_key,
+            gemini_model=str(settings.get("gemini_model", "gemini-2.5-flash")),
+            product_name=proj["name"],
+            brand_name=proj["brand_name"],
+            price_vnd=int(proj["product_price_vnd"]),
+            props_text=proj["props_text"],
+            deal_text=proj["deal_text"],
+            theme_color=proj["theme_color"],
+            mode=proj["mode"],
+            cost_tier=proj["cost_tier"],
+            product_image_path=prod_img,
+            product_images=prod_imgs,
+            usd_vnd_rate=rate,
+            category=proj.get("category", "general"),
+            pov_setting=proj.get("pov_setting", "auto"),
+            voice_style=proj.get("voice_style") or DEFAULT_VOICE_STYLE,
+            scene_count=int(proj.get("scene_count", 3)),
+            clip_duration_sec=int(proj.get("clip_duration_sec", 8)),
+            aspect_ratio=proj.get("aspect_ratio", "9:16"),
+            flow_model=proj.get("flow_model", "omni_flash"),
+            continuity_profile=proj.get("continuity_profile") or {},
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Lỗi tạo kịch bản (toàn bộ cảnh, clip và file cũ vẫn được bảo toàn nguyên vẹn): {exc}",
+        ) from exc
+
+    backup_project_id = ""
+    if structural_conflicts and req.allow_structural_reset and req.preserve_backup_project:
+        backup = _clone_project_with_media(project_id, suffix="Bản sao giữ clip cũ")
+        backup_project_id = backup["id"]
 
     norm_cont = plan.get("continuity_profile") or normalize_continuity_profile(
         proj.get("continuity_profile"),
@@ -760,54 +1082,135 @@ async def api_generate_plan(project_id: str) -> dict[str, Any]:
     )
     anchor_str = get_primary_anchor_path(proj.get("product_images") or [], norm_cont)
     anchor_path = Path(anchor_str) if anchor_str else prod_img
+    proj_for_ctx = {**proj, "continuity_profile": norm_cont}
+    existing_by_idx = {int(s["scene_index"]): s for s in existing_scenes}
+    custom_images_dir = (_project_dir(project_id) / "images").resolve()
+    preserved_clip_count = 0
+    any_clip_needs_recheck = False
 
     scene_rows = []
     for idx, sc in enumerate(plan["scenes"]):
         row = dict(sc)
-        if proj["cost_tier"] in ("zero_cost", "google_flow_135k"):
-            # Keep Primary Anchor #1 across ALL scenes instead of rotating images by scene index
-            if anchor_path and anchor_path.exists():
-                row["image_path"] = str(anchor_path)
+        sc_idx = int(sc["scene_index"])
+        old_sc = existing_by_idx.get(sc_idx) if not structural_conflicts else None
+
+        if old_sc is not None:
+            row["id"] = old_sc["id"]
+            old_vpath = str(old_sc.get("video_path") or "")
+            has_old_clip = bool(old_vpath and Path(old_vpath).is_file())
+            if has_old_clip:
+                preserved_clip_count += 1
+                row["video_path"] = old_vpath
+                row["video_status"] = old_sc.get("video_status") or "done"
+                row["cost_usd"] = float(old_sc.get("cost_usd") or 0.0)
+                row["cost_vnd"] = int(old_sc.get("cost_vnd") or 0)
+                row["provider_task_id"] = old_sc.get("provider_task_id", "")
+                row["error_message"] = old_sc.get("error_message", "")
+
+            old_ipath = str(old_sc.get("image_path") or "")
+            kept_custom_img = False
+            if old_ipath and Path(old_ipath).is_file():
+                try:
+                    Path(old_ipath).resolve().relative_to(custom_images_dir)
+                    row["image_path"] = old_ipath
+                    row["image_approved"] = int(old_sc.get("image_approved") or 1)
+                    kept_custom_img = True
+                except ValueError:
+                    kept_custom_img = False
+            if not kept_custom_img and proj["cost_tier"] in ("zero_cost", "google_flow_135k"):
+                if anchor_path and anchor_path.exists():
+                    row["image_path"] = str(anchor_path)
+                    row["image_approved"] = 1
+            elif not kept_custom_img and sc["render_mode"] in ("reverse_scene1", "smoke_outro_0d"):
                 row["image_approved"] = 1
-        elif sc["render_mode"] in ("reverse_scene1", "smoke_outro_0d"):
-            row["image_approved"] = 1
-        row["clip_review"] = _default_clip_review()
+
+            old_rev = _normalize_clip_review(old_sc.get("clip_review"))
+            new_ctx_hash = _scene_review_context_hash(proj_for_ctx, str(row.get("prompt_flow") or ""))
+            if has_old_clip:
+                unchanged_ctx = (
+                    not old_rev["stale"]
+                    and old_rev["reviewed_context_hash"]
+                    and old_rev["reviewed_context_hash"] == new_ctx_hash
+                    and str(old_sc.get("prompt_flow") or "").strip() == str(row.get("prompt_flow") or "").strip()
+                )
+                if unchanged_ctx and old_rev["decision"] == "approved":
+                    row["clip_review"] = old_rev
+                elif old_rev["decision"] == "replace_needed":
+                    old_rev["stale"] = True
+                    old_rev["stale_reason"] = "Kịch bản đã tạo lại; cảnh này vẫn đang đánh dấu cần thay clip."
+                    row["clip_review"] = old_rev
+                    any_clip_needs_recheck = True
+                else:
+                    reset_rev = _default_clip_review()
+                    reset_rev["stale"] = True
+                    reset_rev["stale_reason"] = "Kịch bản/cấu hình vừa được tạo lại — vui lòng kiểm tra lại clip đã giữ nguyên."
+                    reset_rev["notes"] = old_rev["notes"] or "Clip cũ được giữ nguyên; cần xem/nghe kiểm lại theo kịch bản mới."
+                    row["clip_review"] = reset_rev
+                    any_clip_needs_recheck = True
+            else:
+                row["clip_review"] = _default_clip_review()
+        else:
+            if proj["cost_tier"] in ("zero_cost", "google_flow_135k"):
+                if anchor_path and anchor_path.exists():
+                    row["image_path"] = str(anchor_path)
+                    row["image_approved"] = 1
+            elif sc["render_mode"] in ("reverse_scene1", "smoke_outro_0d"):
+                row["image_approved"] = 1
+            row["clip_review"] = _default_clip_review()
+
         scene_rows.append(row)
 
-    db.replace_project_scenes(project_id, scene_rows)
     voice_profile = plan.get("voice_profile") or {}
-    updated = db.update_project(
-        project_id,
-        {
-            "continuity_profile": norm_cont,
-            "script": {
-                "hook_text": plan["hook_text"],
-                "voiceover_vi": plan["voiceover_vi"],
-                "voiceover_en": plan["voiceover_en"],
-                "brand_outro": plan["brand_outro"],
-                "voice_style": plan.get("voice_style") or DEFAULT_VOICE_STYLE,
-                "voice_profile": voice_profile,
-                "voice_lock_en": voice_profile.get("voice_lock_en", ""),
-                "voice_lock_vi": voice_profile.get("voice_lock_vi", ""),
-                "voice_disclaimer_vi": plan.get("voice_disclaimer_vi", ""),
-                "speech_warnings": plan.get("speech_warnings", []),
-                "scene_speech_estimates": plan.get("scene_speech_estimates", []),
-                "continuity_profile": norm_cont,
-                "scene_progressions": plan.get("scene_progressions", []),
-                "flow_workflow_guidance_vi": plan.get("flow_workflow_guidance_vi", ""),
-                "clip_review_checklist": plan.get("clip_review_checklist", CLIP_REVIEW_CHECKLIST),
-                "voice_plan_stale": False,
-                "voice_stale_reason": "",
-                "continuity_plan_stale": False,
-                "continuity_stale_reason": "",
-                "planner_source": plan.get("planner_source", "offline"),
-            },
-            "posting_pack": plan["posting_pack"],
-            "estimated_cost_vnd": plan["cost_estimate"]["with_reserve_vnd"],
-            "status": "planned",
-        },
-    )
-    return _serialize_project(updated)
+    new_script = {
+        "hook_text": plan["hook_text"],
+        "voiceover_vi": plan["voiceover_vi"],
+        "voiceover_en": plan["voiceover_en"],
+        "brand_outro": plan["brand_outro"],
+        "effective_category": eff_cat,
+        "voice_style": plan.get("voice_style") or DEFAULT_VOICE_STYLE,
+        "voice_profile": voice_profile,
+        "voice_lock_en": voice_profile.get("voice_lock_en", ""),
+        "voice_lock_vi": voice_profile.get("voice_lock_vi", ""),
+        "voice_disclaimer_vi": plan.get("voice_disclaimer_vi", ""),
+        "speech_warnings": plan.get("speech_warnings", []),
+        "scene_speech_estimates": plan.get("scene_speech_estimates", []),
+        "continuity_profile": norm_cont,
+        "scene_progressions": plan.get("scene_progressions", []),
+        "flow_workflow_guidance_vi": plan.get("flow_workflow_guidance_vi", ""),
+        "clip_review_checklist": plan.get("clip_review_checklist", CLIP_REVIEW_CHECKLIST),
+        "voice_plan_stale": False,
+        "voice_stale_reason": "",
+        "continuity_plan_stale": False,
+        "continuity_stale_reason": "",
+        "planner_source": plan.get("planner_source", "offline"),
+    }
+    if preserved_clip_count and any_clip_needs_recheck:
+        new_script["clip_continuity_mismatch_warning"] = (
+            f"Đã bảo toàn nguyên vẹn {preserved_clip_count} clip hiện có; vui lòng kiểm tra và duyệt lại các clip ở Bước 3 theo kịch bản mới."
+        )
+    elif prior_script.get("clip_voice_mismatch_warning") and preserved_clip_count:
+        new_script["clip_voice_mismatch_warning"] = prior_script["clip_voice_mismatch_warning"]
+
+    project_updates = {
+        "continuity_profile": norm_cont,
+        "script": new_script,
+        "posting_pack": plan["posting_pack"],
+        "estimated_cost_vnd": plan["cost_estimate"]["with_reserve_vnd"],
+        "status": "planned",
+    }
+    try:
+        updated = db.save_generated_plan_atomic(project_id, scene_rows, project_updates)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Lỗi lưu kịch bản (giao dịch đã rollback, clip và dữ liệu cũ vẫn nguyên vẹn): {exc}",
+        ) from exc
+    serialized = _serialize_project(updated)
+    if backup_project_id:
+        serialized["backup_project_id"] = backup_project_id
+    return serialized
 
 
 @app.put("/api/projects/{project_id}/scenes/{scene_id}")
@@ -858,6 +1261,14 @@ def api_update_scene(project_id: str, scene_id: str, req: SceneUpdateRequest) ->
     db.update_scene(scene_id, updates)
 
     if "prompt_flow" in updates:
+        old_rev = _normalize_clip_review(sc.get("clip_review"))
+        if sc.get("video_path") and Path(str(sc["video_path"])).is_file() and str(sc.get("prompt_flow") or "").strip() != str(updates["prompt_flow"] or "").strip():
+            if old_rev["decision"] != "replace_needed":
+                old_rev["decision"] = "pending"
+            old_rev["stale"] = True
+            old_rev["stale_reason"] = "Prompt cảnh này vừa được chỉnh sửa — cần kiểm tra lại clip."
+            db.update_scene(scene_id, {"clip_review": old_rev})
+
         fresh_proj = db.get_project(project_id)
         if fresh_proj:
             active_key, voice_cfg = get_voice_profile(fresh_proj.get("voice_style"))
@@ -905,10 +1316,47 @@ def api_update_scene_clip_review(
     req: ClipReviewRequest,
 ) -> dict[str, Any]:
     """Save pre-stitch visual/audio continuity checklist review for a single scene clip."""
+    proj = db.get_project(project_id)
     sc = db.get_scene(scene_id)
-    if not sc or sc["project_id"] != project_id:
+    if not proj or not sc or sc["project_id"] != project_id:
         raise HTTPException(status_code=404, detail="Không tìm thấy cảnh.")
+
+    dec = str(req.decision or "pending").strip()
+    if dec not in ("pending", "approved", "replace_needed"):
+        raise HTTPException(status_code=400, detail=f"Trạng thái kiểm tra clip không hợp lệ: {dec}")
+
     payload = _normalize_clip_review(req.model_dump())
+    vpath = Path(str(sc.get("video_path") or "")) if sc.get("video_path") else None
+    clip_exists = bool(vpath and vpath.is_file())
+    script = proj.get("script") or {}
+
+    if dec == "approved":
+        if not clip_exists or not vpath:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Cảnh {sc['scene_index']} chưa có clip video hợp lệ trên đĩa nên không thể duyệt Đạt.",
+            )
+        missing_labels = [label for key, label in _CLIP_CHECKLIST_KEYS if not payload.get(key)]
+        if missing_labels:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Cảnh {sc['scene_index']}: cần xác nhận đủ 5 tiêu chí trước khi duyệt Đạt (còn thiếu: {', '.join(missing_labels)}).",
+            )
+        if script.get("voice_plan_stale") or script.get("continuity_plan_stale"):
+            raise HTTPException(
+                status_code=400,
+                detail="Kịch bản hiện đang lệch hồ sơ giọng/đồng nhất — hãy tạo lại kịch bản đồng bộ trước khi duyệt Đạt.",
+            )
+        payload["reviewed_clip_sha256"] = _file_sha256(vpath)
+        payload["reviewed_context_hash"] = _scene_review_context_hash(proj, str(sc.get("prompt_flow") or ""))
+        payload["stale"] = False
+        payload["stale_reason"] = ""
+    else:
+        payload["reviewed_clip_sha256"] = _file_sha256(vpath) if (clip_exists and vpath) else ""
+        payload["reviewed_context_hash"] = _scene_review_context_hash(proj, str(sc.get("prompt_flow") or ""))
+        payload["stale"] = False
+        payload["stale_reason"] = ""
+
     db.update_scene(scene_id, {"clip_review": payload})
     return _serialize_project(db.get_project(project_id))
 
@@ -1209,6 +1657,26 @@ async def api_render_final(project_id: str, req: RenderFinalRequest) -> dict[str
                 status_code=400,
                 detail=f"Chưa đủ clip cho toàn bộ cảnh: thiếu {', '.join(missing_labels)}. Cần nạp đủ {expected_count}/{expected_count} cảnh trước khi xuất video.",
             )
+        if not req.is_draft:
+            script_chk = proj.get("script") or {}
+            if script_chk.get("voice_plan_stale") or script_chk.get("continuity_plan_stale"):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Không thể xuất video thương mại vì kịch bản đang lệch hồ sơ giọng hoặc đồng nhất (stale). Hãy tạo lại kịch bản và duyệt lại clip ở Bước 3, hoặc dùng 'Ghép Bản Nháp Xem Thử'.",
+                )
+            review_failures: list[str] = []
+            for sc in all_scenes:
+                ev = _evaluate_scene_clip_review(proj, sc)
+                if not ev["ok_for_commercial"]:
+                    review_failures.append(f"Cảnh {int(sc['scene_index'])} ({'; '.join(ev['reasons'])})")
+            if review_failures:
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        f"Chưa thể xuất video thương mại đạt chuẩn do cổng kiểm tra clip chưa đạt: {' | '.join(review_failures)}. "
+                        f"Hãy xem/nghe kiểm tra đủ 5 tiêu chí và bấm Đạt cho từng cảnh ở Bước 3 (hoặc chọn Ghép Bản Nháp để xem thử)."
+                    ),
+                )
         selected_scenes = all_scenes
         target_durations = [
             float(s.get("duration_sec") or proj.get("clip_duration_sec") or 8.0) for s in selected_scenes
@@ -1221,8 +1689,8 @@ async def api_render_final(project_id: str, req: RenderFinalRequest) -> dict[str
 
     out_dir = _project_dir(project_id) / "outputs"
     out_dir.mkdir(parents=True, exist_ok=True)
-    final_mp4 = out_dir / "final_tiktok_9_16.mp4"
-    thumb_jpg = out_dir / "thumbnail.jpg"
+    final_mp4 = out_dir / ("draft_preview_9_16.mp4" if req.is_draft else "final_tiktok_9_16.mp4")
+    thumb_jpg = out_dir / ("draft_thumbnail.jpg" if req.is_draft else "thumbnail.jpg")
     staging_mp4 = out_dir / "_staging_final_tiktok_9_16.mp4"
     staging_thumb = out_dir / "_staging_thumbnail.jpg"
     staging_vo = out_dir / "_staging_voiceover.mp3"
@@ -1308,20 +1776,26 @@ async def api_render_final(project_id: str, req: RenderFinalRequest) -> dict[str
 
         shutil.move(str(staging_mp4), str(final_mp4))
         shutil.move(str(staging_thumb), str(thumb_jpg))
-        shutil.move(str(staging_srt), str(out_dir / "subtitles.srt"))
-        shutil.move(str(staging_pack_txt), str(out_dir / "posting_pack.txt"))
-        if vo_path is not None and staging_vo.is_file():
-            shutil.move(str(staging_vo), str(out_dir / "voiceover.mp3"))
+        if not req.is_draft:
+            shutil.move(str(staging_srt), str(out_dir / "subtitles.srt"))
+            shutil.move(str(staging_pack_txt), str(out_dir / "posting_pack.txt"))
+            if vo_path is not None and staging_vo.is_file():
+                shutil.move(str(staging_vo), str(out_dir / "voiceover.mp3"))
 
-        updated = db.update_project(
-            project_id,
-            {
-                "output_video_path": str(final_mp4),
-                "thumbnail_path": str(thumb_jpg),
-                "status": "completed",
-            },
-        )
+            updated = db.update_project(
+                project_id,
+                {
+                    "output_video_path": str(final_mp4),
+                    "thumbnail_path": str(thumb_jpg),
+                    "status": "completed",
+                },
+            )
+        else:
+            updated = db.get_project(project_id)
         serialized = _serialize_project(updated)
+        serialized["is_draft"] = req.is_draft
+        if req.is_draft:
+            serialized["draft_video_url"] = _media_url(project_id, str(final_mp4))
         serialized["final_probe"] = info
         serialized["timeline_warnings"] = info.get("timeline_warnings", [])
         serialized["audio_report"] = {

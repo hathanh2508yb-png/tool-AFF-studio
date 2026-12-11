@@ -307,47 +307,91 @@ def get_project(project_id: str, db_path: Path = DB_PATH) -> dict[str, Any] | No
         return _row_to_project(row, [dict(s) for s in sc_rows])
 
 
-def update_project(project_id: str, updates: dict[str, Any], db_path: Path = DB_PATH) -> dict[str, Any] | None:
-    allowed_scalar = {
-        "name",
-        "brand_name",
-        "category",
-        "pov_setting",
-        "voice_style",
-        "scene_count",
-        "clip_duration_sec",
-        "aspect_ratio",
-        "flow_model",
-        "mode",
-        "cost_tier",
-        "product_price_vnd",
-        "commission_pct",
-        "product_image_path",
-        "theme_color",
-        "props_text",
-        "deal_text",
-        "status",
-        "estimated_cost_vnd",
-        "actual_cost_vnd",
-        "output_video_path",
-        "thumbnail_path",
-    }
-    json_map = {
-        "win_index": "win_index_json",
-        "script": "script_json",
-        "posting_pack": "posting_pack_json",
-        "product_images": "product_images_json",
-        "continuity_profile": "continuity_profile_json",
-    }
+_PROJECT_ALLOWED_SCALAR = {
+    "name",
+    "brand_name",
+    "category",
+    "pov_setting",
+    "voice_style",
+    "scene_count",
+    "clip_duration_sec",
+    "aspect_ratio",
+    "flow_model",
+    "mode",
+    "cost_tier",
+    "product_price_vnd",
+    "commission_pct",
+    "product_image_path",
+    "theme_color",
+    "props_text",
+    "deal_text",
+    "status",
+    "estimated_cost_vnd",
+    "actual_cost_vnd",
+    "output_video_path",
+    "thumbnail_path",
+}
+_PROJECT_JSON_MAP = {
+    "win_index": "win_index_json",
+    "script": "script_json",
+    "posting_pack": "posting_pack_json",
+    "product_images": "product_images_json",
+    "continuity_profile": "continuity_profile_json",
+}
+
+
+def _build_project_update_clauses(updates: dict[str, Any]) -> tuple[list[str], list[Any]]:
     cols: list[str] = []
     vals: list[Any] = []
     for k, v in updates.items():
-        if k in allowed_scalar:
+        if k in _PROJECT_ALLOWED_SCALAR:
             cols.append(f"{k} = ?")
             vals.append(v)
-        elif k in json_map:
-            cols.append(f"{json_map[k]} = ?")
+        elif k in _PROJECT_JSON_MAP:
+            cols.append(f"{_PROJECT_JSON_MAP[k]} = ?")
             vals.append(json.dumps(v, ensure_ascii=False))
+    return cols, vals
+
+
+def _insert_scene_rows(conn: sqlite3.Connection, project_id: str, scenes: list[dict[str, Any]]) -> None:
+    for idx, sc in enumerate(scenes):
+        sc_id = sc.get("id") or f"{project_id}_s{idx + 1}_{uuid.uuid4().hex[:6]}"
+        conn.execute(
+            """
+            INSERT INTO scenes (
+                id, project_id, scene_index, role, duration_sec, render_mode,
+                prompt_image, prompt_video, prompt_flow, caption_vi, image_path, image_approved,
+                video_path, video_status, cost_usd, cost_vnd, provider_task_id, error_message, clip_review_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                sc_id,
+                project_id,
+                int(sc.get("scene_index", idx + 1)),
+                sc.get("role", f"Cảnh {idx + 1}"),
+                float(sc.get("duration_sec", 8.0)),
+                sc.get("render_mode", "ai_video"),
+                sc.get("prompt_image", ""),
+                sc.get("prompt_video", ""),
+                sc.get("prompt_flow", ""),
+                sc.get("caption_vi", ""),
+                sc.get("image_path", ""),
+                int(sc.get("image_approved", 0)),
+                sc.get("video_path", ""),
+                sc.get("video_status", "pending"),
+                float(sc.get("cost_usd", 0.0)),
+                int(sc.get("cost_vnd", 0)),
+                sc.get("provider_task_id", ""),
+                sc.get("error_message", ""),
+                json.dumps(sc.get("clip_review", {}), ensure_ascii=False),
+            ),
+        )
+
+
+def update_project(
+    project_id: str, updates: dict[str, Any], db_path: Path = DB_PATH
+) -> dict[str, Any] | None:
+    cols, vals = _build_project_update_clauses(updates)
     if not cols:
         return get_project(project_id, db_path)
     cols.append("updated_at = ?")
@@ -370,44 +414,35 @@ def replace_project_scenes(
 ) -> list[dict[str, Any]]:
     with get_conn(db_path) as conn:
         conn.execute("DELETE FROM scenes WHERE project_id = ?", (project_id,))
-        for idx, sc in enumerate(scenes):
-            sc_id = sc.get("id") or f"{project_id}_s{idx + 1}_{uuid.uuid4().hex[:6]}"
-            conn.execute(
-                """
-                INSERT INTO scenes (
-                    id, project_id, scene_index, role, duration_sec, render_mode,
-                    prompt_image, prompt_video, prompt_flow, caption_vi, image_path, image_approved,
-                    video_path, video_status, cost_usd, cost_vnd, provider_task_id, error_message, clip_review_json
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    sc_id,
-                    project_id,
-                    int(sc.get("scene_index", idx + 1)),
-                    sc.get("role", f"Cảnh {idx + 1}"),
-                    float(sc.get("duration_sec", 8.0)),
-                    sc.get("render_mode", "ai_video"),
-                    sc.get("prompt_image", ""),
-                    sc.get("prompt_video", ""),
-                    sc.get("prompt_flow", ""),
-                    sc.get("caption_vi", ""),
-                    sc.get("image_path", ""),
-                    int(sc.get("image_approved", 0)),
-                    sc.get("video_path", ""),
-                    sc.get("video_status", "pending"),
-                    float(sc.get("cost_usd", 0.0)),
-                    int(sc.get("cost_vnd", 0)),
-                    sc.get("provider_task_id", ""),
-                    sc.get("error_message", ""),
-                    json.dumps(sc.get("clip_review", {}), ensure_ascii=False),
-                ),
-            )
+        _insert_scene_rows(conn, project_id, scenes)
         conn.execute("UPDATE projects SET updated_at = ? WHERE id = ?", (utc_now_iso(), project_id))
         rows = conn.execute(
             "SELECT * FROM scenes WHERE project_id = ? ORDER BY scene_index ASC",
             (project_id,),
         ).fetchall()
         return [_row_to_scene(r) for r in rows]
+
+
+def save_generated_plan_atomic(
+    project_id: str,
+    scenes: list[dict[str, Any]],
+    project_updates: dict[str, Any],
+    db_path: Path = DB_PATH,
+) -> dict[str, Any] | None:
+    """Atomically replace/upsert project scenes AND update project metadata in a single SQLite transaction."""
+    cols, vals = _build_project_update_clauses(project_updates)
+    now = utc_now_iso()
+    with get_conn(db_path) as conn:
+        conn.execute("DELETE FROM scenes WHERE project_id = ?", (project_id,))
+        _insert_scene_rows(conn, project_id, scenes)
+        if cols:
+            cols.append("updated_at = ?")
+            vals.append(now)
+            vals.append(project_id)
+            conn.execute(f"UPDATE projects SET {', '.join(cols)} WHERE id = ?", vals)
+        else:
+            conn.execute("UPDATE projects SET updated_at = ? WHERE id = ?", (now, project_id))
+    return get_project(project_id, db_path)
 
 
 def get_scene(scene_id: str, db_path: Path = DB_PATH) -> dict[str, Any] | None:

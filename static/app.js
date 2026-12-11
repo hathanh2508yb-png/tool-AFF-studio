@@ -39,7 +39,9 @@ async function api(path, options = {}) {
     } catch {
       errText = await res.text();
     }
-    throw new Error(errText);
+    const err = new Error(errText);
+    err.status = res.status;
+    throw err;
   }
   return res.json();
 }
@@ -749,9 +751,10 @@ function renderScenesStep3() {
         <div class="row-between mb-4">
           <span class="muted small"><strong>Kiểm tra đồng nhất trước khi ghép</strong></span>
           <span class="badge ${(sc.clip_review && sc.clip_review.decision === "approved") ? "badge-green" : ((sc.clip_review && sc.clip_review.decision === "replace_needed") ? "badge-amber" : "")}">
-            ${(sc.clip_review && sc.clip_review.decision === "approved") ? "Đạt ✓" : ((sc.clip_review && sc.clip_review.decision === "replace_needed") ? "Cần thay clip" : "Chờ duyệt")}
+            ${(sc.clip_review && sc.clip_review.decision === "approved") ? "Đạt ✓" : ((sc.clip_review && sc.clip_review.decision === "replace_needed") ? "Cần thay clip" : (sc.clip_review && sc.clip_review.stale ? "Cần kiểm lại" : "Chờ duyệt"))}
           </span>
         </div>
+        ${(sc.clip_review && sc.clip_review.stale && sc.clip_review.stale_reason) ? `<div class="small" style="color:#f59e0b;margin-bottom:4px;">⚠️ ${sc.clip_review.stale_reason}</div>` : ""}
         <div class="small muted" style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">
           <label><input type="checkbox" class="rv-chk" data-k="product_match" ${(sc.clip_review && sc.clip_review.product_match) ? "checked" : ""} /> Đúng SP Ảnh #1</label>
           <label><input type="checkbox" class="rv-chk" data-k="logo_color_match" ${(sc.clip_review && sc.clip_review.logo_color_match) ? "checked" : ""} /> Đúng logo/màu</label>
@@ -779,13 +782,17 @@ function renderScenesStep3() {
       card.querySelectorAll(".rv-chk").forEach((el) => {
         payload[el.dataset.k] = !!el.checked;
       });
-      const updated = await api(`/api/projects/${state.project.id}/scenes/${sc.id}/clip-review`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      hydrateProjectToUI(updated);
-      showToast(`Đã lưu kiểm tra Cảnh ${sc.scene_index}!`);
+      try {
+        const updated = await api(`/api/projects/${state.project.id}/scenes/${sc.id}/clip-review`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        hydrateProjectToUI(updated);
+        showToast(`Đã lưu kiểm tra Cảnh ${sc.scene_index}!`);
+      } catch (err) {
+        showToast(err.message, 5500);
+      }
     };
 
     card.querySelector(".sc-rmode").addEventListener("change", async (e) => {
@@ -983,13 +990,28 @@ async function init() {
     btn.textContent = "Đang viết kịch bản & Prompt POV...";
     try {
       const proj = await ensureProjectSaved();
-      const planned = await api(`/api/projects/${proj.id}/generate-plan`, { method: "POST" });
+      let planned;
+      try {
+        planned = await api(`/api/projects/${proj.id}/generate-plan`, { method: "POST" });
+      } catch (err) {
+        if (err.status === 409 && (typeof confirm !== "function" || confirm(`${err.message}\n\nBạn có muốn hệ thống TỰ ĐỘNG SAO LƯU dự án cũ (giữ toàn bộ clip/ảnh) rồi tạo kịch bản mới không?`))) {
+          planned = await api(`/api/projects/${proj.id}/generate-plan`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ allow_structural_reset: true, preserve_backup_project: true }),
+          });
+        } else {
+          throw err;
+        }
+      }
       hydrateProjectToUI(planned);
       await refreshProjectList();
       switchStep(2);
-      showToast("Đã xuất bộ Prompt POV chuẩn Google Flow!");
+      showToast(planned.backup_project_id
+        ? `Đã tạo bản sao dự án cũ (${planned.backup_project_id}) và xuất Prompt mới!`
+        : "Đã xuất bộ Prompt POV chuẩn Google Flow!");
     } catch (err) {
-      showToast(err.message, 5000);
+      showToast(err.message, 6000);
     } finally {
       btn.disabled = false;
       btn.textContent = "✨ Tạo Kịch Bản & Xuất Bộ Prompt POV →";
@@ -1033,11 +1055,13 @@ async function init() {
     showToast("Đã tải nhạc nền riêng thành công!");
   };
 
-  $("btnRenderFinal").onclick = async () => {
+  const runRenderOrDraft = async (isDraft) => {
     if (!state.project) return;
-    const btn = $("btnRenderFinal");
+    const btn = isDraft ? $("btnRenderDraft") : $("btnRenderFinal");
+    if (!btn) return;
+    const prevLabel = btn.textContent;
     btn.disabled = true;
-    btn.textContent = "Đang ghép video 9:16 + âm thanh (0đ)...";
+    btn.textContent = isDraft ? "Đang ghép bản nháp xem thử..." : "Đang ghép video 9:16 + âm thanh (0đ)...";
     try {
       const voiceOpt = $("inpVoiceChoice").value;
       const voText = voiceOpt.startsWith("en-") ? $("inpVoiceEn").value : $("inpVoiceVi").value;
@@ -1051,6 +1075,7 @@ async function init() {
           anti_duplicate: $("chkAntiDup").checked,
           keep_clip_audio: voiceOpt === "keep_clip_audio",
           burn_captions: $("chkBurnCaptions") ? $("chkBurnCaptions").checked : true,
+          is_draft: !!isDraft,
         }),
       });
       hydrateProjectToUI(updated);
@@ -1069,18 +1094,31 @@ async function init() {
         const warns = Array.isArray(updated.timeline_warnings) && updated.timeline_warnings.length
           ? ` • ⚠️ ${updated.timeline_warnings.join(" | ")}`
           : "";
-        if (warns) reportBox.classList.add("warn");
-        reportBox.textContent = `🔊 ${voStatus} • Âm lượng trung bình: ${ar.final_mean_db ?? "?"} dB (${p.video_frames ?? "?"} frames)${warns}`;
+        if (warns || isDraft) reportBox.classList.add("warn");
+        const prefix = isDraft ? "👁 BẢN NHÁP (chưa tính là Final đạt chuẩn) • " : "";
+        reportBox.textContent = `${prefix}🔊 ${voStatus} • Âm lượng trung bình: ${ar.final_mean_db ?? "?"} dB (${p.video_frames ?? "?"} frames)${warns}`;
       }
-      $("finalVideoInfo").textContent = `${p.width}×${p.height} • ${p.duration}s • Chi API: ${fmtVnd(updated.actual_cost_vnd)}`;
-      showToast("Xuất video TikTok 9:16 thành công!");
+      if (isDraft && updated.draft_video_url) {
+        $("finalVideoPlayer").src = `${updated.draft_video_url}?t=${Date.now()}`;
+        $("emptyFinalPreview").classList.add("hidden");
+        $("finalVideoInfo").textContent = `BẢN NHÁP • ${p.width}×${p.height} • ${p.duration}s (Final chính thức vẫn bảo toàn)`;
+        showToast("Đã ghép xong bản nháp xem thử (chưa ghi đè Final)!");
+      } else {
+        $("finalVideoInfo").textContent = `${p.width}×${p.height} • ${p.duration}s • Chi API: ${fmtVnd(updated.actual_cost_vnd)}`;
+        showToast("Xuất video TikTok 9:16 thành công!");
+      }
     } catch (err) {
-      showToast(err.message, 5500);
+      showToast(err.message, 6000);
     } finally {
       btn.disabled = false;
-      btn.textContent = "🚀 Xuất Video TikTok 9:16 (1080×1920) — 0đ";
+      btn.textContent = prevLabel;
     }
   };
+
+  $("btnRenderFinal").onclick = () => runRenderOrDraft(false);
+  if ($("btnRenderDraft")) {
+    $("btnRenderDraft").onclick = () => runRenderOrDraft(true);
+  }
 
   $("chkSafeZone").onchange = (e) => {
     $("safeZoneOverlay").classList.toggle("hidden", !e.target.checked);

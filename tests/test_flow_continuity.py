@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import subprocess
 import sys
@@ -449,3 +450,313 @@ def test_5_single_scene_clip_review_and_isolated_replacement(tmp_path: Path, mon
     assert by_idx[2]["clip_review"]["decision"] == "pending"
     assert "chờ kiểm tra lại" in by_idx[2]["clip_review"]["notes"]
     assert by_idx[1]["video_url"] and by_idx[2]["video_url"] and by_idx[3]["video_url"]
+
+
+def _approve_scene(client: TestClient, pid: str, sid: str, note: str = "Đạt") -> dict:
+    r = client.put(
+        f"/api/projects/{pid}/scenes/{sid}/clip-review",
+        json={
+            "product_match": True,
+            "logo_color_match": True,
+            "hands_bg_match": True,
+            "voice_match": True,
+            "motion_continuity_match": True,
+            "decision": "approved",
+            "notes": note,
+        },
+    )
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def test_6_regenerate_compatible_preserves_clips_hashes_final_and_respects_offline_only(
+    tmp_path: Path, monkeypatch
+):
+    """TASK-004 r2 (3a, 3c): Regenerating compatible plan preserves scene IDs, clip paths/SHA-256, prior final video, marks reviews stale, skips network Gemini in offline_only, and preserves all data on plan error."""
+    client = _setup_temp_workspace(tmp_path, monkeypatch)
+    # Create 3x8s project
+    proj = client.post(
+        "/api/projects",
+        json={
+            "name": "Kem Chống Nắng Nâng Tông",
+            "brand_name": "SunSafe",
+            "category": "beauty",
+            "pov_setting": "desk",
+            "voice_style": "female_north",
+            "flow_model": "omni_flash",
+            "scene_count": 3,
+            "clip_duration_sec": 8,
+        },
+    ).json()
+    pid = proj["id"]
+    client.post(
+        f"/api/projects/{pid}/upload-products",
+        files=[("files", ("sun_anchor.png", _make_png_bytes("white"), "image/png"))],
+    )
+    planned = client.post(f"/api/projects/{pid}/generate-plan").json()
+    old_scene_ids = [sc["id"] for sc in planned["scenes"]]
+
+    # Upload 3 valid 8.0s clips and approve all 3 -> commercial render succeeds (720 frames / 24.0s)
+    for idx, sc in enumerate(planned["scenes"], start=1):
+        clip_src = tmp_path / f"s{idx}_8s.mp4"
+        _make_small_mp4(clip_src, freq=420 + idx * 40, duration=8.0)
+        with clip_src.open("rb") as fh:
+            assert (
+                client.post(
+                    f"/api/projects/{pid}/scenes/{sc['id']}/upload-video",
+                    files={"file": (f"s{idx}_8s.mp4", fh, "video/mp4")},
+                ).status_code
+                == 200
+            )
+        _approve_scene(client, pid, sc["id"], f"Duyệt {idx}")
+
+    rendered = client.post(
+        f"/api/projects/{pid}/render-final",
+        json={"voice_option": "keep_clip_audio", "bgm_choice": "none"},
+    )
+    assert rendered.status_code == 200, rendered.text
+    r_data = rendered.json()
+    assert r_data["final_probe"]["video_frames"] == 720
+    assert r_data["final_probe"]["video_duration_sec"] == 24.0
+    assert r_data["final_probe"]["width"] == 1080 and r_data["final_probe"]["height"] == 1920
+    assert r_data["final_probe"]["fps"] == 30.0
+    final_mp4 = Path(r_data["output_video_path"])
+    final_bytes = final_mp4.read_bytes()
+    srt_file = final_mp4.parent / "subtitles.srt"
+    assert srt_file.is_file() and "00:00:16,000 --> 00:00:24,000" in srt_file.read_text(encoding="utf-8")
+
+    # Record exact scene clip paths and SHA-256 digests before regeneration
+    pre_scenes = r_data["scenes"]
+    pre_clip_paths = [Path(sc["video_path"]) for sc in pre_scenes]
+    pre_clip_hashes = [_sha256(p) for p in pre_clip_paths]
+
+    # (3c) Simulated failure mid-regeneration must preserve ALL scenes, clip links, reviews, and prior final video
+    with patch("app.main.generate_plan_with_gemini", new=AsyncMock(side_effect=RuntimeError("simulated planner crash"))):
+        r_err = client.post(f"/api/projects/{pid}/generate-plan", json={"offline_only": False})
+        assert r_err.status_code == 500
+    after_err = client.get(f"/api/projects/{pid}").json()
+    assert [sc["id"] for sc in after_err["scenes"]] == old_scene_ids
+    assert [_sha256(Path(sc["video_path"])) for sc in after_err["scenes"]] == pre_clip_hashes
+    assert all(sc["clip_review"]["decision"] == "approved" for sc in after_err["scenes"])
+    assert final_mp4.read_bytes() == final_bytes
+
+    # Switch profile & voice_style (marks stale) and set a fake Gemini API key -> offline_only MUST NOT hit network!
+    db.update_settings({"gemini_api_key": "mock-gemini", "gemini_model": "gemini-2.5-flash"})
+    r_upd = client.put(
+        f"/api/projects/{pid}",
+        json={
+            "voice_style": "male_north",
+            "continuity_profile": {
+                **after_err["continuity_profile"],
+                "packaging_details": "Tuýp cam trắng 50ml",
+            },
+        },
+    )
+    assert r_upd.status_code == 200
+    stale_view = r_upd.json()
+    assert stale_view["script"]["continuity_plan_stale"] is True
+    assert all(sc["clip_review"]["stale"] is True for sc in stale_view["scenes"])
+
+    with patch("app.providers.httpx.AsyncClient.post", side_effect=AssertionError("offline_only called network!")):
+        r_regen = client.post(
+            f"/api/projects/{pid}/generate-plan",
+            json={"offline_only": True},
+        )
+    assert r_regen.status_code == 200, r_regen.text
+    regen = r_regen.json()
+    assert regen["script"]["planner_source"] == "offline_template"
+    reloaded = client.get(f"/api/projects/{pid}").json()
+
+    # Compatible structure preserved scene IDs, clip paths, clip SHA-256 digests, and final output bytes!
+    assert [sc["id"] for sc in reloaded["scenes"]] == old_scene_ids
+    assert [Path(sc["video_path"]) for sc in reloaded["scenes"]] == pre_clip_paths
+    assert [_sha256(Path(sc["video_path"])) for sc in reloaded["scenes"]] == pre_clip_hashes
+    assert final_mp4.read_bytes() == final_bytes
+    assert all(sc["clip_review"]["decision"] == "pending" for sc in reloaded["scenes"])
+    assert all(sc["clip_review"]["stale"] is True for sc in reloaded["scenes"])
+    assert reloaded["script"]["clip_continuity_mismatch_warning"]
+
+
+def test_7_structural_change_blocks_with_409_and_clones_backup_safely(
+    tmp_path: Path, monkeypatch
+):
+    """TASK-004 r2 (3b): Changing scene_count or clip_duration_sec when clips exist blocks with 409 unless confirmed; confirmed reset clones backup with all media intact."""
+    client = _setup_temp_workspace(tmp_path, monkeypatch)
+    proj = client.post(
+        "/api/projects",
+        json={"name": "Nồi Chiên Mini 2L", "brand_name": "HomePro", "category": "home", "scene_count": 3, "clip_duration_sec": 8},
+    ).json()
+    pid = proj["id"]
+    planned = client.post(f"/api/projects/{pid}/generate-plan").json()
+    c1 = tmp_path / "home1.mp4"
+    _make_small_mp4(c1, freq=480, duration=1.5)
+    with c1.open("rb") as fh:
+        assert (
+            client.post(
+                f"/api/projects/{pid}/scenes/{planned['scenes'][0]['id']}/upload-video",
+                files={"file": ("home1.mp4", fh, "video/mp4")},
+            ).status_code
+            == 200
+        )
+    pre_clip_sha = _sha256(Path(client.get(f"/api/projects/{pid}").json()["scenes"][0]["video_path"]))
+
+    # Change scene_count 3 -> 4 (structural change)
+    client.put(f"/api/projects/{pid}", json={"scene_count": 4})
+    r_conflict = client.post(f"/api/projects/{pid}/generate-plan")
+    assert r_conflict.status_code == 409
+    assert "clip" in r_conflict.json()["detail"].lower()
+
+    # Original scenes and uploaded clip remain completely untouched after 409
+    still_intact = client.get(f"/api/projects/{pid}").json()
+    assert len(still_intact["scenes"]) == 3
+    assert _sha256(Path(still_intact["scenes"][0]["video_path"])) == pre_clip_sha
+
+    # Confirm reset with automatic backup clone -> creates backup project preserving 3 scenes & original clip SHA-256
+    r_confirmed = client.post(
+        f"/api/projects/{pid}/generate-plan",
+        json={"offline_only": True, "allow_structural_reset": True, "preserve_backup_project": True},
+    )
+    assert r_confirmed.status_code == 200, r_confirmed.text
+    confirmed_data = r_confirmed.json()
+    backup_id = confirmed_data.get("backup_project_id")
+    assert backup_id
+    assert len(confirmed_data["scenes"]) == 4
+
+    backup_proj = client.get(f"/api/projects/{backup_id}").json()
+    assert len(backup_proj["scenes"]) == 3
+    assert _sha256(Path(backup_proj["scenes"][0]["video_path"])) == pre_clip_sha
+
+
+def test_8_commercial_final_review_gate_draft_preview_and_single_replace_recovery(
+    tmp_path: Path, monkeypatch
+):
+    """TASK-004 r2 (3d, 3e): Blocks approve without clip/all 5 checks; blocks commercial render before encode on replace_needed/pending/stale; allows non-destructive draft preview; recovers after single-scene replace & approval."""
+    client = _setup_temp_workspace(tmp_path, monkeypatch)
+    proj = client.post(
+        "/api/projects",
+        json={"name": "Son Thỏi Lì Matte 05", "brand_name": "LuxeVN", "category": "makeup", "scene_count": 3, "clip_duration_sec": 8},
+    ).json()
+    pid = proj["id"]
+    planned = client.post(f"/api/projects/{pid}/generate-plan").json()
+    s1, s2, s3 = planned["scenes"]
+
+    # 1. Cannot approve Scene 1 before clip exists on disk
+    r_no_clip = client.put(
+        f"/api/projects/{pid}/scenes/{s1['id']}/clip-review",
+        json={
+            "product_match": True,
+            "logo_color_match": True,
+            "hands_bg_match": True,
+            "voice_match": True,
+            "motion_continuity_match": True,
+            "decision": "approved",
+        },
+    )
+    assert r_no_clip.status_code == 400
+
+    # Upload 3x8s clips
+    for idx, sc in enumerate((s1, s2, s3), start=1):
+        cpath = tmp_path / f"mk_{idx}.mp4"
+        _make_small_mp4(cpath, freq=410 + idx * 60, duration=8.0)
+        with cpath.open("rb") as fh:
+            assert (
+                client.post(
+                    f"/api/projects/{pid}/scenes/{sc['id']}/upload-video",
+                    files={"file": (f"mk_{idx}.mp4", fh, "video/mp4")},
+                ).status_code
+                == 200
+            )
+
+    # 2. Cannot approve Scene 1 when one checklist tick is False
+    r_missing_tick = client.put(
+        f"/api/projects/{pid}/scenes/{s1['id']}/clip-review",
+        json={
+            "product_match": True,
+            "logo_color_match": True,
+            "hands_bg_match": False,
+            "voice_match": True,
+            "motion_continuity_match": True,
+            "decision": "approved",
+        },
+    )
+    assert r_missing_tick.status_code == 400
+
+    # Approve Scene 1 and Scene 3 properly, mark Scene 2 replace_needed
+    _approve_scene(client, pid, s1["id"], "Cảnh 1 OK")
+    _approve_scene(client, pid, s3["id"], "Cảnh 3 OK")
+    assert (
+        client.put(
+            f"/api/projects/{pid}/scenes/{s2['id']}/clip-review",
+            json={
+                "product_match": True,
+                "logo_color_match": False,
+                "hands_bg_match": True,
+                "voice_match": True,
+                "motion_continuity_match": False,
+                "decision": "replace_needed",
+                "notes": "Cảnh 2 sai màu nắp & mở lặp",
+            },
+        ).status_code
+        == 200
+    )
+
+    # 3. Commercial render MUST fail 400 BEFORE calling FFmpeg stitch_final_video
+    with patch("app.main.stitch_final_video", side_effect=AssertionError("FFmpeg should not run on rejected gate!")):
+        r_blocked = client.post(
+            f"/api/projects/{pid}/render-final",
+            json={"voice_option": "keep_clip_audio", "bgm_choice": "none"},
+        )
+    assert r_blocked.status_code == 400
+    assert "Cảnh 2" in r_blocked.json()["detail"]
+    assert client.get(f"/api/projects/{pid}").json()["status"] != "completed"
+
+    # 4. Draft preview succeeds separately into draft_preview_9_16.mp4 WITHOUT marking completed or creating final output
+    r_draft = client.post(
+        f"/api/projects/{pid}/render-final",
+        json={"voice_option": "keep_clip_audio", "bgm_choice": "none", "is_draft": True},
+    )
+    assert r_draft.status_code == 200, r_draft.text
+    d_draft = r_draft.json()
+    assert d_draft["is_draft"] is True
+    assert d_draft["draft_video_url"]
+    assert not d_draft["output_video_url"]
+    assert d_draft["status"] != "completed"
+
+    # 5. Replace ONLY Scene 2 -> Scenes 1 & 3 remain approved; commercial render blocked (Scene 2 pending) until Scene 2 approved -> outputs 720 frames / 24.0s
+    c2_v2 = tmp_path / "mk_2_v2.mp4"
+    _make_small_mp4(c2_v2, freq=680, duration=8.0)
+    with c2_v2.open("rb") as fh:
+        after_rep = client.post(
+            f"/api/projects/{pid}/scenes/{s2['id']}/upload-video",
+            files={"file": ("mk_2_v2.mp4", fh, "video/mp4")},
+        ).json()
+    by_idx = {sc["scene_index"]: sc for sc in after_rep["scenes"]}
+    assert by_idx[1]["clip_review"]["decision"] == "approved"
+    assert by_idx[3]["clip_review"]["decision"] == "approved"
+    assert by_idx[2]["clip_review"]["decision"] == "pending"
+
+    r_still_pending = client.post(
+        f"/api/projects/{pid}/render-final",
+        json={"voice_option": "keep_clip_audio", "bgm_choice": "none"},
+    )
+    assert r_still_pending.status_code == 400
+    assert "Cảnh 2" in r_still_pending.json()["detail"]
+
+    _approve_scene(client, pid, s2["id"], "Cảnh 2 bản mới đã chuẩn")
+    r_final_ok = client.post(
+        f"/api/projects/{pid}/render-final",
+        json={"voice_option": "keep_clip_audio", "bgm_choice": "none"},
+    )
+    assert r_final_ok.status_code == 200, r_final_ok.text
+    final_data = r_final_ok.json()
+    assert final_data["status"] == "completed"
+    assert final_data["final_probe"]["video_frames"] == 720
+    assert final_data["final_probe"]["video_duration_sec"] == 24.0
+    assert final_data["final_probe"]["width"] == 1080 and final_data["final_probe"]["height"] == 1920
+    assert final_data["final_probe"]["fps"] == 30.0
+    assert final_data["audio_report"]["keep_clip_audio"] is True
+    assert Path(final_data["output_video_path"]).with_name("subtitles.srt").is_file()

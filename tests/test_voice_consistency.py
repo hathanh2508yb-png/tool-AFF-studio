@@ -386,6 +386,17 @@ def test_5_api_reload_export_flow_pack_and_timeline_720_regression(tmp_path: Pat
                         f"/api/projects/{pid}/scenes/{sid}/upload-video",
                         files={"file": (clip_p.name, fh, "video/mp4")},
                     ).status_code == 200
+                assert client.put(
+                    f"/api/projects/{pid}/scenes/{sid}/clip-review",
+                    json={
+                        "product_match": True,
+                        "logo_color_match": True,
+                        "hands_bg_match": True,
+                        "voice_match": True,
+                        "motion_continuity_match": True,
+                        "decision": "approved",
+                    },
+                ).status_code == 200
 
             r_native = client.post(
                 f"/api/projects/{pid}/render-final",
@@ -451,6 +462,17 @@ def test_6_voice_change_marks_stale_blocks_export_copy_and_preserves_media(tmp_p
                         f"/api/projects/{pid}/scenes/{scene_ids[idx]}/upload-video",
                         files={"file": (cp.name, cf, "video/mp4")},
                     ).status_code == 200
+                assert client.put(
+                    f"/api/projects/{pid}/scenes/{scene_ids[idx]}/clip-review",
+                    json={
+                        "product_match": True,
+                        "logo_color_match": True,
+                        "hands_bg_match": True,
+                        "voice_match": True,
+                        "motion_continuity_match": True,
+                        "decision": "approved",
+                    },
+                ).status_code == 200
             rendered = client.post(
                 f"/api/projects/{pid}/render-final",
                 json={"voice_option": "keep_clip_audio", "bgm_choice": "none"},
