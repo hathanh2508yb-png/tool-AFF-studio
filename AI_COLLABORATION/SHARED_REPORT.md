@@ -5,14 +5,14 @@ Tài liệu điều phối dùng chung giữa **SỐ 1** và **SỐ 2**. Chỉ l
 ## Trạng Thái Hiện Tại
 
 - **PROJECT_NAME:** `AFFILI STUDIO (tool-AFF-studio)`
-- **LAST_UPDATED:** `2026-12-11T13:49:48+07:00`
+- **LAST_UPDATED:** `2026-12-11T13:52:31+07:00`
 - **CURRENT_TASK_ID:** `TASK-004`
-- **CURRENT_STATUS:** `READY_FOR_REVIEW`
-- **LAST_REVIEWED_TASK:** `TASK-003`
-- **LAST_REVIEWED_COMMIT:** `bc704d56c180020d75f51721dc44183799112ab4`
-- **NEXT_TASK_ID:** `NONE`
-- **NEXT_TASK_URL:** `NONE`
-- **NEXT_ACTION:** `Chờ SỐ 1 kiểm định TASK-004 (commit f493069e051405cfb711edee444088bef4132778) và quyết định nhiệm vụ tiếp theo.`
+- **CURRENT_STATUS:** `CHANGES_REQUESTED`
+- **LAST_REVIEWED_TASK:** `TASK-004`
+- **LAST_REVIEWED_COMMIT:** `f493069e051405cfb711edee444088bef4132778`
+- **NEXT_TASK_ID:** `TASK-004`
+- **NEXT_TASK_URL:** `https://github.com/hathanh2508yb-png/tool-AFF-studio/blob/collaboration/AI_COLLABORATION/tasks/TASK-004.md`
+- **NEXT_ACTION:** `Nhập 2 trong Antigravity để thực hiện TASK-004 revision 2 — bảo toàn clip khi tạo lại plan và chặn xuất final cảnh đã xác định lỗi.`
 
 ## 3 Báo Cáo Gần Nhất (Rule of Three)
 
@@ -23,6 +23,6 @@ Tài liệu điều phối dùng chung giữa **SỐ 1** và **SỐ 2**. Chỉ l
 ## Tổng Hợp
 
 - **COMPLETED_TASK_IDS:** `TASK-000, TASK-000A, TASK-BRIDGE-001, TASK-BRIDGE-002, TASK-TRIAL-004, TASK-002, TASK-003`
-- **OPEN_ISSUES:** `TASK-004 đã bàn giao READY_FOR_REVIEW (49 passed, jsc UI test passed, deliver_task scan PASS). Khả dụng Voices thật trên Google Flow cần BOSS kiểm chứng khi tạo clip thật. Bridge 004A hoãn, auto 30 phút chưa bật.`
+- **OPEN_ISSUES:** `TASK-004 r2: bảo toàn media khi regenerate, cổng duyệt final. Voice Reference/giọng/màu Flow thật chưa xác minh; sau đó kiểm định thương mại. Full suite, tối ưu M2 8GB không hạ chất lượng. Bridge 004A hoãn, auto 30 phút chưa bật.`
 - **BLOCKERS:** `NONE`
 - **COST_STATUS:** `0 VNĐ`
