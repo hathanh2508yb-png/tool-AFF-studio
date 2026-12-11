@@ -15,7 +15,7 @@ CATEGORIES: dict[str, dict[str, Any]] = {
         "label": "Đồ ăn vặt / Bánh kẹo / Thức uống",
         "example_name": "Bánh Trung Thu Khoai Môn Mochi Trứng Muối",
         "example_props": "nhân trứng muối chảy, sợi mochi kéo dài mềm dẻo, vỏ bánh giòn rụm",
-        "example_deal": "Cắt đôi kéo sợi mochi dính quá trời luôn!",
+        "example_deal": "Cắt đôi kéo sợi mochi dẻo mịn luôn",
         "sfx_cue": "Realistic crisp pastry breaking sound, soft mochi stretching ASMR, subtle snack bag crinkle, natural indoor room tone.",
         "hashtags": ["#reviewdoan", "#anvat", "#tiktokshop", "#homnayangi", "#povreview"],
         "actions": [
@@ -24,16 +24,21 @@ CATEGORIES: dict[str, dict[str, Any]] = {
             "Hands-only close-up POV (no human face visible): CONTINUITY SHOT keeping the EXACT same already-cut halves visible (do NOT re-cut a whole piece from scratch), holding one juicy half close to the lens and gently squeezing with fingers to show authentic texture",
         ],
         "voice_lines": [
-            "Để mà tìm được món {name} ngon đúng điệu thế này thì xem kỹ đoạn này nha!",
-            "Nhưng mà cắt đôi ra mới thấy sự đỉnh cao nè, phần {props} bên trong ngập tràn luôn!",
-            "Nhìn tận tay là mê liền, vị béo bùi vừa miệng không ngán — bấm giỏ hàng góc trái chốt ngay {price_spoken} nha!",
+            "Mọi người xem kỹ món {name} ngoài thực tế khi cầm trên tay đây nhé!",
+            "Cắt đôi ra là thấy ngay phần {props} bên trong rất đầy đặn đấy ạ.",
+            "Nhìn rõ kết cấu rồi nhé — giá khoảng {price_spoken}, mình để sẵn ở giỏ hàng góc trái ạ.",
+        ],
+        "voice_lines_short": [
+            "Xem cận thực tế món {name} đây nhé.",
+            "Cắt ra thấy rõ phần {props} bên trong.",
+            "Giá khoảng {price_spoken} ở giỏ hàng góc trái ạ.",
         ],
     },
     "beauty": {
         "label": "Skincare / Sữa rửa mặt / Dưỡng da",
         "example_name": "Sữa Rửa Mặt AWSOOYOR Hyaluronic Acid 60g",
         "example_props": "bóc seal bạc, bóp kem tạo bọt mịn dày, thoa thử lên mu bàn tay ẩm mượt",
-        "example_deal": "Làm sạch dịu nhẹ • Giá học sinh ở góc trái!",
+        "example_deal": "Làm sạch dịu nhẹ • Không khô căng",
         "sfx_cue": "Soft plastic cap pop, gentle foil seal peel, creamy foam lathering ASMR on hands, subtle room tone.",
         "hashtags": ["#skincare", "#reviewmypham", "#tiktokshop", "#suaruamat", "#lamdep"],
         "actions": [
@@ -42,16 +47,21 @@ CATEGORIES: dict[str, dict[str, Any]] = {
             "Hands-only close-up POV (no human face visible): CONTINUITY SHOT keeping the EXACT same lathered/applied skin area visible on the hand (do NOT repeat opening or squeezing a fresh blob from scratch), holding the tube beside the hydrated hand under daylight",
         ],
         "voice_lines": [
-            "Ai hay đổ dầu hay da dễ khô căng thì dừng lại 3 giây xem ngay em {name} này nha!",
-            "Mở nắp test trực tiếp trên tay nè: {props} — xoa nhẹ là lên bọt mịn êm ru luôn!",
-            "Test xong da tay vẫn mềm ẩm thoáng nhẹ, giá đang trợ giá tầm {price_spoken} ngay giỏ hàng góc trái ạ!",
+            "Ai đang tìm dòng chăm sóc da dịu nhẹ thì xem kỹ em {name} này trên tay mình nhé!",
+            "Mở nắp thử trực tiếp lên mu bàn tay đây: {props}, xoa nhẹ thấy chất rất mịn và êm.",
+            "Thử xong da tay giữ được độ ẩm thoáng nhẹ — giá khoảng {price_spoken} ở giỏ hàng góc trái nhé.",
+        ],
+        "voice_lines_short": [
+            "Xem cận bao bì em {name} trên tay nhé.",
+            "Thử trực tiếp trên tay: {props}.",
+            "Giá khoảng {price_spoken} ngay giỏ hàng góc trái ạ.",
         ],
     },
     "makeup": {
         "label": "Son môi / Trang điểm / Makeup",
         "example_name": "Son Kem Bùn Mịn Lì 3CE Hazy Lip Clay 4g",
         "example_props": "chất son kem bùn mịn lì như nhung, tán nhẹ lên màu chuẩn, không lộ rãnh",
-        "example_deal": "Chất son kem bùn mịn lì • Màu đẹp xỉu!",
+        "example_deal": "Chất son kem bùn mịn lì • Màu lên rõ",
         "sfx_cue": "Crisp lipstick cap twist click, soft doe-foot applicator pull pop, gentle creamy swatch glide on skin, quiet natural room tone.",
         "hashtags": ["#sonmoi", "#reviewson", "#makeup", "#tiktokshop", "#swatchson"],
         "actions": [
@@ -60,16 +70,21 @@ CATEGORIES: dict[str, dict[str, Any]] = {
             "Hands-only close-up POV (no human face visible): CONTINUITY SHOT keeping the EXACT same already-blended swatch visible on the back of the left hand (do NOT draw a second swatch and do NOT re-open the cap), holding the product tube beside the swatch and tilting the hand gently under natural daylight to show the smooth matte finish and true shade",
         ],
         "voice_lines": [
-            "Thỏi {name} nhìn vỏ thôi đã thấy sang xịn rồi, xem cận chi tiết ngay nha!",
-            "Quệt trực tiếp lên mu bàn tay nè: {props}, tán nhẹ là tiệp mịn cực kỳ đẹp luôn!",
-            "Lên màu chuẩn lì mượt, bám màu ổn áp lắm — giá đang trợ giá tầm {price_spoken} ngay giỏ hàng góc trái ạ!",
+            "Thỏi {name} này cầm thực tế nhìn vỏ khá chắc tay, cùng mình xoay xem chi tiết nhé.",
+            "Quệt thử một nét lên mu bàn tay đây ạ: {props}, sắc màu lên khá rõ dưới ánh sáng tự nhiên.",
+            "Chất lì mịn dễ tán trên da — giá khoảng {price_spoken}, mình gắn ở giỏ hàng góc trái nhé.",
+        ],
+        "voice_lines_short": [
+            "Xoay cận vỏ thỏi {name} đây nhé.",
+            "Quệt thử lên tay: {props}.",
+            "Giá khoảng {price_spoken} ở giỏ hàng góc trái ạ.",
         ],
     },
     "home": {
         "label": "Đồ gia dụng / Nhà bếp / Tiện ích",
         "example_name": "Máy Xay Tỏi Ớt Cầm Tay Mini Không Dây",
         "example_props": "lưỡi dao inox sắc bén, bấm nút xoay vù vù, nhỏ gọn tiện lợi",
-        "example_deal": "Gọn bếp hẳn luôn — Deal hời góc trái!",
+        "example_deal": "Gọn bếp hẳn luôn • Dễ dùng mỗi ngày",
         "sfx_cue": "Crisp cardboard unboxing sound, tactile button click, realistic quiet motor hum, clean kitchen room acoustics.",
         "hashtags": ["#giadungthongminh", "#dogiadung", "#tiktokshop", "#reviewgiadung", "#tienich"],
         "actions": [
@@ -78,16 +93,21 @@ CATEGORIES: dict[str, dict[str, Any]] = {
             "Hands-only close-up POV (no human face visible): CONTINUITY SHOT showing the finished neat result already completed on the countertop right next to the gadget (do NOT restart from an empty/unused state), tapping once to show sturdy finish",
         ],
         "voice_lines": [
-            "Từ ngày sắm em {name} này về là nhàn hẳn việc nhà luôn mọi người ơi!",
-            "Xem trực tiếp thao tác trên tay nè: {props}, bấm một chạm là chạy êm ru không tốn sức!",
-            "Gọn nhẹ mà tiện cực kỳ, đang có giá {price_spoken} ở giỏ hàng góc trái cho bạn nào cần nha!",
+            "Mọi người cùng xem thực tế thiết kế của chiếc {name} khi cầm trên tay đây nhé!",
+            "Mình bật thử trực tiếp trên mặt bàn đây: {props}, thao tác bấm chạy khá gọn gàng ạ.",
+            "Gọn nhẹ dễ cất trong bếp — mức giá khoảng {price_spoken} ở giỏ hàng góc trái cho ai đang tìm nhé.",
+        ],
+        "voice_lines_short": [
+            "Xem cận hoàn thiện của {name} nhé.",
+            "Thử thao tác thực tế: {props}.",
+            "Giá khoảng {price_spoken} ở giỏ hàng góc trái ạ.",
         ],
     },
     "tech": {
         "label": "Công nghệ / Phụ kiện điện thoại / Gaming",
         "example_name": "Tai Nghe Bluetooth Chống Ồn Pin Trâu",
         "example_props": "hộp sạc nhám lì xịn xò, đèn LED báo pin, mở nắp kết nối tức thì",
-        "example_deal": "Ngon bổ rẻ — Check ngay giỏ hàng góc trái!",
+        "example_deal": "Nhỏ gọn tiện mang • Chi tiết sắc nét",
         "sfx_cue": "Crisp magnetic charging case snap, soft tactile switch click, subtle tech unboxing ASMR.",
         "hashtags": ["#reviewcongnghe", "#phukien", "#tiktokshop", "#setupgoclamviec", "#techreview"],
         "actions": [
@@ -96,16 +116,21 @@ CATEGORIES: dict[str, dict[str, Any]] = {
             "Hands-only close-up POV (no human face visible): CONTINUITY SHOT keeping the gadget already powered/open beside the smartphone/keyboard on the desk (do NOT repeat opening from closed), showing compact size and practical finish",
         ],
         "voice_lines": [
-            "Tìm mãi mới thấy một em {name} tầm giá bình dân mà hoàn thiện ngon thế này!",
-            "Cầm trên tay xoay góc nào cũng xịn: {props} — thao tác cực kỳ mượt luôn!",
-            "Tầm giá {price_spoken} thế này là quá hời rồi, link mình để ở giỏ hàng góc trái nha!",
+            "Cùng mình soi kỹ ngoại hình hoàn thiện của mẫu {name} ngay trên mặt bàn nhé.",
+            "Mở thử thao tác thực tế từng chi tiết đây: {props}, cảm giác bấm và đóng mở rất gọn.",
+            "Mức giá khoảng {price_spoken}, mọi người xem thêm thông số ở giỏ hàng góc trái nhé!",
+        ],
+        "voice_lines_short": [
+            "Soi cận ngoại hình mẫu {name} đây nhé.",
+            "Thử mở thao tác thực tế: {props}.",
+            "Giá khoảng {price_spoken} ở giỏ hàng góc trái ạ.",
         ],
     },
     "fashion": {
         "label": "Thời trang / Túi ví / Giày dép / Phụ kiện",
         "example_name": "Túi Đeo Chéo Da Mềm Phong Cách Hàn Quốc",
         "example_props": "chất da mềm mịn, đường chỉ may tỉ mỉ, khóa kéo trơn tru đựng vừa iPad",
-        "example_deal": "Xinh xỉu mà giá mềm — Góc trái nha!",
+        "example_deal": "Chất liệu mềm mịn • Dễ phối đồ",
         "sfx_cue": "Soft leather/fabric rustle, smooth metal zipper zip-up sound, realistic indoor room tone.",
         "hashtags": ["#thoitrang", "#phukienthoitrang", "#tiktokshop", "#ootd", "#unbox"],
         "actions": [
@@ -114,16 +139,21 @@ CATEGORIES: dict[str, dict[str, Any]] = {
             "Hands-only close-up POV (no human face visible): CONTINUITY SHOT keeping the bag neatly packed/held open at the exact same angle while fingers glide across the material texture and metal clasp",
         ],
         "voice_lines": [
-            "Khui liền em {name} vừa về tay xoay ngang xoay dọc xem chất lượng thực tế nha!",
-            "Sờ tận tay mới thấy thích: {props}, khóa kéo mượt mà form đứng dáng cực kỳ!",
-            "Phối đồ đi chơi hay đi làm đều hợp, giá đang tốt tầm {price_spoken} tại giỏ hàng góc trái nhé!",
+            "Cầm tận tay xoay ngang dọc cho mọi người xem phom dáng thực tế của em {name} nhé.",
+            "Mở khóa kiểm tra chất liệu bên trong đây ạ: {props}, đường may khá chỉn chu.",
+            "Dễ phối nhiều kiểu đồ — giá khoảng {price_spoken} ngay ở giỏ hàng góc trái nhé!",
+        ],
+        "voice_lines_short": [
+            "Xem phom dáng thực tế của {name} nhé.",
+            "Kiểm tra chất liệu bên trong: {props}.",
+            "Giá khoảng {price_spoken} ở giỏ hàng góc trái ạ.",
         ],
     },
     "general": {
         "label": "Đa năng / Sản phẩm tự do bất kỳ",
         "example_name": "Sản phẩm Hot Trend TikTok Shop",
         "example_props": "xoay ngang xoay dọc soi bao bì, mở nắp test trực tiếp trên tay",
-        "example_deal": "Đang trợ giá sâu — Lụm ngay góc trái!",
+        "example_deal": "Cầm tận tay soi chi tiết thực tế",
         "sfx_cue": "Natural handheld smartphone unboxing rustle, realistic product handling ASMR, warm indoor room ambience.",
         "hashtags": ["#tiktokshop", "#affiliatetiktok", "#reviewchanthat", "#dealhoi", "#pov"],
         "actions": [
@@ -132,9 +162,14 @@ CATEGORIES: dict[str, dict[str, Any]] = {
             "Hands-only close-up POV (no human face visible): CONTINUITY SHOT keeping the already-tested product and exact visible result close to the camera beside its packaging (do NOT repeat opening/testing from scratch)",
         ],
         "voice_lines": [
-            "Nay cầm tận tay test thử cho mọi người xem thực tế em {name} đang hot nè!",
-            "Điểm ăn tiền nhất là phần {props}, nhìn tận mắt thử tận tay cực kỳ ưng luôn!",
-            "Đang có deal {price_spoken} ngay giỏ hàng góc trái, tranh thủ chốt kẻo hết mã nha!",
+            "Hôm nay mình cầm tận tay quay cận cho mọi người xem thực tế em {name} này nhé.",
+            "Điểm đáng chú ý nhất là phần {props}, thao tác trực tiếp nhìn rất rõ luôn đấy ạ.",
+            "Giá khoảng {price_spoken}, mình để link sản phẩm ngay ở giỏ hàng góc trái nhé!",
+        ],
+        "voice_lines_short": [
+            "Quay cận thực tế sản phẩm {name} đây nhé.",
+            "Thao tác trực tiếp: {props}.",
+            "Giá khoảng {price_spoken} ở giỏ hàng góc trái ạ.",
         ],
     },
 }
@@ -261,28 +296,126 @@ FLOW_MODELS: dict[str, dict[str, str]] = {
     },
 }
 
-VOICE_STYLES: dict[str, dict[str, str]] = {
-    "female_young": {
-        "label": "Nữ trẻ — Tự nhiên, gần gũi (Review TikTok)",
-        "flow_prompt": "Natural friendly young Vietnamese female voice speaking enthusiastically in clear Vietnamese",
+DEFAULT_VOICE_STYLE = "female_north"
+
+VOICE_STYLES: dict[str, dict[str, Any]] = {
+    "female_north": {
+        "label": "Nữ miền Bắc (Hà Nội) — Tự nhiên, rõ lời, review bán hàng (Mặc định)",
+        "speaker_id": "VN-NORTH-F1",
+        "gender": "female",
+        "dialect": "northern_vietnamese",
+        "dialect_vi": "Miền Bắc (Hà Nội)",
+        "has_speech": True,
+        "is_legacy": False,
+        "pronouns_vi": "mình — mọi người",
+        "pace_vi": "nhịp vừa phải, rõ phụ âm cuối, không nói gấp",
+        "timbre_vi": "trong ấm, gần gũi, tự nhiên review bán hàng",
+        "flow_prompt": "Natural friendly young Northern Vietnamese (Hanoi) female reviewer voice (Speaker VN-NORTH-F1), clear warm timbre, steady moderate pace",
+        "voice_lock_en": "VOICE CONSISTENCY LOCK (SPEAKER VN-NORTH-F1 — DO NOT CHANGE SPEAKER OR ACCENT ACROSS SCENES): Single consistent young Northern Vietnamese (Hanoi) female reviewer voice, natural warm clear timbre, friendly conversational sales-review tone, steady moderate pace with crisp pronunciation, zero Southern or Central accent drift, keep the exact same speaker across all scenes.",
+        "voice_lock_vi": "Khóa 1 giọng nữ miền Bắc (Hà Nội) xuyên suốt mọi cảnh — âm sắc trong ấm, nhịp vừa rõ chữ, xưng 'mình' tự nhiên (lưu ý: cần nghe kiểm tra lại trên clip Google Flow thật).",
         "edge_voice": "vi-VN-HoaiMyNeural",
+        "edge_voice_note": "Edge TTS vi-VN-HoaiMyNeural (chưa kiểm nghe xác minh phương ngữ Bắc; cần nghe thử trước khi xuất)",
     },
-    "male_south": {
-        "label": "Nam — Dứt khoát, bắt trend săn deal",
-        "flow_prompt": "Energetic friendly young Vietnamese male voice speaking naturally in clear Vietnamese",
+    "male_north": {
+        "label": "Nam miền Bắc (Hà Nội) — Dứt khoát, rõ chữ, review thực tế",
+        "speaker_id": "VN-NORTH-M1",
+        "gender": "male",
+        "dialect": "northern_vietnamese",
+        "dialect_vi": "Miền Bắc (Hà Nội)",
+        "has_speech": True,
+        "is_legacy": False,
+        "pronouns_vi": "mình — mọi người",
+        "pace_vi": "nhịp gọn, dứt khoát, rõ chữ",
+        "timbre_vi": "trầm vừa, rõ tiếng, tin cậy, tự nhiên",
+        "flow_prompt": "Natural confident young Northern Vietnamese (Hanoi) male reviewer voice (Speaker VN-NORTH-M1), warm mid-low timbre, crisp steady pace",
+        "voice_lock_en": "VOICE CONSISTENCY LOCK (SPEAKER VN-NORTH-M1 — DO NOT CHANGE SPEAKER OR ACCENT ACROSS SCENES): Single consistent young Northern Vietnamese (Hanoi) male reviewer voice, natural warm mid-low timbre, confident friendly sales-review delivery, steady crisp pace, zero Southern or Central accent drift, keep the exact same speaker across all scenes.",
+        "voice_lock_vi": "Khóa 1 giọng nam miền Bắc (Hà Nội) xuyên suốt mọi cảnh — âm sắc trầm rõ, nhịp dứt khoát, xưng 'mình' tự nhiên (lưu ý: cần nghe kiểm tra lại trên clip Google Flow thật).",
         "edge_voice": "vi-VN-NamMinhNeural",
+        "edge_voice_note": "Edge TTS vi-VN-NamMinhNeural (chưa kiểm nghe xác minh phương ngữ Bắc; cần nghe thử trước khi xuất)",
     },
     "asmr_soft": {
-        "label": "Thì thầm ASMR nhẹ nhàng",
-        "flow_prompt": "Soft calm ASMR whispering voice with crisp natural product sound effects, minimal speech",
-        "edge_voice": "en-US-AvaNeural",
+        "label": "Thì thầm ASMR nhẹ (Nữ miền Bắc, ít lời)",
+        "speaker_id": "VN-NORTH-ASMR1",
+        "gender": "female",
+        "dialect": "northern_vietnamese",
+        "dialect_vi": "Miền Bắc (Hà Nội — thì thầm ASMR)",
+        "has_speech": True,
+        "is_legacy": False,
+        "pronouns_vi": "mình — mọi người",
+        "pace_vi": "chậm rãi, nhẹ nhàng, ưu tiên tiếng thao tác thật",
+        "timbre_vi": "thì thầm gần mic, êm dịu",
+        "flow_prompt": "Soft calm Northern Vietnamese (Hanoi) female ASMR whispering voice (Speaker VN-NORTH-ASMR1), minimal gentle speech with crisp product SFX",
+        "voice_lock_en": "VOICE CONSISTENCY LOCK (SPEAKER VN-NORTH-ASMR1 — DO NOT CHANGE SPEAKER OR ACCENT ACROSS SCENES): Single consistent soft calm Northern Vietnamese (Hanoi) female ASMR whispering voice, gentle close-mic airy timbre, slow relaxed pace, minimal speech paired with crisp realistic product SFX, zero accent drift across all scenes.",
+        "voice_lock_vi": "Khóa 1 giọng ASMR nữ miền Bắc thì thầm nhẹ xuyên suốt mọi cảnh, ưu tiên âm thanh thao tác sản phẩm.",
+        "edge_voice": "vi-VN-HoaiMyNeural",
+        "edge_voice_note": "Edge TTS vi-VN-HoaiMyNeural (không phải giọng thì thầm ASMR thật và chưa kiểm nghe phương ngữ Bắc)",
     },
     "no_speech": {
         "label": "Chỉ âm thanh ASMR thực tế (Không lời thoại)",
+        "speaker_id": "NO-SPEECH",
+        "gender": "none",
+        "dialect": "none",
+        "dialect_vi": "Không lời thoại (chỉ ASMR)",
+        "has_speech": False,
+        "is_legacy": False,
+        "pronouns_vi": "",
+        "pace_vi": "không lời thoại",
+        "timbre_vi": "chỉ âm thanh thao tác thực tế",
         "flow_prompt": "No spoken dialogue, pure realistic ASMR tactile product handling sound effects only",
+        "voice_lock_en": "AUDIO LOCK (STRICT NO-SPEECH): Strictly NO spoken dialogue, NO voiceover, NO narrator, and NO whispering speech in any scene. Pure realistic ASMR tactile product handling sound effects and natural room tone only.",
+        "voice_lock_vi": "Khóa chỉ âm thanh ASMR thực tế — tuyệt đối không lời thoại ở mọi cảnh.",
         "edge_voice": "none",
+        "edge_voice_note": "Không dùng TTS",
+    },
+    "female_young": {
+        "label": "Nữ trẻ (Dự án cũ — tương thích giọng nữ miền Bắc)",
+        "speaker_id": "VN-LEGACY-F1",
+        "gender": "female",
+        "dialect": "northern_vietnamese",
+        "dialect_vi": "Miền Bắc (tương thích dự án cũ)",
+        "has_speech": True,
+        "is_legacy": True,
+        "pronouns_vi": "mình — mọi người",
+        "pace_vi": "nhịp vừa phải, rõ chữ",
+        "timbre_vi": "trong ấm, tự nhiên",
+        "flow_prompt": "Natural friendly young Northern Vietnamese female voice (Speaker VN-LEGACY-F1), clear warm timbre, steady moderate pace",
+        "voice_lock_en": "VOICE CONSISTENCY LOCK (SPEAKER VN-LEGACY-F1 — DO NOT CHANGE SPEAKER OR ACCENT ACROSS SCENES): Single consistent young Northern Vietnamese female voice, clear warm timbre, steady moderate pace, zero Southern or Central accent drift across all scenes.",
+        "voice_lock_vi": "Hồ sơ dự án cũ được giữ nguyên mã — khóa 1 giọng nữ miền Bắc xuyên suốt.",
+        "edge_voice": "vi-VN-HoaiMyNeural",
+        "edge_voice_note": "Edge TTS vi-VN-HoaiMyNeural (chưa kiểm nghe xác minh phương ngữ Bắc)",
+    },
+    "male_south": {
+        "label": "Nam miền Nam (Dự án cũ — giữ nguyên hồ sơ cũ)",
+        "speaker_id": "VN-LEGACY-MS1",
+        "gender": "male",
+        "dialect": "southern_vietnamese",
+        "dialect_vi": "Miền Nam (hồ sơ cũ giữ nguyên)",
+        "has_speech": True,
+        "is_legacy": True,
+        "pronouns_vi": "mình — mọi người",
+        "pace_vi": "dứt khoát, rõ chữ",
+        "timbre_vi": "trẻ trung, năng lượng",
+        "flow_prompt": "Energetic friendly young Southern Vietnamese male voice (Speaker VN-LEGACY-MS1), natural clear delivery",
+        "voice_lock_en": "VOICE CONSISTENCY LOCK (SPEAKER VN-LEGACY-MS1 — DO NOT CHANGE SPEAKER OR ACCENT ACROSS SCENES): Single consistent young Southern Vietnamese male voice, energetic clear delivery, keep the exact same speaker across all scenes.",
+        "voice_lock_vi": "Hồ sơ dự án cũ (giọng nam miền Nam) được giữ nguyên không tự ý đổi.",
+        "edge_voice": "vi-VN-NamMinhNeural",
+        "edge_voice_note": "Edge TTS vi-VN-NamMinhNeural",
     },
 }
+
+
+def get_voice_profile(voice_style: str | None) -> tuple[str, dict[str, Any]]:
+    """Resolve stored voice_style preserving legacy profiles cleanly, defaulting new projects to female_north."""
+    key = (voice_style or "").strip()
+    if key in VOICE_STYLES:
+        return key, VOICE_STYLES[key]
+    return DEFAULT_VOICE_STYLE, VOICE_STYLES[DEFAULT_VOICE_STYLE]
+
+
+def build_voice_lock_block(voice_style: str | None) -> str:
+    """Return deterministic English speaker/dialect lock string to inject into every scene prompt."""
+    _, cfg = get_voice_profile(voice_style)
+    return str(cfg["voice_lock_en"])
 
 THEME_VISUALS: dict[str, dict[str, Any]] = {
     "peach": {
@@ -539,18 +672,62 @@ def format_price_short_vi(price_vnd: int) -> str:
 
 
 def format_price_spoken_vi(price_vnd: int) -> str:
-    """Format VND price as clear spoken Vietnamese so TTS/Flow never drops the unit."""
-    if price_vnd >= 1_000_000:
-        tr = price_vnd // 1_000_000
-        rem_k = round((price_vnd % 1_000_000) / 1_000)
-        if rem_k == 500:
-            return f"{tr} triệu rưỡi"
+    """Format VND price as clear spoken Vietnamese with explicit currency unit so TTS/Flow never drops digits."""
+    price = max(0, int(price_vnd or 0))
+    if price >= 1_000_000:
+        tr = price // 1_000_000
+        rem_k = (price % 1_000_000) // 1_000
+        rem_d = price % 1_000
+        parts = [f"{tr} triệu"]
         if rem_k > 0:
-            return f"{tr} triệu {rem_k} nghìn"
-        return f"{tr} triệu"
-    if price_vnd >= 1_000:
-        return f"{round(price_vnd / 1_000)} nghìn"
-    return f"{price_vnd} đồng"
+            parts.append(f"{rem_k} nghìn")
+        if rem_d > 0:
+            parts.append(f"{rem_d}")
+        parts.append("đồng")
+        return " ".join(parts)
+    if price >= 1_000:
+        k = price // 1_000
+        rem_d = price % 1_000
+        if rem_d > 0:
+            return f"{k} nghìn {rem_d} đồng"
+        return f"{k} nghìn đồng"
+    return f"{price} đồng"
+
+
+EST_VI_WPS_FAST = 3.8
+EST_VI_WPS_MID = 3.3
+EST_VI_WPS_SLOW = 2.8
+
+
+def estimate_speech_duration_vi(text: str, target_duration_sec: float, scene_label: str = "") -> dict[str, Any]:
+    """Estimate Vietnamese speaking time from word count ONLY (never claims real audio measurement)."""
+    clean = re.sub(r"\s+", " ", (text or "").strip())
+    tokens = [t for t in re.split(r"[\s,.;:!?()\"“”•—–/|]+", clean) if t]
+    word_count = len(tokens)
+    target = max(1.0, float(target_duration_sec or 8.0))
+    est_low = round(word_count / EST_VI_WPS_FAST, 2)
+    est_mid = round(word_count / EST_VI_WPS_MID, 2)
+    est_high = round(word_count / EST_VI_WPS_SLOW, 2)
+    over = bool(word_count > 0 and (est_high > target * 0.92 or est_mid > target * 0.85))
+    prefix = f"{scene_label}: " if scene_label else ""
+    warning = (
+        f"{prefix}Lời thoại dài {word_count} từ, ước tính đọc khoảng {est_low:.1f}–{est_high:.1f}s "
+        f"(khá sát/vượt mức {target:.0f}s của cảnh — ước tính theo số từ, chưa phải đo audio thật; "
+        f"nên rút gọn câu để tránh cắt lời khi ghép)."
+        if over
+        else ""
+    )
+    return {
+        "word_count": word_count,
+        "target_duration_sec": target,
+        "estimated_sec_low": est_low,
+        "estimated_sec_mid": est_mid,
+        "estimated_sec_high": est_high,
+        "is_over_estimate": over,
+        "is_audio_measurement": False,
+        "method_note": "Ước tính từ độ dài chữ (~2.8–3.8 từ/giây), chỉ mang tính tham khảo trước khi tạo/nghe clip thật.",
+        "warning": warning,
+    }
 
 
 def _smart_trim_vi(text: str, max_chars: int = 64) -> str:
@@ -585,12 +762,15 @@ def _build_flow_pov_prompt(
     aspect_ratio: str = "9:16",
     clip_duration_sec: int = 8,
     flow_model_label: str = "Omni Flash",
+    voice_lock_en: str = "",
 ) -> str:
-    speech_part = (
-        f'Dialogue ({voice_prompt}): "{spoken_line_vi}"'
-        if voice_style != "no_speech" and spoken_line_vi
-        else "No spoken dialogue."
-    )
+    voice_key, voice_cfg = get_voice_profile(voice_style)
+    effective_voice_lock = voice_lock_en or str(voice_cfg["voice_lock_en"])
+    has_speech = bool(voice_cfg.get("has_speech", voice_key != "no_speech"))
+    if has_speech and spoken_line_vi:
+        speech_part = f'{effective_voice_lock} Dialogue ({voice_prompt}): "{spoken_line_vi}"'
+    else:
+        speech_part = f"{effective_voice_lock} No spoken dialogue."
     orient = "Vertical 9:16" if aspect_ratio == "9:16" else ("Horizontal 16:9" if aspect_ratio == "16:9" else "Square 1:1")
     if scene_index == 1:
         subject_line = f"Subject: {product_name} (keep product intact/closed for packaging inspection — do NOT swatch, squeeze, or cut yet)."
@@ -611,6 +791,243 @@ def _build_flow_pov_prompt(
     )
 
 
+_BOILERPLATE_STRIP_PHRASES: tuple[str, ...] = (
+    "no human face visible",
+    "never show face or apply to face",
+    "zero southern or central accent drift",
+    "no spoken dialogue.",
+    "no spoken dialogue",
+)
+
+_SOUTHERN_CENTRAL_CUES = re.compile(
+    r"\b(southern\s+vietnamese|saigon\s+accent|saigon\s+dialect|central\s+vietnamese|hue\s+accent|miền\s+nam|giọng\s+nam\s+bộ|miền\s+trung)\b",
+    re.IGNORECASE,
+)
+_NORTHERN_CUES = re.compile(
+    r"\b(northern\s+vietnamese|hanoi\s+accent|hanoi\s+dialect|miền\s+bắc|giọng\s+bắc)\b",
+    re.IGNORECASE,
+)
+_MALE_VOICE_CUES = re.compile(
+    r"\b(male\s+(?:reviewer\s+)?voice|masculine\s+voice|man(?:'s)?\s+voice|giọng\s+nam|nam\s+reviewer)\b",
+    re.IGNORECASE,
+)
+_FEMALE_VOICE_CUES = re.compile(
+    r"\b(female\s+(?:reviewer\s+)?voice|feminine\s+voice|woman(?:'s)?\s+voice|giọng\s+nữ|nữ\s+reviewer)\b",
+    re.IGNORECASE,
+)
+_NO_SPEECH_CUES = re.compile(
+    r"\b(no\s+spoken\s+dialogue|no\s+dialogue|no\s+voiceover|no\s+speech|silent\s+only|không\s+lời\s+thoại)\b",
+    re.IGNORECASE,
+)
+_DISALLOWED_VISUAL_CUES = re.compile(
+    r"\b(show\s+human\s+face|showing\s+(?:a\s+)?face|apply\s+to\s+(?:the\s+)?face|apply\s+on\s+cheek|smoke\s+outro)\b",
+    re.IGNORECASE,
+)
+
+
+def _strip_known_locks_for_audit(text: str, locks_to_strip: list[str]) -> str:
+    cleaned = text or ""
+    for blk in locks_to_strip:
+        if blk:
+            cleaned = cleaned.replace(blk, " ")
+    for phrase in _BOILERPLATE_STRIP_PHRASES:
+        cleaned = re.sub(re.escape(phrase), " ", cleaned, flags=re.IGNORECASE)
+    return cleaned
+
+
+def _extract_dialogue_line(prompt_flow: str) -> str:
+    m = re.search(r'Dialogue\b[^"\n]*:\s*"([^"]+)"', prompt_flow or "", flags=re.IGNORECASE)
+    if m:
+        return m.group(1).strip()
+    m2 = re.search(r'Dialogue\b[^“\n]*:\s*“([^”]+)”', prompt_flow or "", flags=re.IGNORECASE)
+    return m2.group(1).strip() if m2 else ""
+
+
+def _build_plan_speech_metrics(
+    scenes: list[dict[str, Any]],
+    has_speech: bool,
+    clip_duration_sec: int,
+) -> tuple[list[dict[str, Any]], list[str]]:
+    estimates: list[dict[str, Any]] = []
+    warnings: list[str] = []
+    for sc in scenes:
+        dur = float(sc.get("duration_sec") or clip_duration_sec or 8)
+        if not has_speech:
+            estimates.append(estimate_speech_duration_vi("", dur, f"Cảnh {sc['scene_index']}"))
+            continue
+        line = _extract_dialogue_line(sc.get("prompt_flow", ""))
+        est = estimate_speech_duration_vi(line, dur, f"Cảnh {sc['scene_index']}")
+        estimates.append(est)
+        if est["warning"]:
+            warnings.append(est["warning"])
+    return estimates, warnings
+
+
+def validate_and_enforce_plan_locks(
+    candidate_parsed: dict[str, Any] | None,
+    base_plan: dict[str, Any],
+    voice_style: str,
+    pov_setting: str,
+    product_name: str,
+    clip_duration_sec: int,
+) -> tuple[dict[str, Any], list[str], bool]:
+    """Audit LLM-refined plan against deterministic voice, dialect, layout, and product locks; fallback safely on conflicts."""
+    import copy
+
+    final_plan = copy.deepcopy(base_plan)
+    notes: list[str] = []
+    if not isinstance(candidate_parsed, dict):
+        return final_plan, ["Đầu ra Gemini không phải JSON hợp lệ — đã dùng kịch bản khóa chuẩn offline."], True
+
+    voice_key, voice_cfg = get_voice_profile(voice_style)
+    voice_lock_en = str(voice_cfg["voice_lock_en"])
+    has_speech = bool(voice_cfg.get("has_speech", voice_key != "no_speech"))
+    dialect = str(voice_cfg.get("dialect", "northern_vietnamese"))
+    gender = str(voice_cfg.get("gender", "female"))
+
+    setting_cfg = POV_SETTINGS.get(pov_setting, POV_SETTINGS["auto"])
+    layout_lock_en = str(setting_cfg.get("layout_lock_en", POV_SETTINGS["auto"]["layout_lock_en"]))
+    strip_blocks = [voice_lock_en, layout_lock_en, str(voice_cfg.get("flow_prompt", ""))]
+
+    def _has_contradiction(raw_text: str, check_audio_cues: bool = True) -> str | None:
+        audited = _strip_known_locks_for_audit(raw_text, strip_blocks)
+        if _DISALLOWED_VISUAL_CUES.search(audited):
+            return "lộ mặt hoặc hiệu ứng không cho phép"
+        if not check_audio_cues:
+            return None
+        if dialect == "northern_vietnamese" and _SOUTHERN_CENTRAL_CUES.search(audited):
+            return "mâu thuẫn phương ngữ (đưa giọng miền Nam/Trung vào cấu hình miền Bắc)"
+        if dialect == "southern_vietnamese" and _NORTHERN_CUES.search(audited):
+            return "mâu thuẫn phương ngữ (đưa giọng miền Bắc vào hồ sơ Nam cũ)"
+        if gender == "female" and _MALE_VOICE_CUES.search(audited):
+            return "mâu thuẫn giới tính (đưa giọng nam vào cấu hình nữ)"
+        if gender == "male" and _FEMALE_VOICE_CUES.search(audited):
+            return "mâu thuẫn giới tính (đưa giọng nữ vào cấu hình nam)"
+        if has_speech and _NO_SPEECH_CUES.search(audited):
+            return "mâu thuẫn tắt lời thoại trong cấu hình có lời"
+        if not has_speech:
+            if _extract_dialogue_line(raw_text) or re.search(r"\b(dialogue|voiceover|narrator|lời\s+thoại)\b", audited, re.IGNORECASE):
+                return "chèn lời thoại vào cấu hình không lời (no_speech)"
+        return None
+
+    # Validate top-level voiceover fields
+    if not has_speech:
+        top_vo_vi = str(candidate_parsed.get("voiceover_vi") or "").strip()
+        top_vo_en = str(candidate_parsed.get("voiceover_en") or "").strip()
+        if top_vo_vi or top_vo_en:
+            notes.append("Gemini trả lời thoại khi đang chọn không lời — đã xóa lời thoại thừa và khóa im lặng.")
+        final_plan["voiceover_vi"] = ""
+        final_plan["voiceover_en"] = ""
+    else:
+        cand_vo_vi = str(candidate_parsed.get("voiceover_vi") or "").strip()
+        if cand_vo_vi:
+            vo_err = _has_contradiction(cand_vo_vi, check_audio_cues=True)
+            if vo_err:
+                return (
+                    copy.deepcopy(base_plan),
+                    [f"Fallback offline toàn bộ vì voiceover_vi {vo_err}."],
+                    True,
+                )
+            final_plan["voiceover_vi"] = cand_vo_vi
+        cand_vo_en = str(candidate_parsed.get("voiceover_en") or "").strip()
+        if cand_vo_en:
+            final_plan["voiceover_en"] = cand_vo_en
+
+    if candidate_parsed.get("caption"):
+        final_plan["posting_pack"]["caption"] = str(candidate_parsed["caption"])
+    if candidate_parsed.get("pinned_comment"):
+        final_plan["posting_pack"]["pinned_comment"] = str(candidate_parsed["pinned_comment"])
+
+    raw_scenes = candidate_parsed.get("scenes")
+    if not isinstance(raw_scenes, list) or not raw_scenes:
+        return (
+            copy.deepcopy(base_plan),
+            ["Fallback offline vì Gemini không trả về danh sách scenes hợp lệ."],
+            True,
+        )
+
+    by_idx = {}
+    for s in raw_scenes:
+        if isinstance(s, dict) and "scene_index" in s:
+            try:
+                by_idx[int(s["scene_index"])] = s
+            except (TypeError, ValueError):
+                continue
+
+    prod_clean = (product_name or "").strip().lower()
+    fallback_count = 0
+    for sc in final_plan["scenes"]:
+        if sc["render_mode"] in ("reverse_scene1", "smoke_outro_0d"):
+            continue
+        upd = by_idx.get(sc["scene_index"])
+        if not upd:
+            fallback_count += 1
+            notes.append(f"Cảnh {sc['scene_index']}: thiếu dữ liệu Gemini, giữ nguyên bản offline khóa chuẩn.")
+            continue
+
+        cand_flow = str(upd.get("prompt_flow") or "").strip()
+        cand_img = str(upd.get("prompt_image") or "").strip()
+        cand_vid = str(upd.get("prompt_video") or "").strip()
+
+        scene_reason: str | None = None
+        if not cand_flow:
+            scene_reason = "thiếu prompt_flow"
+        else:
+            scene_reason = _has_contradiction(cand_flow, check_audio_cues=True)
+            if not scene_reason and prod_clean and prod_clean not in cand_flow.lower():
+                scene_reason = f"làm mất tên sản phẩm '{product_name}'"
+            if not scene_reason and has_speech and not _extract_dialogue_line(cand_flow):
+                # Re-attach offline speech line only if prompt didn't actively say no-speech, else treat as incomplete speech
+                offline_line = _extract_dialogue_line(sc["prompt_flow"])
+                if offline_line:
+                    cand_flow = f'{cand_flow.rstrip()} Dialogue ({voice_cfg["flow_prompt"]}): "{offline_line}"'
+                    notes.append(f"Cảnh {sc['scene_index']}: Gemini thiếu lời thoại thoại cảnh, đã khôi phục thoại khóa chuẩn.")
+            if not scene_reason and cand_img:
+                img_err = _has_contradiction(cand_img, check_audio_cues=False)
+                if img_err:
+                    scene_reason = f"prompt_image {img_err}"
+                elif prod_clean and prod_clean not in cand_img.lower():
+                    cand_img = f"{cand_img.rstrip()} Subject: {product_name}."
+
+        if scene_reason:
+            fallback_count += 1
+            notes.append(f"Cảnh {sc['scene_index']}: {scene_reason} — fallback về bản offline an toàn.")
+            continue
+
+        # Deterministically enforce Layout Lock, Consistency Lock, and Voice Lock if Gemini omitted verbatim text
+        reinjected: list[str] = []
+        if layout_lock_en not in cand_flow:
+            cand_flow = f"{layout_lock_en} {cand_flow}".strip()
+            reinjected.append("layout_lock_en")
+        if "CONSISTENCY LOCK:" not in cand_flow:
+            cand_flow = (
+                f"{cand_flow.rstrip()} CONSISTENCY LOCK: Keep identical camera height/angle, "
+                f"identical background prop positions, and identical product shade across scenes."
+            )
+            reinjected.append("consistency_lock")
+        if voice_lock_en not in cand_flow:
+            cand_flow = f"{cand_flow.rstrip()} {voice_lock_en}"
+            reinjected.append("voice_lock_en")
+        if reinjected:
+            notes.append(f"Cảnh {sc['scene_index']}: tự động áp lại {', '.join(reinjected)} sau Gemini.")
+
+        sc["prompt_flow"] = cand_flow
+        if cand_img:
+            if layout_lock_en not in cand_img:
+                cand_img = f"{cand_img.rstrip()} {layout_lock_en}"
+            sc["prompt_image"] = cand_img
+        if cand_vid:
+            sc["prompt_video"] = cand_vid
+        if upd.get("caption_vi") is not None:
+            sc["caption_vi"] = str(upd["caption_vi"])
+
+    all_fell_back = fallback_count == len([s for s in final_plan["scenes"] if s["render_mode"] not in ("reverse_scene1", "smoke_outro_0d")])
+    est_list, warn_list = _build_plan_speech_metrics(final_plan["scenes"], has_speech=has_speech, clip_duration_sec=clip_duration_sec)
+    final_plan["scene_speech_estimates"] = est_list
+    final_plan["speech_warnings"] = warn_list
+    return final_plan, notes, all_fell_back
+
+
 def generate_offline_plan(
     product_name: str,
     brand_name: str,
@@ -623,18 +1040,20 @@ def generate_offline_plan(
     usd_vnd_rate: int = 25500,
     category: str = "general",
     pov_setting: str = "auto",
-    voice_style: str = "female_young",
+    voice_style: str = DEFAULT_VOICE_STYLE,
     scene_count: int = 3,
     clip_duration_sec: int = 8,
     aspect_ratio: str = "9:16",
     flow_model: str = "omni_flash",
 ) -> dict[str, Any]:
-    """Generate 2-5 scene Hands-Only POV script, Google Flow prompts, Runware prompts, and Posting Pack."""
+    """Generate 2-5 scene Hands-Only POV script, Google Flow prompts with Northern voice lock, and Posting Pack."""
     effective_category = _detect_effective_category(category, product_name, props_text)
     cat_cfg = CATEGORIES.get(effective_category, CATEGORIES["general"])
     setting_cfg = POV_SETTINGS.get(pov_setting, POV_SETTINGS["auto"])
     layout_lock_en = setting_cfg.get("layout_lock_en", POV_SETTINGS["auto"]["layout_lock_en"])
-    voice_cfg = VOICE_STYLES.get(voice_style, VOICE_STYLES["female_young"])
+    voice_key, voice_cfg = get_voice_profile(voice_style)
+    voice_lock_en = str(voice_cfg["voice_lock_en"])
+    has_speech = bool(voice_cfg.get("has_speech", voice_key != "no_speech"))
     flow_cfg = FLOW_MODELS.get(flow_model, FLOW_MODELS["omni_flash"])
     theme = THEME_VISUALS.get(theme_color, THEME_VISUALS["sky"])
 
@@ -653,12 +1072,17 @@ def generate_offline_plan(
         "price_spoken": price_spoken,
         "brand": brand,
     }
-    line1 = cat_cfg["voice_lines"][0].format(**fmt_vars)
-    line2 = cat_cfg["voice_lines"][1].format(**fmt_vars)
-    line3 = cat_cfg["voice_lines"][2].format(**fmt_vars)
-    line4 = f"Soi cận chi tiết một lần nữa cho mọi người yên tâm, hàng chuẩn {brand} luôn nha!"
-    line5 = f"Link mua mình ghim sẵn ở giỏ hàng góc trái tầm {price_spoken} thôi, chốt liền kẻo hết mã!"
-    all_lines = [line1, line2, line3, line4, line5]
+    base_templates = cat_cfg["voice_lines_short"] if clip_dur <= 5 and cat_cfg.get("voice_lines_short") else cat_cfg["voice_lines"]
+    line1 = base_templates[0].format(**fmt_vars)
+    line2 = base_templates[1].format(**fmt_vars)
+    line3 = base_templates[2].format(**fmt_vars)
+    if clip_dur <= 5:
+        line4 = f"Soi cận thêm chi tiết chuẩn hãng {brand} nhé."
+        line5 = f"Mức giá khoảng {price_spoken} ở giỏ hàng góc trái ạ."
+    else:
+        line4 = f"Mình xoay cận thêm một góc nữa để mọi người nhìn rõ hoàn thiện chuẩn {brand} nhé."
+        line5 = f"Link sản phẩm mình gắn sẵn ở giỏ hàng góc trái với mức giá khoảng {price_spoken} ạ."
+    all_lines = [line1, line2, line3, line4, line5] if has_speech else ["", "", "", "", ""]
 
     extra_actions = [
         "Hands-only POV close-up comparison (no face visible): CONTINUITY SHOT holding the tested product side-by-side with its clean packaging/variant without resetting the hand/tabletop, tilting gently under natural light",
@@ -677,7 +1101,7 @@ def generate_offline_plan(
             return "Attach Reference Image #1 (clean product exterior)."
         if scene_idx_1based == 2:
             return "Attach Reference Image #1 + #2 (swatch/inside detail if available) — or use Frames-to-Video from Scene 1's last frame to lock background."
-        return "CONTINUITY TIP: Capture the last frame of the previous scene in Google Flow and use it as the start frame (Frames-to-Video) alongside Reference Image #1 so product color and background props stay 100% locked."
+        return "CONTINUITY TIP: Capture the last frame of the previous scene in Google Flow and use it as the start frame (Frames-to-Video) alongside Reference Image #1 so product color and background props stay as consistent as possible across scenes."
 
     flow_prompts = [
         _build_flow_pov_prompt(
@@ -687,14 +1111,15 @@ def generate_offline_plan(
             layout_lock_en=layout_lock_en,
             action_en=all_actions[i],
             sfx_cue=cat_cfg["sfx_cue"],
-            voice_prompt=voice_cfg["flow_prompt"],
+            voice_prompt=str(voice_cfg["flow_prompt"]),
             spoken_line_vi=all_lines[i],
-            voice_style=voice_style,
+            voice_style=voice_key,
             use_ref_note=_ref_note(i + 1),
             scene_index=i + 1,
             aspect_ratio=aspect_ratio,
             clip_duration_sec=clip_dur,
             flow_model_label=flow_cfg["prompt_note"],
+            voice_lock_en=voice_lock_en,
         )
         for i in range(n_scenes)
     ]
@@ -702,19 +1127,19 @@ def generate_offline_plan(
     roles = [
         f"Cảnh 1 ({clip_dur}s POV): Cầm sản phẩm đóng kín xoay ngang dọc khoe vỏ",
         f"Cảnh 2 ({clip_dur}s POV): Mở nắp / Cắt thử / Quệt test 1 lần trực tiếp trên tay",
-        f"Cảnh 3 ({clip_dur}s POV): Soi cận kết quả nối tiếp (không lặp thao tác) & Chốt đơn",
+        f"Cảnh 3 ({clip_dur}s POV): Soi cận kết quả nối tiếp (không lặp thao tác) & Xem giỏ hàng",
         f"Cảnh 4 ({clip_dur}s POV): Soi thêm góc cạnh / Phân loại khác trên tay",
-        f"Cảnh 5 ({clip_dur}s POV): Giơ trọn bộ chốt deal giỏ hàng góc trái",
+        f"Cảnh 5 ({clip_dur}s POV): Giơ trọn bộ dẫn link giỏ hàng góc trái",
     ]
 
-    scene1_cap = _smart_trim_vi(deal, 64) if (deal_text or "").strip() else _smart_trim_vi(f"{product_name} • Nhìn thôi đã thấy xịn!", 64)
+    scene1_cap = _smart_trim_vi(deal, 64) if (deal_text or "").strip() else _smart_trim_vi(f"{product_name} • Soi cận thực tế trên tay", 64)
     scene2_cap = _smart_trim_vi(props, 62)
     captions = [
         scene1_cap,
         scene2_cap,
-        f"{brand} • Trợ giá tầm {price_short} giỏ hàng góc trái",
+        f"{brand} • Giá khoảng {price_short} giỏ hàng góc trái",
         f"Cận chất thực tế • Chuẩn {brand}",
-        f"Giỏ hàng góc trái • Chốt ngay {price_short}!",
+        f"Giỏ hàng góc trái • Khoảng {price_short}",
     ]
 
     scenes: list[dict[str, Any]] = []
@@ -756,24 +1181,55 @@ def generate_offline_plan(
         sc["est_cost_usd"] = round(sc_img_usd + sc_vid_usd, 4)
         sc["est_cost_vnd"] = round(sc["est_cost_usd"] * usd_vnd_rate)
 
-    voiceover_vi = " ".join(all_lines[:n_scenes])
-    voiceover_en = f"Hands-on review of {product_name}. {brand}. Check the yellow cart below."
+    if has_speech:
+        voiceover_vi = " ".join(all_lines[:n_scenes])
+        voiceover_en = f"Hands-on review of {product_name}. {brand}. Check the yellow cart below."
+    else:
+        voiceover_vi = ""
+        voiceover_en = ""
 
-    seo_phrase = f"{product_name} chính hãng giá {price_short}"
+    seo_phrase = f"{product_name} chính hãng giá khoảng {price_short}"
     clean_tag = re.sub(r"[^a-zA-Z0-9]", "", brand.lower()) or "dealhoi"
     hashtags = list(dict.fromkeys([*cat_cfg["hashtags"], f"#{clean_tag}"]))
     caption = (
         f"{seo_phrase} ✨ {deal}\n"
-        f"Bấm giỏ hàng màu vàng góc trái để săn ngay deal hời hôm nay nha mọi người!\n"
+        f"Bấm giỏ hàng màu vàng góc trái để xem chi tiết sản phẩm hôm nay mọi người nhé!\n"
         f"{' '.join(hashtags)}"
     )
-    pinned_comment = f"Link {product_name} chính hãng mình ghim ngay ở giỏ hàng góc trái nha, đang trợ giá tầm {price_short} ạ!"
+    pinned_comment = f"Link {product_name} chính hãng mình ghim ngay ở giỏ hàng góc trái, giá khoảng {price_short} ạ."
+
+    speech_estimates, speech_warnings = _build_plan_speech_metrics(scenes, has_speech=has_speech, clip_duration_sec=clip_dur)
+    voice_profile = {
+        "key": voice_key,
+        "label": voice_cfg["label"],
+        "speaker_id": voice_cfg["speaker_id"],
+        "gender": voice_cfg["gender"],
+        "dialect": voice_cfg["dialect"],
+        "dialect_vi": voice_cfg["dialect_vi"],
+        "has_speech": has_speech,
+        "pronouns_vi": voice_cfg["pronouns_vi"],
+        "pace_vi": voice_cfg["pace_vi"],
+        "timbre_vi": voice_cfg["timbre_vi"],
+        "voice_lock_en": voice_lock_en,
+        "voice_lock_vi": voice_cfg["voice_lock_vi"],
+        "edge_voice": voice_cfg["edge_voice"],
+        "edge_voice_note": voice_cfg["edge_voice_note"],
+        "is_legacy": bool(voice_cfg.get("is_legacy", False)),
+    }
 
     return {
         "hook_text": deal,
         "voiceover_vi": voiceover_vi,
         "voiceover_en": voiceover_en,
         "brand_outro": brand,
+        "voice_style": voice_key,
+        "voice_profile": voice_profile,
+        "voice_disclaimer_vi": (
+            "Lưu ý: Khóa giọng trong prompt giúp tăng tính đồng nhất trên Google Flow nhưng không đảm bảo 100%; "
+            "hãy nghe kiểm tra từng cảnh ở Bước 3 trước khi ghép."
+        ),
+        "speech_warnings": speech_warnings,
+        "scene_speech_estimates": speech_estimates,
         "scenes": scenes,
         "posting_pack": {
             "seo_phrase": seo_phrase,

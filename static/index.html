@@ -139,6 +139,7 @@
             </label>
           </div>
           <div id="povLockPreview" class="muted small mt-8"></div>
+          <div id="voiceLockPreview" class="muted small mt-4"></div>
         </div>
 
         <div class="stack">
@@ -205,6 +206,7 @@
           </label>
         </div>
         <div class="compliance-box hidden" id="complianceBox"></div>
+        <div class="compliance-box hidden mt-8" id="speechEstimateBox"></div>
       </div>
 
       <div class="card">
@@ -230,7 +232,7 @@
         <div class="row-between mb-12">
           <div>
             <h2>Nạp Clip Google Flow / Quay Tay (0đ) hoặc Render Runware</h2>
-            <span class="muted">Tải các clip 8s từ Google Flow (hoặc clip quay tay) vào từng cảnh — tool giữ nguyên tiếng nói gốc trong clip!</span>
+            <span class="muted">🎧 Nghe thử trực tiếp từng clip bên dưới trước khi sang Bước 4 — nếu cảnh nào bị Google Flow lệch giọng miền Bắc, hãy nạp lại clip cảnh đó hoặc sang Bước 4 chọn 1 giọng đọc thống nhất (Edge-TTS).</span>
           </div>
           <div class="row-gap">
             <a class="btn btn-ghost" href="https://labs.google/fx/tools/flow" target="_blank" rel="noopener">↗ Mở Google Flow</a>
@@ -252,12 +254,13 @@
             <label>
               Nguồn giọng nói trong video cuối
               <select id="inpVoiceChoice">
-                <option value="keep_clip_audio">Giữ giọng nói gốc trong clip (Google Flow / Quay tay) ⭐</option>
-                <option value="vi-VN-HoaiMyNeural">Đọc AI Tiếng Việt — Nữ dịu dàng (Hoài My - Edge TTS)</option>
-                <option value="vi-VN-NamMinhNeural">Đọc AI Tiếng Việt — Nam săn deal (Nam Minh - Edge TTS)</option>
-                <option value="en-US-AvaNeural">Đọc AI Tiếng Anh ASMR (Ava)</option>
+                <option value="keep_clip_audio">Giữ giọng nói gốc trong clip (Google Flow / Quay tay — nhớ nghe kiểm từng cảnh) ⭐</option>
+                <option value="vi-VN-HoaiMyNeural">Đọc AI Tiếng Việt — Nữ (Hoài My - Edge TTS, chưa kiểm nghe vùng giọng)</option>
+                <option value="vi-VN-NamMinhNeural">Đọc AI Tiếng Việt — Nam (Nam Minh - Edge TTS, chưa kiểm nghe vùng giọng)</option>
+                <option value="en-US-AvaNeural">Đọc AI Tiếng Anh ASMR (Ava - Edge TTS)</option>
                 <option value="none">Không lời thoại — Chỉ chạy nhạc nền</option>
               </select>
+              <span class="muted small">Tool luôn giữ giọng gốc trong clip trừ khi bạn chủ động đổi sang nguồn giọng khác ở trên.</span>
             </label>
             <label>
               Nhạc nền (BGM)

@@ -60,7 +60,7 @@ def init_db(db_path: Path = DB_PATH) -> None:
                 brand_name TEXT NOT NULL DEFAULT '',
                 category TEXT NOT NULL DEFAULT 'general',
                 pov_setting TEXT NOT NULL DEFAULT 'auto',
-                voice_style TEXT NOT NULL DEFAULT 'female_young',
+                voice_style TEXT NOT NULL DEFAULT 'female_north',
                 scene_count INTEGER NOT NULL DEFAULT 3,
                 clip_duration_sec INTEGER NOT NULL DEFAULT 8,
                 aspect_ratio TEXT NOT NULL DEFAULT '9:16',
@@ -125,7 +125,7 @@ def init_db(db_path: Path = DB_PATH) -> None:
         # Safe migrations for existing v1 databases
         _ensure_column(conn, "projects", "category", "TEXT NOT NULL DEFAULT 'general'")
         _ensure_column(conn, "projects", "pov_setting", "TEXT NOT NULL DEFAULT 'auto'")
-        _ensure_column(conn, "projects", "voice_style", "TEXT NOT NULL DEFAULT 'female_young'")
+        _ensure_column(conn, "projects", "voice_style", "TEXT NOT NULL DEFAULT 'female_north'")
         _ensure_column(conn, "projects", "scene_count", "INTEGER NOT NULL DEFAULT 3")
         _ensure_column(conn, "projects", "clip_duration_sec", "INTEGER NOT NULL DEFAULT 8")
         _ensure_column(conn, "projects", "aspect_ratio", "TEXT NOT NULL DEFAULT '9:16'")
@@ -221,7 +221,7 @@ def create_project(data: dict[str, Any], db_path: Path = DB_PATH) -> dict[str, A
                 data.get("brand_name", ""),
                 data.get("category", "general"),
                 data.get("pov_setting", "auto"),
-                data.get("voice_style", "female_young"),
+                data.get("voice_style", "female_north"),
                 int(data.get("scene_count", 3)),
                 int(data.get("clip_duration_sec", 8)),
                 data.get("aspect_ratio", "9:16"),

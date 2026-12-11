@@ -17,12 +17,15 @@ import httpx
 
 from app.intelligence import (
     CATEGORIES,
+    DEFAULT_VOICE_STYLE,
     POV_SETTINGS,
     THEME_VISUALS,
     VOICE_STYLES,
     _detect_effective_category,
     format_price_spoken_vi,
     generate_offline_plan,
+    get_voice_profile,
+    validate_and_enforce_plan_locks,
 )
 
 RUNWARE_ENDPOINT = "https://api.runware.ai/v1"
@@ -282,13 +285,14 @@ async def generate_plan_with_gemini(
     usd_vnd_rate: int = 25500,
     category: str = "general",
     pov_setting: str = "auto",
-    voice_style: str = "female_young",
+    voice_style: str = DEFAULT_VOICE_STYLE,
     scene_count: int = 3,
     clip_duration_sec: int = 8,
     aspect_ratio: str = "9:16",
     flow_model: str = "omni_flash",
 ) -> dict[str, Any]:
-    """Use Gemini 2.5 Flash multimodal to tailor multi-niche POV prompts; falls back safely."""
+    """Use Gemini 2.5 Flash multimodal to tailor multi-niche POV prompts; strictly enforces locks & falls back safely."""
+    voice_key, voice_cfg = get_voice_profile(voice_style)
     base_plan = generate_offline_plan(
         product_name=product_name,
         brand_name=brand_name,
@@ -301,7 +305,7 @@ async def generate_plan_with_gemini(
         usd_vnd_rate=usd_vnd_rate,
         category=category,
         pov_setting=pov_setting,
-        voice_style=voice_style,
+        voice_style=voice_key,
         scene_count=scene_count,
         clip_duration_sec=clip_duration_sec,
         aspect_ratio=aspect_ratio,
@@ -315,9 +319,25 @@ async def generate_plan_with_gemini(
     cat_cfg = CATEGORIES.get(effective_category, CATEGORIES["general"])
     setting_cfg = POV_SETTINGS.get(pov_setting, POV_SETTINGS["auto"])
     layout_lock_en = setting_cfg.get("layout_lock_en", POV_SETTINGS["auto"]["layout_lock_en"])
-    voice_cfg = VOICE_STYLES.get(voice_style, VOICE_STYLES["female_young"])
+    voice_lock_en = str(voice_cfg["voice_lock_en"])
+    has_speech = bool(voice_cfg.get("has_speech", voice_key != "no_speech"))
     theme = THEME_VISUALS.get(theme_color, THEME_VISUALS["peach"])
     price_spoken = format_price_spoken_vi(price_vnd)
+
+    voice_instruction = (
+        (
+            f"MANDATORY VOICE & DIALECT LOCK: Include this exact directive verbatim in EVERY scene's prompt_flow: \"{voice_lock_en}\" "
+            f"Selected dialect/profile: {voice_cfg['label']} ({voice_cfg['dialect_vi']}). "
+            f"Use concise, natural conversational {voice_cfg['dialect_vi']} phrasing (pronouns: {voice_cfg.get('pronouns_vi', 'mình — mọi người')}; "
+            f"no Southern slang when Northern dialect is selected). Keep each scene's spoken line comfortably fitting within {clip_duration_sec}s. "
+            f"Always preserve exact product name ('{product_name}'), brand ('{brand_name}'), and explicit price with currency ('{price_spoken}'); NEVER invent unverified efficacy or discounts."
+        )
+        if has_speech
+        else (
+            f"MANDATORY STRICT NO-SPEECH LOCK: Include this exact directive verbatim in EVERY scene's prompt_flow: \"{voice_lock_en}\" "
+            "Set voiceover_vi=\"\" and voiceover_en=\"\", and do NOT include any spoken dialogue or narrator in any scene."
+        )
+    )
 
     system_prompt = (
         "You are a Vietnamese TikTok Shop Affiliate Creative Director specializing in ultra-realistic HANDS-ONLY first-person POV review videos "
@@ -327,11 +347,12 @@ async def generate_plan_with_gemini(
         "STRICT NON-REPEATING PROGRESSION: Scene 1 holds the CLOSED/INTACT product to inspect packaging (do NOT swatch/cut/squeeze yet); "
         "Scene 2 opens and performs ONE core test/swatch/cut action; Scene 3 is a CONTINUITY SHOT keeping the already-tested result visible (do NOT reset or repeat Scene 2 from scratch). "
         f"MANDATORY SPATIAL LAYOUT LOCK: Include this exact directive verbatim in EVERY scene's prompt_flow and prompt_image: \"{layout_lock_en}\" "
+        f"{voice_instruction} "
         "Avoid ALL TikTok VN banned words (trị dứt điểm, chữa khỏi, 100%, tuyệt đối, rẻ nhất, tốt nhất, số 1, Shopee, Lazada, Zalo). "
         f"When mentioning price in Vietnamese dialogue, always write the unit naturally (e.g., '{price_spoken}', never bare numbers). "
-        "Keep each scene's caption_vi tightly synced to that scene's spoken Vietnamese line and concise (under 64 characters, never truncated mid-word). "
+        "Keep each scene's caption_vi concise (under 64 characters, never truncated mid-word). "
         "Given the product details and reference photos, refine the scenes with authentic hands-only POV prompts for BOTH Runware (prompt_image, prompt_video) "
-        "AND Google Flow Omni Flash / Veo 3 (prompt_flow — including camera angle, fixed spatial layout lock, hand interaction, ambient SFX, and natural Vietnamese dialogue). "
+        "AND Google Flow Omni Flash / Veo 3 (prompt_flow — preserving exact spatial layout lock, exact voice lock, hand interaction, ambient SFX, and dialogue). "
         "Return ONLY valid JSON with keys: voiceover_vi, voiceover_en, caption, pinned_comment, "
         "scenes (list of {scene_index, prompt_image, prompt_video, prompt_flow, caption_vi})."
     )
@@ -340,7 +361,8 @@ async def generate_plan_with_gemini(
         f"Scene count: {scene_count} | Clip duration: {clip_duration_sec}s | Ratio: {aspect_ratio} | Flow model: {flow_model}\n"
         f"POV Setting: {setting_cfg['label']} ({setting_cfg['prompt_en']})\n"
         f"Fixed Spatial Lock (preserve verbatim): {layout_lock_en}\n"
-        f"Voice style: {voice_cfg['label']}\n"
+        f"Voice Style: {voice_cfg['label']} | Speaker ID: {voice_cfg.get('speaker_id')}\n"
+        f"Fixed Voice Lock (preserve verbatim): {voice_lock_en}\n"
         f"Theme: {theme['label']}\nHighlights/Props: {props_text or cat_cfg['example_props']}\n"
         f"Deal overlay: {deal_text or base_plan['hook_text']}\nMode: {mode} / {cost_tier}"
     )
@@ -374,28 +396,21 @@ async def generate_plan_with_gemini(
         raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
         parsed = json.loads(raw_text)
 
-        if parsed.get("voiceover_vi"):
-            base_plan["voiceover_vi"] = parsed["voiceover_vi"]
-        if parsed.get("voiceover_en"):
-            base_plan["voiceover_en"] = parsed["voiceover_en"]
-        if parsed.get("caption"):
-            base_plan["posting_pack"]["caption"] = parsed["caption"]
-        if parsed.get("pinned_comment"):
-            base_plan["posting_pack"]["pinned_comment"] = parsed["pinned_comment"]
-
-        by_idx = {int(s["scene_index"]): s for s in parsed.get("scenes", []) if "scene_index" in s}
-        for sc in base_plan["scenes"]:
-            upd = by_idx.get(sc["scene_index"])
-            if upd and sc["render_mode"] not in ("reverse_scene1", "smoke_outro_0d"):
-                if upd.get("prompt_image"):
-                    sc["prompt_image"] = upd["prompt_image"]
-                if upd.get("prompt_video"):
-                    sc["prompt_video"] = upd["prompt_video"]
-                if upd.get("prompt_flow"):
-                    sc["prompt_flow"] = upd["prompt_flow"]
-                if upd.get("caption_vi") is not None:
-                    sc["caption_vi"] = upd["caption_vi"]
-        base_plan["planner_source"] = f"gemini:{gemini_model}"
+        final_plan, notes, fell_back = validate_and_enforce_plan_locks(
+            candidate_parsed=parsed,
+            base_plan=base_plan,
+            voice_style=voice_key,
+            pov_setting=pov_setting,
+            product_name=product_name,
+            clip_duration_sec=clip_duration_sec,
+        )
+        final_plan["lock_enforcement_notes"] = notes
+        final_plan["planner_source"] = (
+            f"offline_fallback ({'; '.join(notes)})"
+            if fell_back
+            else f"gemini:{gemini_model}"
+        )
+        return final_plan
     except Exception as exc:
         base_plan["planner_source"] = f"offline_fallback ({exc})"
 

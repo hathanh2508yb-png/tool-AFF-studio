@@ -90,12 +90,18 @@ function populateSelects() {
 
   const voiceSel = $("inpVoiceStyle");
   voiceSel.innerHTML = "";
-  Object.entries(state.voiceStyles).forEach(([k, v]) => {
-    const opt = document.createElement("option");
-    opt.value = k;
-    opt.textContent = v.label;
-    voiceSel.appendChild(opt);
-  });
+  Object.entries(state.voiceStyles)
+    .filter(([, v]) => !v.is_legacy)
+    .forEach(([k, v]) => {
+      const opt = document.createElement("option");
+      opt.value = k;
+      opt.textContent = v.label;
+      voiceSel.appendChild(opt);
+    });
+  if (state.voiceStyles["female_north"]) {
+    voiceSel.value = "female_north";
+  }
+  updateVoiceLockPreview();
 
   const flowSel = $("inpFlowModel");
   flowSel.innerHTML = "";
@@ -261,12 +267,44 @@ function updatePovLockPreview() {
     : "";
 }
 
+function updateVoiceLockPreview() {
+  const el = $("voiceLockPreview");
+  if (!el) return;
+  const key = $("inpVoiceStyle").value || "female_north";
+  const cfg = state.voiceStyles[key] || state.voiceStyles["female_north"];
+  el.textContent = cfg && cfg.voice_lock_vi
+    ? `🎙️ ${cfg.voice_lock_vi}`
+    : "";
+}
+
+function renderSpeechWarnings(warnings) {
+  const box = $("speechEstimateBox");
+  if (!box) return;
+  if (!Array.isArray(warnings) || !warnings.length) {
+    box.classList.add("hidden");
+    box.innerHTML = "";
+    return;
+  }
+  box.classList.remove("hidden");
+  box.innerHTML = warnings.map((w) => `<div>⏱️ ${w}</div>`).join("");
+}
+
 function hydrateProjectToUI(proj) {
   state.project = proj;
   $("inpCategory").value = proj.category || "food";
   $("inpPovSetting").value = proj.pov_setting || "auto";
   updatePovLockPreview();
-  $("inpVoiceStyle").value = proj.voice_style || "female_young";
+  const voiceSel = $("inpVoiceStyle");
+  const projVoice = proj.voice_style || "female_north";
+  if (projVoice && !Array.from(voiceSel.options).some((o) => o.value === projVoice)) {
+    const legacyCfg = state.voiceStyles[projVoice];
+    const opt = document.createElement("option");
+    opt.value = projVoice;
+    opt.textContent = (legacyCfg && legacyCfg.label) || `${projVoice} (Dự án cũ)`;
+    voiceSel.appendChild(opt);
+  }
+  voiceSel.value = projVoice;
+  updateVoiceLockPreview();
   $("inpSceneCount").value = String(proj.scene_count || 3);
   $("inpClipDuration").value = String(proj.clip_duration_sec || 8);
   $("inpAspectRatio").value = proj.aspect_ratio || "9:16";
@@ -284,6 +322,7 @@ function hydrateProjectToUI(proj) {
   const sc = proj.script || {};
   $("inpVoiceVi").value = sc.voiceover_vi || "";
   $("inpVoiceEn").value = sc.voiceover_en || "";
+  renderSpeechWarnings(sc.speech_warnings || []);
   const pp = proj.posting_pack || {};
   $("outCaption").value = pp.caption || "";
   $("outPinnedComment").value = pp.pinned_comment || "";
@@ -607,6 +646,7 @@ async function init() {
     $(id).addEventListener("change", updateEstimates);
   });
   $("inpPovSetting").addEventListener("change", updatePovLockPreview);
+  $("inpVoiceStyle").addEventListener("change", updateVoiceLockPreview);
 
   document.querySelectorAll(".step-tab").forEach((b) => {
     b.onclick = () => switchStep(b.dataset.step);

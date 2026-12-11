@@ -19,6 +19,7 @@ from app import db
 from app.intelligence import (
     CATEGORIES,
     COST_TIERS,
+    DEFAULT_VOICE_STYLE,
     FLOW_MODELS,
     POV_SETTINGS,
     THEME_VISUALS,
@@ -26,6 +27,7 @@ from app.intelligence import (
     build_cost_estimate,
     calculate_win_index,
     check_tiktok_vn_compliance,
+    get_voice_profile,
     load_rules,
 )
 from app.providers import (
@@ -117,7 +119,7 @@ class ProjectCreateRequest(BaseModel):
     brand_name: str = "LocalBrand"
     category: str = "food"
     pov_setting: str = "auto"
-    voice_style: str = "female_young"
+    voice_style: str = DEFAULT_VOICE_STYLE
     scene_count: int = 3
     clip_duration_sec: int = 8
     aspect_ratio: str = "9:16"
@@ -366,31 +368,47 @@ def api_export_flow_pack(project_id: str):
     pov_lock_vi = pov_cfg.get("layout_lock_vi", "")
     pov_lock_en = pov_cfg.get("layout_lock_en", "")
     flow_label = FLOW_MODELS.get(proj.get("flow_model", "omni_flash"), FLOW_MODELS["omni_flash"])["label"]
-    voice_label = VOICE_STYLES.get(proj.get("voice_style", "female_young"), VOICE_STYLES["female_young"])["label"]
+    _, voice_cfg = get_voice_profile(proj.get("voice_style"))
+    voice_label = voice_cfg["label"]
+    voice_lock_en = str(voice_cfg["voice_lock_en"])
+    voice_lock_vi = str(voice_cfg["voice_lock_vi"])
+    speaker_id = str(voice_cfg.get("speaker_id", ""))
+    script_data = proj.get("script") or {}
+    speech_warnings = script_data.get("speech_warnings") or []
     pp = proj.get("posting_pack") or {}
 
     lines = [
-        f"============================================================",
+        "============================================================",
         f"AFFILISTUDIO v2.2 WORKFLOW — GOOGLE FLOW POV ({proj['name']})",
-        f"============================================================",
+        "============================================================",
         f"- Ngành hàng: {cat_label}",
         f"- Bối cảnh POV: {pov_label}",
         f"- Khóa vị trí cố định mọi cảnh: {pov_lock_vi}",
         f"- Layout Lock (EN): {pov_lock_en}",
         f"- Model Google Flow: {flow_label}",
         f"- Cấu hình: {proj.get('scene_count', 3)} cảnh | Tỷ lệ {proj.get('aspect_ratio', '9:16')} | {proj.get('clip_duration_sec', 8)}s/cảnh",
-        f"- Giọng nói: {voice_label}",
+        f"- Giọng nói: {voice_label} (Mã người nói: {speaker_id})",
+        f"- Khóa giọng (VI): {voice_lock_vi}",
+        f"- Voice Lock (EN): {voice_lock_en}",
         f"- Số ảnh sản phẩm tham chiếu đã tải: {len(proj.get('product_images') or [])}",
-        f"- Link Google Flow: https://labs.google/fx/tools/flow",
-        f"- MẸO KHÓA ĐỒNG NHẤT 100% MÀU & NỀN: Chụp frame cuối Cảnh 1/2 làm ảnh đầu cảnh tiếp theo bằng Frames-to-Video trên Google Flow để giữ nguyên màu sản phẩm và vị trí đồ vật nền.",
+        "- Link Google Flow: https://labs.google/fx/tools/flow",
+        "- MẸO KHÓA ĐỒNG NHẤT MÀU & NỀN: Chụp frame cuối Cảnh 1/2 làm ảnh đầu cảnh tiếp theo bằng Frames-to-Video trên Google Flow để giữ màu sản phẩm và vị trí đồ vật nền ổn định nhất.",
+        "- LƯU Ý KIỂM NGHE GIỌNG: Khóa giọng trong prompt không đảm bảo Google Flow đọc đúng 100% ở mọi lần tạo; hãy nghe thử từng clip ở Bước 3 trước khi ghép (có thể tạo lại cảnh lệch giọng hoặc đổi sang TTS thống nhất ở Bước 4).",
         "",
     ]
+    if speech_warnings:
+        lines.append("- CẢNH BÁO ĐỘ DÀI LỜI THOẠI (ước tính theo số từ, chưa phải đo audio thật):")
+        lines.extend([f"  * {w}" for w in speech_warnings])
+        lines.append("")
     for sc in proj.get("scenes", []):
+        pflow = str(sc.get("prompt_flow") or "").strip()
+        if pflow and voice_lock_en not in pflow:
+            pflow = f"{pflow} {voice_lock_en}"
         lines.extend(
             [
                 f"--- {sc['role']} ---",
                 f"Chữ hiển thị TikTok: {sc.get('caption_vi', '')}",
-                f"Prompt Google Flow:\n{sc.get('prompt_flow', '')}",
+                f"Prompt Google Flow:\n{pflow}",
                 "",
             ]
         )
@@ -446,7 +464,7 @@ async def api_generate_plan(project_id: str) -> dict[str, Any]:
         usd_vnd_rate=rate,
         category=proj.get("category", "general"),
         pov_setting=proj.get("pov_setting", "auto"),
-        voice_style=proj.get("voice_style", "female_young"),
+        voice_style=proj.get("voice_style") or DEFAULT_VOICE_STYLE,
         scene_count=int(proj.get("scene_count", 3)),
         clip_duration_sec=int(proj.get("clip_duration_sec", 8)),
         aspect_ratio=proj.get("aspect_ratio", "9:16"),
@@ -467,6 +485,7 @@ async def api_generate_plan(project_id: str) -> dict[str, Any]:
         scene_rows.append(row)
 
     db.replace_project_scenes(project_id, scene_rows)
+    voice_profile = plan.get("voice_profile") or {}
     updated = db.update_project(
         project_id,
         {
@@ -475,6 +494,13 @@ async def api_generate_plan(project_id: str) -> dict[str, Any]:
                 "voiceover_vi": plan["voiceover_vi"],
                 "voiceover_en": plan["voiceover_en"],
                 "brand_outro": plan["brand_outro"],
+                "voice_style": plan.get("voice_style") or DEFAULT_VOICE_STYLE,
+                "voice_profile": voice_profile,
+                "voice_lock_en": voice_profile.get("voice_lock_en", ""),
+                "voice_lock_vi": voice_profile.get("voice_lock_vi", ""),
+                "voice_disclaimer_vi": plan.get("voice_disclaimer_vi", ""),
+                "speech_warnings": plan.get("speech_warnings", []),
+                "scene_speech_estimates": plan.get("scene_speech_estimates", []),
                 "planner_source": plan.get("planner_source", "offline"),
             },
             "posting_pack": plan["posting_pack"],
