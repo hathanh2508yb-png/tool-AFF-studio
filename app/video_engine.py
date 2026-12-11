@@ -9,11 +9,13 @@ Fixes & Upgrades:
 
 from __future__ import annotations
 
+import array
 import hashlib
 import math
 import re
 import struct
 import subprocess
+import sys
 import textwrap
 import wave
 from pathlib import Path
@@ -34,6 +36,10 @@ TARGET_SAMPLE_RATE = 44100
 EXACT_TOLERANCE_SEC = 0.08
 SHORT_PAD_MAX_DEFICIT_SEC = 0.75
 OVERLONG_TOLERANCE_SEC = 0.35
+SILENCE_TAIL_PEAK_DB = -45.0
+SILENCE_TAIL_RMS_DB = -55.0
+SILENCE_AMP_THRESHOLD = int(round(32768 * (10.0 ** (SILENCE_TAIL_PEAK_DB / 20.0))))
+TTS_PREFERRED_DELAY_MS = 350
 
 FONT_CANDIDATES = [
     "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
@@ -128,6 +134,8 @@ def probe_video_info(video_path: Path, count_frames: bool = False) -> dict[str, 
         "video_frames": 0,
         "video_duration_sec": 0.0,
         "audio_duration_sec": 0.0,
+        "audio_samples": 0,
+        "audio_last_audible_sample": 0,
         "decodable": False,
     }
     if not count_frames:
@@ -151,23 +159,169 @@ def probe_video_info(video_path: Path, count_frames: bool = False) -> dict[str, 
 
     a_ok = True
     a_dur = 0.0
+    a_samples = 0
+    a_last_audible = 0
     if has_audio:
-        a_proc = subprocess.run(
-            [get_ffmpeg_exe(), "-v", "info", "-i", str(video_path), "-map", "0:a:0", "-f", "null", "-"],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            check=False,
-        )
-        a_times = re.findall(r"time=(\d+):(\d+):(\d+(?:\.\d+)?)", a_proc.stderr)
-        a_dur = round(_parse_hhmmss(*a_times[-1]), 4) if a_times else duration
-        a_ok = a_proc.returncode == 0
+        pcm = inspect_audio_pcm(video_path)
+        a_ok = bool(pcm["decodable"] and int(pcm["sample_frames"]) > 0)
+        a_samples = int(pcm["sample_frames"]) if a_ok else 0
+        a_last_audible = int(pcm["last_audible_sample"]) if a_ok else 0
+        a_dur = round(float(pcm["duration_sec"]), 4) if a_ok else 0.0
 
     result["video_frames"] = v_frames
     result["video_duration_sec"] = v_dur
     result["audio_duration_sec"] = a_dur
+    result["audio_samples"] = a_samples
+    result["audio_last_audible_sample"] = a_last_audible
     result["decodable"] = v_proc.returncode == 0 and v_frames > 0 and a_ok
     return result
+
+
+def compute_quantized_timeline(target_durations: list[float]) -> dict[str, Any]:
+    """Quantize scene durations onto exact frame/sample boundaries at TARGET_FPS and TARGET_SAMPLE_RATE."""
+    per_scene_frames = [max(1, int(round(float(d) * TARGET_FPS))) for d in target_durations]
+    per_scene_sec = [round(f / float(TARGET_FPS), 4) for f in per_scene_frames]
+    per_scene_samples = [int(round(f * TARGET_SAMPLE_RATE / TARGET_FPS)) for f in per_scene_frames]
+    total_frames = sum(per_scene_frames)
+    total_samples = sum(per_scene_samples)
+    total_sec = total_frames / float(TARGET_FPS)
+    return {
+        "per_scene_frames": per_scene_frames,
+        "per_scene_sec": per_scene_sec,
+        "per_scene_samples": per_scene_samples,
+        "total_frames": total_frames,
+        "total_samples": total_samples,
+        "total_sec": total_sec,
+    }
+
+
+def _slice_pcm_stats(samples: array.array, start_frame: int, end_frame: int) -> tuple[int, float, float]:
+    """Return (peak_amp, peak_db, rms_db) across stereo sample frame slice [start_frame, end_frame)."""
+    lo = max(0, start_frame) * 2
+    hi = min(len(samples) // 2, end_frame) * 2
+    if hi <= lo:
+        return 0, -120.0, -120.0
+    peak_amp = 0
+    sum_sq = 0.0
+    count = hi - lo
+    for val in samples[lo:hi]:
+        aval = -val if val < 0 else val
+        if aval > peak_amp:
+            peak_amp = aval
+        sum_sq += float(val) * float(val)
+    peak_db = round(20.0 * math.log10(peak_amp / 32768.0), 2) if peak_amp > 0 else -120.0
+    rms = math.sqrt(sum_sq / count) if count > 0 else 0.0
+    rms_db = round(20.0 * math.log10(rms / 32768.0), 2) if rms > 0 else -120.0
+    return peak_amp, peak_db, rms_db
+
+
+def inspect_audio_pcm(
+    media_path: Path,
+    target_samples: int | None = None,
+    window_start_sample: int | None = None,
+    window_end_sample: int | None = None,
+) -> dict[str, Any]:
+    """Decode audio stream 0:a:0 to exact 44100Hz stereo s16le PCM and inspect tail/window signal levels."""
+    if not media_path.is_file() or media_path.stat().st_size <= 0:
+        return {
+            "decodable": False,
+            "sample_frames": 0,
+            "duration_sec": 0.0,
+            "last_audible_sample": 0,
+            "tail_samples": 0,
+            "tail_duration_sec": 0.0,
+            "tail_peak_amp": 0,
+            "tail_peak_db": -120.0,
+            "tail_rms_db": -120.0,
+            "tail_is_silence": False,
+            "error": "file rỗng hoặc không tồn tại",
+        }
+    proc = subprocess.run(
+        [
+            get_ffmpeg_exe(),
+            "-v",
+            "error",
+            "-i",
+            str(media_path),
+            "-map",
+            "0:a:0",
+            "-ar",
+            str(TARGET_SAMPLE_RATE),
+            "-ac",
+            "2",
+            "-f",
+            "s16le",
+            "pipe:1",
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+    )
+    if proc.returncode != 0 or len(proc.stdout) < 4:
+        return {
+            "decodable": False,
+            "sample_frames": 0,
+            "duration_sec": 0.0,
+            "last_audible_sample": 0,
+            "tail_samples": 0,
+            "tail_duration_sec": 0.0,
+            "tail_peak_amp": 0,
+            "tail_peak_db": -120.0,
+            "tail_rms_db": -120.0,
+            "tail_is_silence": False,
+            "error": proc.stderr.decode("utf-8", errors="ignore")[-400:].strip() or "không giải mã được audio PCM",
+        }
+
+    raw = proc.stdout[: (len(proc.stdout) // 4) * 4]
+    samples = array.array("h")
+    samples.frombytes(raw)
+    if sys.byteorder != "little":
+        samples.byteswap()
+    sample_frames = len(samples) // 2
+    duration_sec = round(sample_frames / float(TARGET_SAMPLE_RATE), 6)
+
+    last_audible_sample = 0
+    for frame_idx in range(sample_frames - 1, -1, -1):
+        l_val = samples[frame_idx * 2]
+        r_val = samples[frame_idx * 2 + 1]
+        if (l_val if l_val >= 0 else -l_val) > SILENCE_AMP_THRESHOLD or (
+            r_val if r_val >= 0 else -r_val
+        ) > SILENCE_AMP_THRESHOLD:
+            last_audible_sample = frame_idx + 1
+            break
+
+    if target_samples is not None and sample_frames > target_samples:
+        tail_samples = sample_frames - target_samples
+        tail_duration_sec = round(tail_samples / float(TARGET_SAMPLE_RATE), 6)
+        tail_peak_amp, tail_peak_db, tail_rms_db = _slice_pcm_stats(samples, target_samples, sample_frames)
+        tail_is_silence = tail_peak_db <= SILENCE_TAIL_PEAK_DB and tail_rms_db <= SILENCE_TAIL_RMS_DB
+    else:
+        tail_samples = 0
+        tail_duration_sec = 0.0
+        tail_peak_amp = 0
+        tail_peak_db = -120.0
+        tail_rms_db = -120.0
+        tail_is_silence = True
+
+    out: dict[str, Any] = {
+        "decodable": True,
+        "sample_frames": sample_frames,
+        "duration_sec": duration_sec,
+        "last_audible_sample": last_audible_sample,
+        "tail_samples": tail_samples,
+        "tail_duration_sec": tail_duration_sec,
+        "tail_peak_amp": tail_peak_amp,
+        "tail_peak_db": tail_peak_db,
+        "tail_rms_db": tail_rms_db,
+        "tail_is_silence": tail_is_silence,
+    }
+    if window_start_sample is not None:
+        w_end = window_end_sample if window_end_sample is not None else sample_frames
+        w_amp, w_peak_db, w_rms_db = _slice_pcm_stats(samples, window_start_sample, w_end)
+        out["window_peak_amp"] = w_amp
+        out["window_peak_db"] = w_peak_db
+        out["window_rms_db"] = w_rms_db
+    return out
 
 
 def inspect_media_exact(video_path: Path) -> dict[str, Any]:
@@ -176,25 +330,71 @@ def inspect_media_exact(video_path: Path) -> dict[str, Any]:
 
 
 def probe_audio_duration(audio_path: Path) -> float:
-    """Measure decoded duration (seconds) of a standalone audio file via FFmpeg."""
+    """Measure exact decoded PCM audio duration (seconds) of a standalone audio file via FFmpeg."""
     if not audio_path.is_file() or audio_path.stat().st_size <= 0:
         raise ValueError(f"File âm thanh không tồn tại hoặc rỗng: {audio_path.name}")
-    proc = subprocess.run(
-        [get_ffmpeg_exe(), "-v", "info", "-i", str(audio_path), "-map", "0:a:0", "-f", "null", "-"],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        check=False,
-    )
-    if proc.returncode != 0:
-        raise ValueError(f"Không thể giải mã file âm thanh: {audio_path.name}")
-    times = re.findall(r"time=(\d+):(\d+):(\d+(?:\.\d+)?)", proc.stderr)
-    if times:
-        return round(_parse_hhmmss(*times[-1]), 4)
-    dur_m = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", proc.stderr)
-    if dur_m:
-        return round(_parse_hhmmss(*dur_m.groups()), 4)
-    raise ValueError(f"Không đọc được thời lượng âm thanh: {audio_path.name}")
+    pcm = inspect_audio_pcm(audio_path)
+    if not pcm.get("decodable") or int(pcm.get("sample_frames") or 0) <= 0:
+        raise ValueError(f"Không thể giải mã tin cậy file âm thanh: {audio_path.name}")
+    return round(float(pcm["duration_sec"]), 4)
+
+
+def validate_voiceover_for_timeline(
+    voiceover_path: Path,
+    total_samples: int,
+    preferred_delay_ms: int = TTS_PREFERRED_DELAY_MS,
+) -> dict[str, Any]:
+    """Ensure TTS audio has no audible signal beyond quantized timeline (including after adelay)."""
+    pcm = inspect_audio_pcm(voiceover_path, target_samples=total_samples)
+    if not pcm.get("decodable") or int(pcm.get("sample_frames") or 0) <= 0:
+        raise ValueError(
+            f"Không thể giải mã tin cậy file giọng đọc TTS ({voiceover_path.name}). "
+            f"Đã dừng an toàn để tránh cắt hoặc mất lời thoại."
+        )
+
+    total_sec = total_samples / float(TARGET_SAMPLE_RATE)
+    sample_frames = int(pcm["sample_frames"])
+    vo_dur = float(pcm["duration_sec"])
+    last_audible = int(pcm["last_audible_sample"])
+
+    if sample_frames > total_samples:
+        if not pcm["tail_is_silence"] or last_audible > total_samples:
+            raise ValueError(
+                f"Giọng đọc TTS dài {vo_dur:.3f}s vượt quá timeline video {total_sec:.3f}s "
+                f"(phần đuôi +{pcm['tail_duration_sec']:.3f}s còn tín hiệu âm thanh {pcm['tail_peak_db']:.1f} dB). "
+                f"Hệ thống không tự cắt cụt lời nói; vui lòng rút ngắn kịch bản lời thoại."
+            )
+        if float(pcm["tail_duration_sec"]) > OVERLONG_TOLERANCE_SEC:
+            raise ValueError(
+                f"Giọng đọc TTS dài {vo_dur:.3f}s vượt quá timeline video {total_sec:.3f}s "
+                f"(+{pcm['tail_duration_sec']:.3f}s). Vui lòng rút ngắn kịch bản lời thoại."
+            )
+
+    pref_delay_samples = int(round((max(0, preferred_delay_ms) / 1000.0) * TARGET_SAMPLE_RATE))
+    effective_delay_ms = 0
+    if pref_delay_samples > 0:
+        if sample_frames + pref_delay_samples <= total_samples:
+            effective_delay_ms = preferred_delay_ms
+        elif last_audible + pref_delay_samples <= total_samples:
+            shifted_cut = max(0, total_samples - pref_delay_samples)
+            shifted_pcm = inspect_audio_pcm(voiceover_path, target_samples=shifted_cut)
+            if (
+                shifted_pcm.get("decodable")
+                and shifted_pcm.get("tail_is_silence")
+                and float(shifted_pcm.get("tail_duration_sec") or 0.0) <= OVERLONG_TOLERANCE_SEC
+            ):
+                effective_delay_ms = preferred_delay_ms
+
+    return {
+        "sample_frames": sample_frames,
+        "duration_sec": vo_dur,
+        "last_audible_sample": last_audible,
+        "total_samples": total_samples,
+        "total_sec": total_sec,
+        "effective_delay_ms": effective_delay_ms,
+        "tail_samples": int(pcm["tail_samples"]),
+        "tail_is_silence": bool(pcm["tail_is_silence"]),
+    }
 
 
 def _sha256_file(path: Path) -> str:
@@ -253,49 +453,93 @@ def validate_timeline_segments(
         seen_hashes[file_hash] = label
 
         probe = inspect_media_exact(resolved)
-        if not probe.get("decodable") or not probe.get("has_video") or int(probe.get("video_frames") or 0) <= 0:
+        video_frames = int(probe.get("video_frames") or 0)
+        video_dur = float(probe.get("video_duration_sec") or 0.0)
+        has_audio = bool(probe.get("has_audio"))
+        audio_samples = int(probe.get("audio_samples") or 0)
+        audio_dur = float(probe.get("audio_duration_sec") or 0.0)
+
+        if not probe.get("decodable") or not probe.get("has_video") or video_frames <= 0:
             raise ValueError(f"{label} bị lỗi không thể giải mã video ({seg_path.name}). Vui lòng nạp lại clip hợp lệ.")
-
-        actual_dur = float(probe.get("video_duration_sec") or probe.get("duration") or 0.0)
-        if actual_dur < target_sec - SHORT_PAD_MAX_DEFICIT_SEC:
+        if keep_clip_audio and has_audio and audio_samples <= 0:
             raise ValueError(
-                f"{label} quá ngắn ({actual_dur:.2f}s so với mục tiêu {target_sec:.2f}s). "
-                f"Hệ thống không tự kéo giãn tốc độ để tránh giật/mất tự nhiên; vui lòng tạo clip khoảng {target_sec:.1f}s."
-            )
-        if actual_dur > target_sec + OVERLONG_TOLERANCE_SEC:
-            raise ValueError(
-                f"{label} dài hơn mục tiêu ({actual_dur:.2f}s so với {target_sec:.2f}s), "
-                f"cắt bớt có nguy cơ mất lời thoại/nội dung. Vui lòng dùng clip đúng {target_sec:.1f}s."
+                f"{label} có track âm thanh nhưng không thể giải mã tin cậy ({seg_path.name}). Vui lòng nạp lại clip hợp lệ."
             )
 
-        needs_pad = actual_dur < (target_sec - EXACT_TOLERANCE_SEC)
-        needs_trim = actual_dur > (target_sec + EXACT_TOLERANCE_SEC)
+        q_scene = compute_quantized_timeline([target_sec])
+        target_frames = int(q_scene["per_scene_frames"][0])
+        quantized_target_sec = float(q_scene["per_scene_sec"][0])
+        target_samples = int(q_scene["per_scene_samples"][0])
+
+        if video_dur < quantized_target_sec - SHORT_PAD_MAX_DEFICIT_SEC:
+            raise ValueError(
+                f"{label} quá ngắn ({video_dur:.2f}s so với mục tiêu {quantized_target_sec:.2f}s). "
+                f"Hệ thống không tự kéo giãn tốc độ để tránh giật/mất tự nhiên; vui lòng tạo clip khoảng {quantized_target_sec:.1f}s."
+            )
+        if video_dur > quantized_target_sec + OVERLONG_TOLERANCE_SEC:
+            raise ValueError(
+                f"{label} dài hơn mục tiêu ({video_dur:.2f}s so với {quantized_target_sec:.2f}s), "
+                f"cắt bớt có nguy cơ mất lời thoại/nội dung. Vui lòng dùng clip đúng {quantized_target_sec:.1f}s."
+            )
+
+        if keep_clip_audio and has_audio:
+            if audio_samples > target_samples:
+                a_tail = inspect_audio_pcm(resolved, target_samples=target_samples)
+                if not a_tail.get("decodable"):
+                    raise ValueError(
+                        f"{label} không thể kiểm tra tin cậy phần đuôi âm thanh ({seg_path.name}). Đã dừng an toàn."
+                    )
+                excess_sec = float(a_tail["tail_duration_sec"])
+                if not a_tail["tail_is_silence"] or int(a_tail["last_audible_sample"]) > target_samples:
+                    raise ValueError(
+                        f"{label} có âm thanh/lời thoại dài {audio_dur:.3f}s (hình {video_dur:.3f}s) vượt timeline mục tiêu {quantized_target_sec:.3f}s "
+                        f"(phần đuôi +{excess_sec:.3f}s còn tín hiệu {a_tail['tail_peak_db']:.1f} dB). "
+                        f"Hệ thống từ chối để không cắt mất lời thoại cuối clip; vui lòng nạp clip đúng {quantized_target_sec:.1f}s."
+                    )
+                if excess_sec > OVERLONG_TOLERANCE_SEC:
+                    raise ValueError(
+                        f"{label} có track âm thanh dài {audio_dur:.3f}s vượt timeline mục tiêu {quantized_target_sec:.3f}s (+{excess_sec:.3f}s). "
+                        f"Vui lòng nạp clip đúng {quantized_target_sec:.1f}s."
+                    )
+                if excess_sec > 0.025:
+                    warnings.append(
+                        f"{label} có phần đuôi âm thanh dư nhẹ (+{excess_sec:.3f}s) đã xác minh là khoảng lặng/padding codec "
+                        f"({a_tail['tail_peak_db']:.1f} dB <= {SILENCE_TAIL_PEAK_DB:.0f} dB): đã cắt gọn phần lặng về đúng {quantized_target_sec:.2f}s."
+                    )
+            elif audio_samples < target_samples and (target_samples - audio_samples) / float(TARGET_SAMPLE_RATE) > EXACT_TOLERANCE_SEC:
+                warnings.append(
+                    f"{label} có âm thanh gốc ngắn hơn timeline ({audio_dur:.2f}s < {quantized_target_sec:.2f}s): "
+                    f"đã giữ nguyên tốc độ và chèn khoảng lặng cuối đoạn để giữ đồng bộ."
+                )
+
+        needs_pad = video_dur < (quantized_target_sec - EXACT_TOLERANCE_SEC)
+        needs_trim = video_frames > target_frames and video_dur > (quantized_target_sec + EXACT_TOLERANCE_SEC)
         if needs_pad:
             warnings.append(
-                f"{label} hơi ngắn ({actual_dur:.2f}s < {target_sec:.2f}s): đã giữ nguyên tốc độ gốc và nối thêm frame cuối + khoảng lặng để khớp timeline."
+                f"{label} hơi ngắn ({video_dur:.2f}s < {quantized_target_sec:.2f}s): đã giữ nguyên tốc độ gốc và nối thêm frame cuối + khoảng lặng để khớp timeline."
             )
         elif needs_trim:
             warnings.append(
-                f"{label} dư nhẹ ({actual_dur:.2f}s > {target_sec:.2f}s): đã cắt gọn phần đuôi về đúng {target_sec:.2f}s."
+                f"{label} dư nhẹ khung hình ({video_dur:.2f}s > {quantized_target_sec:.2f}s, không có tín hiệu lời thoại vượt timeline): đã cắt gọn khung hình dư về đúng {quantized_target_sec:.2f}s."
             )
 
-        if keep_clip_audio and not probe.get("has_audio"):
+        if keep_clip_audio and not has_audio:
             warnings.append(
                 f"{label} không có track âm thanh gốc — đã chèn khoảng lặng chuẩn {TARGET_SAMPLE_RATE}Hz stereo để giữ đồng bộ timeline."
             )
 
-        target_frames = max(1, int(round(target_sec * TARGET_FPS)))
-        target_samples = int(round(target_frames * TARGET_SAMPLE_RATE / TARGET_FPS))
         validated.append(
             {
                 "path": resolved,
                 "label": label,
                 "probe": probe,
-                "actual_dur": actual_dur,
-                "target_sec": round(target_frames / TARGET_FPS, 4),
+                "actual_dur": video_dur,
+                "audio_dur": audio_dur,
+                "audio_samples": audio_samples,
+                "target_sec": quantized_target_sec,
                 "target_frames": target_frames,
                 "target_samples": target_samples,
-                "needs_pad": needs_pad or actual_dur < (target_frames / TARGET_FPS),
+                "needs_pad": needs_pad or video_frames < target_frames,
                 "needs_trim": needs_trim,
             }
         )
@@ -818,16 +1062,15 @@ def _mix_final_audio_and_mux(
     has_bgm = bgm_path is not None and bgm_path.exists() and bgm_path.stat().st_size > 1000
     has_vo = (not keep_clip_audio) and voiceover_path is not None and voiceover_path.exists() and voiceover_path.stat().st_size > 1000
 
-    vo_delay_ms = 350
+    vo_delay_ms = TTS_PREFERRED_DELAY_MS
     if has_vo and total_samples is not None and voiceover_path is not None:
-        vo_dur = probe_audio_duration(voiceover_path)
-        if vo_dur > final_dur + 0.05:
-            raise ValueError(
-                f"Giọng đọc TTS dài {vo_dur:.2f}s vượt quá tổng timeline video {final_dur:.2f}s. "
-                f"Hệ thống không tự cắt cụt lời nói; vui lòng rút ngắn kịch bản."
-            )
-        if vo_dur + 0.35 > final_dur:
-            vo_delay_ms = 0
+        vo_check = validate_voiceover_for_timeline(
+            voiceover_path=voiceover_path,
+            total_samples=total_samples,
+            preferred_delay_ms=TTS_PREFERRED_DELAY_MS,
+        )
+        vo_delay_ms = int(vo_check["effective_delay_ms"])
+    delay_filter = f"adelay={vo_delay_ms}|{vo_delay_ms}," if vo_delay_ms > 0 else ""
 
     tail_clamp = (
         f",aresample={TARGET_SAMPLE_RATE},aformat=sample_fmts=fltp:channel_layouts=stereo,"
@@ -871,7 +1114,7 @@ def _mix_final_audio_and_mux(
         af = (
             f"[1:a]aresample={TARGET_SAMPLE_RATE},aformat=channel_layouts=stereo,volume=0.38,"
             f"afade=t=in:st=0:d=0.5,afade=t=out:st={max(0.5, final_dur - 1.2):.2f}:d=1.2[bgm];"
-            f"[2:a]aresample={TARGET_SAMPLE_RATE},aformat=channel_layouts=stereo,adelay={vo_delay_ms}|{vo_delay_ms},volume=1.95[vo];"
+            f"[2:a]aresample={TARGET_SAMPLE_RATE},aformat=channel_layouts=stereo,{delay_filter}volume=1.95[vo];"
             f"[bgm][vo]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95{tail_clamp}[aout]"
         )
         run_ffmpeg(
@@ -905,7 +1148,7 @@ def _mix_final_audio_and_mux(
     elif has_vo:
         af = (
             f"[1:a]aresample={TARGET_SAMPLE_RATE},aformat=channel_layouts=stereo,"
-            f"adelay={vo_delay_ms}|{vo_delay_ms},volume=1.55{tail_clamp}[aout]"
+            f"{delay_filter}volume=1.55{tail_clamp}[aout]"
         )
         run_ffmpeg(
             [

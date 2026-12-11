@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.video_engine import (
     ensure_default_bgm,
+    inspect_audio_pcm,
     inspect_media_exact,
     run_ffmpeg,
     stitch_final_video,
@@ -56,6 +57,59 @@ def _make_wav(dest: Path, duration_sec: float, freq_hz: int = 240) -> Path:
             "-f", "lavfi", "-t", f"{duration_sec:.3f}",
             "-i", f"sine=frequency={freq_hz}:sample_rate=44100",
             "-af", "volume=0.7",
+            str(dest),
+        ]
+    )
+    return dest
+
+
+def _make_segmented_wav(
+    dest: Path,
+    silence_head_sec: float,
+    tone_sec: float,
+    freq_hz: int = 520,
+    silence_tail_sec: float = 0.0,
+) -> Path:
+    """Synthesize a multi-segment WAV (silence -> audible tone -> optional trailing silence)."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    args: list[str] = []
+    streams: list[str] = []
+    idx = 0
+    if silence_head_sec > 0:
+        args.extend(["-f", "lavfi", "-t", f"{silence_head_sec:.3f}", "-i", "anullsrc=r=44100:cl=stereo"])
+        streams.append(f"[{idx}:a]")
+        idx += 1
+    args.extend(["-f", "lavfi", "-t", f"{tone_sec:.3f}", "-i", f"sine=frequency={freq_hz}:sample_rate=44100"])
+    args_filter_tone = f"[{idx}:a]aformat=channel_layouts=stereo,volume=0.7[t_{idx}]"
+    streams.append(f"[t_{idx}]")
+    idx += 1
+    extra_filters = [args_filter_tone]
+    if silence_tail_sec > 0:
+        args.extend(["-f", "lavfi", "-t", f"{silence_tail_sec:.3f}", "-i", "anullsrc=r=44100:cl=stereo"])
+        streams.append(f"[{idx}:a]")
+    fc = ";".join([*extra_filters, f"{''.join(streams)}concat=n={len(streams)}:v=0:a=1[a]"])
+    run_ffmpeg([*args, "-filter_complex", fc, "-map", "[a]", str(dest)])
+    return dest
+
+
+def _make_custom_av_clip(
+    dest: Path,
+    video_dur_sec: float,
+    audio_wav: Path,
+    color: str = "blue",
+    width: int = 1080,
+    height: int = 1920,
+    fps: int = 30,
+) -> Path:
+    """Synthesize an MP4 with exact independent video duration and custom audio track."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    run_ffmpeg(
+        [
+            "-f", "lavfi", "-i", f"color=c={color}:s={width}x{height}:r={fps}:d={video_dur_sec:.3f}",
+            "-i", str(audio_wav),
+            "-map", "0:v", "-map", "1:a",
+            "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-ar", "44100", "-ac", "2",
             str(dest),
         ]
     )
@@ -368,3 +422,240 @@ def test_6_tts_failure_overlong_tts_and_valid_mock_tts(tmp_path: Path) -> None:
             assert data["audio_report"]["voiceover_ok"] is True
         finally:
             client.delete(f"/api/projects/{pid}")
+
+
+def test_7_reject_overlong_speech_tail_clips_and_preserve_prior_output(tmp_path: Path) -> None:
+    s1 = _make_synth_clip(tmp_path / "base1.mp4", 8.0, color="red", freq_hz=440)
+    s2 = _make_synth_clip(tmp_path / "base2.mp4", 8.0, color="green", freq_hz=550)
+    # Scene 3 ends with a distinct audible tone in [7.75s .. 8.00s]
+    s3_wav = _make_segmented_wav(tmp_path / "s3_tail.wav", silence_head_sec=7.75, tone_sec=0.25, freq_hz=660)
+    s3 = _make_custom_av_clip(tmp_path / "base3.mp4", video_dur_sec=8.0, audio_wav=s3_wav, color="blue")
+
+    # Subcase A: 8.2s clip with audible speech/tone in [8.00s .. 8.20s]
+    over_82_wav = _make_segmented_wav(tmp_path / "over_82.wav", silence_head_sec=7.85, tone_sec=0.35, freq_hz=580)
+    over_82 = _make_custom_av_clip(tmp_path / "over_82.mp4", video_dur_sec=8.2, audio_wav=over_82_wav, color="yellow")
+
+    # Subcase B: 8.0s video + 8.25s audio with audible speech/tone in [8.00s .. 8.25s]
+    over_audio_wav = _make_segmented_wav(tmp_path / "over_audio.wav", silence_head_sec=7.95, tone_sec=0.30, freq_hz=700)
+    over_8v_a825 = _make_custom_av_clip(tmp_path / "over_8v_a825.mp4", video_dur_sec=8.0, audio_wav=over_audio_wav, color="purple")
+
+    with TestClient(app) as client:
+        pid = _create_flow_project_with_clips(client, [(s1, 8.0), (s2, 8.0), (s3, 8.0)], scene_count=3, clip_duration_sec=8)
+        pid_fresh_a = _create_flow_project_with_clips(client, [(s1, 8.0), (over_82, 8.0), (s3, 8.0)], scene_count=3, clip_duration_sec=8)
+        try:
+            r_ok = client.post(
+                f"/api/projects/{pid}/render-final",
+                json={"voice_option": "keep_clip_audio", "bgm_choice": "none"},
+            )
+            assert r_ok.status_code == 200, r_ok.text
+            p_data = r_ok.json()
+            assert p_data["final_probe"]["video_frames"] == 720
+            assert p_data["final_probe"]["video_duration_sec"] == 24.0
+            out_file = Path(p_data["output_video_path"])
+            prior_bytes = out_file.read_bytes()
+
+            # Verify Scene 3's final 0.25s speech tail [23.75s .. 23.98s] survived intact
+            tail_pcm = inspect_audio_pcm(
+                out_file,
+                window_start_sample=int(23.77 * 44100),
+                window_end_sample=int(23.98 * 44100),
+            )
+            assert tail_pcm["decodable"] is True
+            assert tail_pcm["window_peak_db"] > -25.0
+
+            # Subcase A: 8.2s clip with audible tail in [8.0, 8.2] MUST be rejected (HTTP 400)
+            sid2 = p_data["scenes"][1]["id"]
+            with open(over_82, "rb") as fh:
+                assert client.post(
+                    f"/api/projects/{pid}/scenes/{sid2}/upload-video",
+                    files={"file": ("over_82.mp4", fh, "video/mp4")},
+                ).status_code == 200
+            r_82 = client.post(
+                f"/api/projects/{pid}/render-final",
+                json={"voice_option": "keep_clip_audio", "bgm_choice": "none"},
+            )
+            assert r_82.status_code == 400
+            assert "Cảnh 2" in r_82.json()["detail"]
+            assert out_file.read_bytes() == prior_bytes
+
+            # Fresh project must NOT become completed when 8.2s speech-tail clip is rejected
+            r_fresh = client.post(
+                f"/api/projects/{pid_fresh_a}/render-final",
+                json={"voice_option": "keep_clip_audio", "bgm_choice": "none"},
+            )
+            assert r_fresh.status_code == 400
+            assert client.get(f"/api/projects/{pid_fresh_a}").json()["status"] != "completed"
+
+            # Subcase B: 8.0s video + 8.25s audio MUST be rejected (HTTP 400), prior output untouched
+            with open(over_8v_a825, "rb") as fh:
+                assert client.post(
+                    f"/api/projects/{pid}/scenes/{sid2}/upload-video",
+                    files={"file": ("over_8v_a825.mp4", fh, "video/mp4")},
+                ).status_code == 200
+            r_av = client.post(
+                f"/api/projects/{pid}/render-final",
+                json={"voice_option": "keep_clip_audio", "bgm_choice": "none"},
+            )
+            assert r_av.status_code == 400
+            assert "Cảnh 2" in r_av.json()["detail"]
+            assert out_file.read_bytes() == prior_bytes
+        finally:
+            client.delete(f"/api/projects/{pid}")
+            client.delete(f"/api/projects/{pid_fresh_a}")
+
+
+def test_8_reject_marginal_overlong_tts_and_preserve_near_fit_tts_tail(tmp_path: Path) -> None:
+    s1 = _make_synth_clip(tmp_path / "tts_s1.mp4", 5.0, color="red", freq_hz=440)
+    s2 = _make_synth_clip(tmp_path / "tts_s2.mp4", 5.0, color="green", freq_hz=550)
+    valid_6s = _make_wav(tmp_path / "valid_6s.wav", 6.0, freq_hz=260)
+    # 10.02s & 10.05s WAVs with audible tone extending right past 10.000s (previously allowed by +0.05s tolerance!)
+    tts_1002 = _make_segmented_wav(tmp_path / "tts_1002.wav", silence_head_sec=9.80, tone_sec=0.22, freq_hz=520)
+    tts_1005 = _make_segmented_wav(tmp_path / "tts_1005.wav", silence_head_sec=9.80, tone_sec=0.25, freq_hz=520)
+    # Near-fit 9.85s WAV with audible tail [9.55s .. 9.85s]: adelay=350ms would clip it to 10.20s if not set to 0ms
+    tts_985 = _make_segmented_wav(tmp_path / "tts_985.wav", silence_head_sec=9.55, tone_sec=0.30, freq_hz=520)
+
+    with TestClient(app) as client:
+        pid = _create_flow_project_with_clips(client, [(s1, 5.0), (s2, 5.0)], scene_count=2, clip_duration_sec=5)
+        pid_fresh = _create_flow_project_with_clips(client, [(s1, 5.0), (s2, 5.0)], scene_count=2, clip_duration_sec=5)
+        try:
+            async def fake_ok(text: str, voice: str, dest: Path):
+                shutil.copy2(valid_6s, dest)
+                return {"ok": True, "bytes": dest.stat().st_size, "reason": "mock"}
+
+            with patch("app.main.synthesize_voiceover_edge_tts", side_effect=fake_ok):
+                r_ok = client.post(
+                    f"/api/projects/{pid}/render-final",
+                    json={"voice_option": "vi-VN-HoaiMyNeural", "voice_text": "Mở đầu vừa vặn", "bgm_choice": "none"},
+                )
+            assert r_ok.status_code == 200
+            out_file = Path(r_ok.json()["output_video_path"])
+            prior_bytes = out_file.read_bytes()
+
+            # Subcase A: +0.02s audible tail rejected (HTTP 400), prior output untouched, fresh stays incomplete
+            async def fake_1002(text: str, voice: str, dest: Path):
+                shutil.copy2(tts_1002, dest)
+                return {"ok": True, "bytes": dest.stat().st_size, "reason": "mock"}
+
+            with patch("app.main.synthesize_voiceover_edge_tts", side_effect=fake_1002):
+                r_1002 = client.post(
+                    f"/api/projects/{pid}/render-final",
+                    json={"voice_option": "vi-VN-HoaiMyNeural", "voice_text": "Dư 20ms lời", "bgm_choice": "none"},
+                )
+                r_fresh_1002 = client.post(
+                    f"/api/projects/{pid_fresh}/render-final",
+                    json={"voice_option": "vi-VN-HoaiMyNeural", "voice_text": "Dư 20ms lời", "bgm_choice": "none"},
+                )
+            assert r_1002.status_code == 400
+            assert "vượt quá" in r_1002.json()["detail"].lower()
+            assert out_file.read_bytes() == prior_bytes
+            assert r_fresh_1002.status_code == 400
+            assert client.get(f"/api/projects/{pid_fresh}").json()["status"] != "completed"
+
+            # Subcase B: +0.05s audible tail rejected (HTTP 400), prior output untouched
+            async def fake_1005(text: str, voice: str, dest: Path):
+                shutil.copy2(tts_1005, dest)
+                return {"ok": True, "bytes": dest.stat().st_size, "reason": "mock"}
+
+            with patch("app.main.synthesize_voiceover_edge_tts", side_effect=fake_1005):
+                r_1005 = client.post(
+                    f"/api/projects/{pid}/render-final",
+                    json={"voice_option": "vi-VN-HoaiMyNeural", "voice_text": "Dư 50ms lời", "bgm_choice": "none"},
+                )
+            assert r_1005.status_code == 400
+            assert "vượt quá" in r_1005.json()["detail"].lower()
+            assert out_file.read_bytes() == prior_bytes
+
+            # Subcase C: Corrupt/unreadable TTS file -> fail safely (HTTP 400), prior output untouched
+            async def fake_corrupt(text: str, voice: str, dest: Path):
+                dest.write_bytes(b"corrupt audio stream not decodable")
+                return {"ok": True, "bytes": dest.stat().st_size, "reason": "mock"}
+
+            with patch("app.main.synthesize_voiceover_edge_tts", side_effect=fake_corrupt):
+                r_corrupt = client.post(
+                    f"/api/projects/{pid}/render-final",
+                    json={"voice_option": "vi-VN-HoaiMyNeural", "voice_text": "File lỗi", "bgm_choice": "none"},
+                )
+            assert r_corrupt.status_code == 400
+            assert out_file.read_bytes() == prior_bytes
+
+            # Subcase D: Near-fit 9.85s TTS -> drops adelay cleanly to 0ms so tail [9.60s .. 9.83s] survives intact
+            async def fake_985(text: str, voice: str, dest: Path):
+                shutil.copy2(tts_985, dest)
+                return {"ok": True, "bytes": dest.stat().st_size, "reason": "mock"}
+
+            with patch("app.main.synthesize_voiceover_edge_tts", side_effect=fake_985):
+                r_985 = client.post(
+                    f"/api/projects/{pid}/render-final",
+                    json={"voice_option": "vi-VN-HoaiMyNeural", "voice_text": "Vừa sát 9.85 giây", "bgm_choice": "soft_tvc"},
+                )
+            assert r_985.status_code == 200, r_985.text
+            d985 = r_985.json()
+            assert d985["final_probe"]["video_frames"] == 300
+            assert d985["final_probe"]["video_duration_sec"] == 10.0
+            tail_985 = inspect_audio_pcm(
+                Path(d985["output_video_path"]),
+                window_start_sample=int(9.60 * 44100),
+                window_end_sample=int(9.83 * 44100),
+            )
+            assert tail_985["decodable"] is True
+            assert tail_985["window_peak_db"] > -25.0
+        finally:
+            client.delete(f"/api/projects/{pid}")
+            client.delete(f"/api/projects/{pid_fresh}")
+
+
+def test_9_shorter_audio_pad_and_proven_silent_tail_padding(tmp_path: Path) -> None:
+    # Scene 1: 8.0s video + 7.4s shorter audio -> pads silence on [7.4s .. 8.0s], keeps sync
+    s1_wav = _make_wav(tmp_path / "s1_74.wav", 7.4, freq_hz=440)
+    s1 = _make_custom_av_clip(tmp_path / "sc1_short_a.mp4", video_dur_sec=8.0, audio_wav=s1_wav, color="red")
+
+    # Scene 2: mildly short clip 7.6s video + 7.6s audio -> padded cleanly to 8.0s with warning
+    s2 = _make_synth_clip(tmp_path / "sc2_76.mp4", 7.6, color="green", freq_hz=550)
+
+    # Scene 3: 8.0s video + 8.15s audio where [7.70 .. 8.00] is audible 660Hz tone and [8.00 .. 8.15] is pure silence padding
+    s3_wav = _make_segmented_wav(
+        tmp_path / "s3_pad.wav",
+        silence_head_sec=7.70,
+        tone_sec=0.30,
+        freq_hz=660,
+        silence_tail_sec=0.15,
+    )
+    s3 = _make_custom_av_clip(tmp_path / "sc3_silent_tail.mp4", video_dur_sec=8.0, audio_wav=s3_wav, color="blue")
+
+    out_mp4 = tmp_path / "out_tail_ok.mp4"
+    info = stitch_final_video(
+        segment_paths=[s1, s2, s3],
+        segment_captions=["Mở", "Giữa", "Kết"],
+        output_mp4=out_mp4,
+        thumbnail_jpg=tmp_path / "thumb_ok.jpg",
+        bgm_path=None,
+        keep_clip_audio=True,
+        segment_target_durations=[8.0, 8.0, 8.0],
+        exact_timeline=True,
+    )
+    assert info["width"] == 1080 and info["height"] == 1920
+    assert info["sar"] == "1:1" and info["fps"] == 30.0
+    assert info["video_frames"] == 720
+    assert info["video_duration_sec"] == 24.0
+    assert abs(info["audio_duration_sec"] - 24.0) <= (1.0 / 30.0 + 0.005)
+    assert any("Cảnh 1" in w and "âm thanh gốc ngắn hơn" in w for w in info["timeline_warnings"])
+    assert any("Cảnh 2" in w and "hơi ngắn" in w for w in info["timeline_warnings"])
+    assert any("Cảnh 3" in w and "khoảng lặng/padding codec" in w for w in info["timeline_warnings"])
+
+    # Scene 1 padded tail [7.55s .. 7.95s] must be silent, while Scene 3 audible tail [23.75s .. 23.95s] must be audible
+    s1_pad = inspect_audio_pcm(out_mp4, window_start_sample=int(7.55 * 44100), window_end_sample=int(7.95 * 44100))
+    s3_tail = inspect_audio_pcm(out_mp4, window_start_sample=int(23.75 * 44100), window_end_sample=int(23.95 * 44100))
+    assert s1_pad["window_peak_db"] <= -45.0
+    assert s3_tail["window_peak_db"] > -25.0
+
+    srt, _ = write_srt_and_posting_pack(
+        tmp_path,
+        ["Mở", "Giữa", "Kết"],
+        info["timeline_durations"],
+        {"caption": "ok", "hashtags": []},
+        max_duration_sec=info["expected_duration_sec"],
+    )
+    srt_txt = srt.read_text(encoding="utf-8")
+    assert "00:00:00,000 --> 00:00:08,000" in srt_txt
+    assert "00:00:08,000 --> 00:00:16,000" in srt_txt
+    assert "00:00:16,000 --> 00:00:24,000" in srt_txt

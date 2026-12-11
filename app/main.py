@@ -35,6 +35,7 @@ from app.providers import (
     synthesize_voiceover_edge_tts,
 )
 from app.video_engine import (
+    compute_quantized_timeline,
     create_ken_burns_clip,
     create_reverse_clip,
     create_smoke_brand_outro,
@@ -42,9 +43,9 @@ from app.video_engine import (
     extract_last_frame,
     inspect_media_exact,
     normalize_and_upscale_clip,
-    probe_audio_duration,
     probe_video_info,
     stitch_final_video,
+    validate_voiceover_for_timeline,
     write_srt_and_posting_pack,
 )
 
@@ -825,16 +826,14 @@ async def api_render_final(project_id: str, req: RenderFinalRequest) -> dict[str
                 )
             vo_path = staging_vo
             if is_flow_exact:
-                tts_dur = probe_audio_duration(staging_vo)
-                expected_total_sec = sum(target_durations)
-                if tts_dur > expected_total_sec + 0.05:
-                    raise HTTPException(
-                        status_code=400,
-                        detail=(
-                            f"Giọng đọc TTS dài {tts_dur:.2f}s vượt quá tổng timeline video {expected_total_sec:.2f}s. "
-                            f"Hệ thống không tự cắt cụt lời nói; vui lòng rút ngắn kịch bản lời thoại."
-                        ),
+                q_timeline = compute_quantized_timeline(target_durations)
+                try:
+                    validate_voiceover_for_timeline(
+                        voiceover_path=staging_vo,
+                        total_samples=int(q_timeline["total_samples"]),
                     )
+                except ValueError as exc:
+                    raise HTTPException(status_code=400, detail=str(exc)) from exc
 
         bgms = ensure_default_bgm()
         bgm_path: Path | None = None
