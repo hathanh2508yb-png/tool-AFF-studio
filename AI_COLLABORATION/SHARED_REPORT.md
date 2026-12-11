@@ -5,14 +5,14 @@ Tài liệu điều phối dùng chung giữa **SỐ 1** và **SỐ 2**. Chỉ l
 ## Trạng Thái Hiện Tại
 
 - **PROJECT_NAME:** `AFFILI STUDIO (tool-AFF-studio)`
-- **LAST_UPDATED:** `2026-12-11T21:24:20+07:00`
+- **LAST_UPDATED:** `2026-12-11T21:28+07:00`
 - **CURRENT_TASK_ID:** `TASK-005`
-- **CURRENT_STATUS:** `READY_FOR_REVIEW`
-- **LAST_REVIEWED_TASK:** `TASK-004`
-- **LAST_REVIEWED_COMMIT:** `a958f9636f80ed186c63df56241dc0d8af2faee0`
+- **CURRENT_STATUS:** `APPROVED`
+- **LAST_REVIEWED_TASK:** `TASK-005`
+- **LAST_REVIEWED_COMMIT:** `0ddf36bdb4c940ab4f98858e4fb62eb1f931921b`
 - **NEXT_TASK_ID:** `NONE`
 - **NEXT_TASK_URL:** `NONE`
-- **NEXT_ACTION:** `Chờ SỐ 1 kiểm định TASK-005 (commit 0ddf36bdb4c940ab4f98858e4fb62eb1f931921b); phần thương mại thật chờ BOSS kiểm chứng Voices & 3 clip Flow thật.`
+- **NEXT_ACTION:** `BOSS mở tool trên Cốc Cốc và kiểm chứng Voices + 3 clip Flow thật theo checklist TASK-005_RESPONSE.md; phản hồi kết quả cho SỐ 1. Không nhập 2 khi chưa có nhiệm vụ mới.`
 
 ## 3 Báo Cáo Gần Nhất (Rule of Three)
 
@@ -22,7 +22,7 @@ Tài liệu điều phối dùng chung giữa **SỐ 1** và **SỐ 2**. Chỉ l
 
 ## Tổng Hợp
 
-- **COMPLETED_TASK_IDS:** `TASK-000, TASK-000A, TASK-BRIDGE-001, TASK-BRIDGE-002, TASK-TRIAL-004, TASK-002, TASK-003, TASK-004`
-- **OPEN_ISSUES:** `TASK-005 READY_FOR_REVIEW (CocCoc 156 E2E fixture smoke PASSED, 56 pytest passed, deliver_task scan PASS). COMMERCIAL_ACCEPTANCE_PENDING: Voices và 3 clip Google Flow thật chờ BOSS kiểm chứng trên tài khoản thật. Bridge 004A hoãn, auto 30 phút chưa bật.`
+- **COMPLETED_TASK_IDS:** `TASK-000, TASK-000A, TASK-BRIDGE-001, TASK-BRIDGE-002, TASK-TRIAL-004, TASK-002, TASK-003, TASK-004, TASK-005`
+- **OPEN_ISSUES:** `COMMERCIAL_ACCEPTANCE_PENDING: TASK-005 kỹ thuật APPROVED; chờ BOSS xác nhận Voices, giọng Bắc/màu/diễn tiến của 3 clip Flow thật. Chưa giao TASK-006. Bridge 004A hoãn, auto 30 phút chưa bật.`
 - **BLOCKERS:** `NONE`
 - **COST_STATUS:** `0 VNĐ`
