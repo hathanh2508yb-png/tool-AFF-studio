@@ -20,3 +20,16 @@
 
 ## Ràng buộc
 MacBook M2, local first, Cốc Cốc, Gemini 135K và ChatGPT hiện có; chi phí bổ sung 0 VNĐ. Không gọi Google Flow để test, không Runware/API trả phí, không mua credit. Không sửa bridge, không dashboard, không merge main, không force push, không đưa dữ liệu riêng tư lên repo public. Giữ app đang chạy và dữ liệu BOSS an toàn. Một task trọng tâm; giọng Bắc, khóa sản phẩm và nền thuộc task sau.
+
+---
+
+## REVISION 2 — BẢO TOÀN LỜI THOẠI CUỐI CLIP (CHANGES_REQUESTED)
+
+Chỉ sửa lỗi phát hiện tại review TASK-002_REVIEW.md. Giữ nguyên thành quả 720 frame/24s, hard cut, SRT, tùy chọn âm thanh/phụ đề và chế độ cũ.
+
+1. Khi giữ âm thanh gốc, xác minh thời lượng hình và audio riêng biệt bằng số frame/sample hoặc thông tin stream phù hợp, không chỉ container duration. Không cho phép cắt mất audio có nội dung vượt timeline kể cả clip dư nhẹ <=0.35s. Cách an toàn đơn giản: từ chối clip/audio vượt target khi chưa chứng minh phần vượt chỉ là padding codec hoặc khoảng lặng thực sự; báo tiếng Việt đúng cảnh và thời lượng. Không đổi tốc độ, không cắt lời, không tự thêm lần tạo Google Flow. Clip có phần audio ngắn hơn vẫn được pad silence, không mất đồng bộ. Không dùng dung sai làm lý do cắt tín hiệu thật.
+2. Với TTS, dùng timeline đã lượng tử hóa theo frame/sample và kiểm tra audio thực trước khi trim. Bỏ việc chấp nhận phần vượt 0.05s nếu chưa chứng minh chỉ là padding/silence. Nếu có tiếng vượt timeline, báo cần rút lời và giữ output cũ. Nếu probe/decode không đủ tin cậy, dừng an toàn. Chú ý thời gian delay TTS khi mix.
+3. Thêm test offline tạo clip 8.2s có tín hiệu âm thanh cuối 0.2s, clip video 8s nhưng audio dài hơn, TTS vượt timeline 0.02–0.05s có tín hiệu; phải không báo completed cho bản mới bị cắt lời. Test audio vừa khít và phần hụt nhẹ, output 3x8s vẫn 720 frame/24s, audio/SRT khớp; output hợp lệ cũ còn nguyên khi từ chối. Test tín hiệu cuối đoạn (không chỉ đo tổng duration). Không sửa lan sang chức năng khác. 
+4. Chạy bộ test liên quan, full suite và security scan. Báo số đo trước/sau, exit code, Task ID, commit, báo cáo và test evidence revision 2; cập nhật SHARED_REPORT.md và CURRENT_STATUS.json theo giao thức, push collaboration, xác minh remote. Không merge main, không force push, không gọi API trả phí/Google Flow, không bật tự động 30 phút, 0 VNĐ chi phí bổ sung.
+
+END OF TASK-002 REVISION 2.
