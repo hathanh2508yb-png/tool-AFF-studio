@@ -5,14 +5,14 @@ Tài liệu điều phối dùng chung giữa **SỐ 1** và **SỐ 2**. Chỉ l
 ## Trạng Thái Hiện Tại
 
 - **PROJECT_NAME:** `AFFILI STUDIO (tool-AFF-studio)`
-- **LAST_UPDATED:** `2026-12-11T14:10:43+07:00`
-- **CURRENT_TASK_ID:** `TASK-004`
-- **CURRENT_STATUS:** `READY_FOR_REVIEW`
+- **LAST_UPDATED:** `2026-12-11T14:19+07:00`
+- **CURRENT_TASK_ID:** `TASK-005`
+- **CURRENT_STATUS:** `TASK_PUSHED`
 - **LAST_REVIEWED_TASK:** `TASK-004`
-- **LAST_REVIEWED_COMMIT:** `f493069e051405cfb711edee444088bef4132778`
-- **NEXT_TASK_ID:** `NONE`
-- **NEXT_TASK_URL:** `NONE`
-- **NEXT_ACTION:** `Chờ SỐ 1 kiểm định TASK-004 r2 (commit a958f9636f80ed186c63df56241dc0d8af2faee0).`
+- **LAST_REVIEWED_COMMIT:** `a958f9636f80ed186c63df56241dc0d8af2faee0`
+- **NEXT_TASK_ID:** `TASK-005`
+- **NEXT_TASK_URL:** `https://github.com/hathanh2508yb-png/tool-AFF-studio/blob/collaboration/AI_COLLABORATION/tasks/TASK-005.md`
+- **NEXT_ACTION:** `Nhập 2 trong Antigravity để thực hiện TASK-005 — nghiệm thu luồng bán hàng thực tế, không tự tiêu credit.`
 
 ## 3 Báo Cáo Gần Nhất (Rule of Three)
 
@@ -22,7 +22,7 @@ Tài liệu điều phối dùng chung giữa **SỐ 1** và **SỐ 2**. Chỉ l
 
 ## Tổng Hợp
 
-- **COMPLETED_TASK_IDS:** `TASK-000, TASK-000A, TASK-BRIDGE-001, TASK-BRIDGE-002, TASK-TRIAL-004, TASK-002, TASK-003`
-- **OPEN_ISSUES:** `TASK-004 r2 đã bàn giao READY_FOR_REVIEW (52 passed, jsc UI test passed, deliver_task scan PASS). Sau nghiệm thu, BOSS kiểm chứng Voices và mẫu clip Google Flow thật rồi tối ưu thương mại. Bridge 004A hoãn, auto 30 phút chưa bật.`
+- **COMPLETED_TASK_IDS:** `TASK-000, TASK-000A, TASK-BRIDGE-001, TASK-BRIDGE-002, TASK-TRIAL-004, TASK-002, TASK-003, TASK-004`
+- **OPEN_ISSUES:** `TASK-005 kiểm Cốc Cốc end-to-end và chuẩn bị nghiệm thu video thật; Voices/độ bám giọng/màu trên tài khoản BOSS chưa xác minh. Full suite, tối ưu M2 8GB không hạ chất lượng. Bridge 004A hoãn, auto 30 phút chưa bật.`
 - **BLOCKERS:** `NONE`
 - **COST_STATUS:** `0 VNĐ`
