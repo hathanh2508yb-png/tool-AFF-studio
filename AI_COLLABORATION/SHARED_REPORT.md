@@ -5,14 +5,14 @@ Tài liệu điều phối dùng chung giữa **SỐ 1** và **SỐ 2**. Chỉ l
 ## Trạng Thái Hiện Tại
 
 - **PROJECT_NAME:** `AFFILI STUDIO (tool-AFF-studio)`
-- **LAST_UPDATED:** `2026-12-11T23:26:46+07:00`
-- **CURRENT_TASK_ID:** `TASK-006`
-- **CURRENT_STATUS:** `APPROVED`
+- **LAST_UPDATED:** `2026-12-11T23:44:54+07:00`
+- **CURRENT_TASK_ID:** `TASK-007`
+- **CURRENT_STATUS:** `TASK_PUSHED`
 - **LAST_REVIEWED_TASK:** `TASK-006`
 - **LAST_REVIEWED_COMMIT:** `27a41a36e9f30076086282cc3f793fed03a63375`
-- **NEXT_TASK_ID:** `NONE`
-- **NEXT_TASK_URL:** `NONE`
-- **NEXT_ACTION:** `BOSS mở lại dự án 3 clip có sẵn trong Cốc Cốc, bấm Xuất Video 1 lần, xem/nghe và phản hồi SỐ 1; không tạo clip mới, không nhập 2 khi chưa có nhiệm vụ.`
+- **NEXT_TASK_ID:** `TASK-007`
+- **NEXT_TASK_URL:** `https://github.com/hathanh2508yb-png/tool-AFF-studio/blob/collaboration/AI_COLLABORATION/tasks/TASK-007.md`
+- **NEXT_ACTION:** `Nhập 2 trong Antigravity để sửa prompt lời ngắn và thao tác đơn giản theo TASK-007; test offline, giữ clip cũ.`
 
 ## 3 Báo Cáo Gần Nhất (Rule of Three)
 
@@ -23,6 +23,6 @@ Tài liệu điều phối dùng chung giữa **SỐ 1** và **SỐ 2**. Chỉ l
 ## Tổng Hợp
 
 - **COMPLETED_TASK_IDS:** `TASK-000, TASK-000A, TASK-BRIDGE-001, TASK-BRIDGE-002, TASK-TRIAL-004, TASK-002, TASK-003, TASK-004, TASK-005, TASK-006`
-- **OPEN_ISSUES:** `COMMERCIAL_ACCEPTANCE_PENDING: TASK-006 kỹ thuật APPROVED; chờ BOSS xuất lại 3 clip có sẵn và xem/nghe, bảo toàn hơn 300 credit còn lại, không yêu cầu tạo Flow mới để test code. Chưa giao TASK-007. Bridge 004A hoãn, auto 30 phút chưa bật.`
+- **OPEN_ISSUES:** `TASK-007 từ phản hồi 3 clip thật: giọng Bắc tương đối đồng nhất theo Gemini, thoại cảnh 2 cụt, sản phẩm/tay/nền sai lệch. Tối giản prompt và lời, không thêm UI, không dùng credit còn lại để test code. Bridge 004A hoãn, auto 30 phút chưa bật.`
 - **BLOCKERS:** `NONE`
 - **COST_STATUS:** `0 VNĐ`
