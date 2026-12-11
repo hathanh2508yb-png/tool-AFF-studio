@@ -41,10 +41,15 @@ def _ensure_column(conn: sqlite3.Connection, table: str, col: str, definition: s
         conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {definition}")
 
 
-def init_db(db_path: Path = DB_PATH) -> None:
+def _resolve_db_path(db_path: Path | None) -> Path:
+    return db_path if db_path is not None else DB_PATH
+
+
+def init_db(db_path: Path | None = None) -> None:
     """Initialize SQLite WAL tables, migrate v2 columns safely, and seed default settings."""
-    db_path.parent.mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(db_path) as conn:
+    target_path = _resolve_db_path(db_path)
+    target_path.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(target_path) as conn:
         conn.execute("PRAGMA journal_mode=WAL;")
         conn.execute("PRAGMA foreign_keys=ON;")
         conn.executescript(
@@ -146,11 +151,12 @@ def init_db(db_path: Path = DB_PATH) -> None:
 
 
 @contextmanager
-def get_conn(db_path: Path = DB_PATH) -> Iterator[sqlite3.Connection]:
+def get_conn(db_path: Path | None = None) -> Iterator[sqlite3.Connection]:
     """Yield a SQLite connection configured with row_factory and foreign keys."""
-    if not db_path.exists():
-        init_db(db_path)
-    conn = sqlite3.connect(db_path)
+    target_path = _resolve_db_path(db_path)
+    if not target_path.exists():
+        init_db(target_path)
+    conn = sqlite3.connect(target_path)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys=ON;")
     try:
@@ -160,8 +166,9 @@ def get_conn(db_path: Path = DB_PATH) -> Iterator[sqlite3.Connection]:
         conn.close()
 
 
-def get_settings(db_path: Path = DB_PATH, mask_secrets: bool = False) -> dict[str, Any]:
-    with get_conn(db_path) as conn:
+def get_settings(db_path: Path | None = None, mask_secrets: bool = False) -> dict[str, Any]:
+    target_path = _resolve_db_path(db_path)
+    with get_conn(target_path) as conn:
         rows = conn.execute("SELECT key, value FROM settings").fetchall()
     result = dict(DEFAULT_SETTINGS)
     for row in rows:
@@ -184,8 +191,9 @@ def get_settings(db_path: Path = DB_PATH, mask_secrets: bool = False) -> dict[st
     return result
 
 
-def update_settings(updates: dict[str, Any], db_path: Path = DB_PATH) -> dict[str, Any]:
-    with get_conn(db_path) as conn:
+def update_settings(updates: dict[str, Any], db_path: Path | None = None) -> dict[str, Any]:
+    target_path = _resolve_db_path(db_path)
+    with get_conn(target_path) as conn:
         for key, value in updates.items():
             if key not in DEFAULT_SETTINGS:
                 continue
@@ -195,10 +203,11 @@ def update_settings(updates: dict[str, Any], db_path: Path = DB_PATH) -> dict[st
                 "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                 (key, json.dumps(value)),
             )
-    return get_settings(db_path, mask_secrets=True)
+    return get_settings(target_path, mask_secrets=True)
 
 
-def create_project(data: dict[str, Any], db_path: Path = DB_PATH) -> dict[str, Any]:
+def create_project(data: dict[str, Any], db_path: Path | None = None) -> dict[str, Any]:
+    target_path = _resolve_db_path(db_path)
     project_id = data.get("id") or uuid.uuid4().hex[:12]
     now = utc_now_iso()
     project_dir = DATA_DIR / "projects" / project_id
@@ -207,7 +216,7 @@ def create_project(data: dict[str, Any], db_path: Path = DB_PATH) -> dict[str, A
     (project_dir / "clips").mkdir(parents=True, exist_ok=True)
     (project_dir / "outputs").mkdir(parents=True, exist_ok=True)
 
-    with get_conn(db_path) as conn:
+    with get_conn(target_path) as conn:
         conn.execute(
             """
             INSERT INTO projects (
@@ -282,8 +291,8 @@ def _row_to_project(row: sqlite3.Row, scenes: list[dict[str, Any]]) -> dict[str,
     return d
 
 
-def list_projects(db_path: Path = DB_PATH) -> list[dict[str, Any]]:
-    with get_conn(db_path) as conn:
+def list_projects(db_path: Path | None = None) -> list[dict[str, Any]]:
+    with get_conn(_resolve_db_path(db_path)) as conn:
         rows = conn.execute("SELECT * FROM projects ORDER BY updated_at DESC").fetchall()
         out = []
         for r in rows:
@@ -295,8 +304,8 @@ def list_projects(db_path: Path = DB_PATH) -> list[dict[str, Any]]:
         return out
 
 
-def get_project(project_id: str, db_path: Path = DB_PATH) -> dict[str, Any] | None:
-    with get_conn(db_path) as conn:
+def get_project(project_id: str, db_path: Path | None = None) -> dict[str, Any] | None:
+    with get_conn(_resolve_db_path(db_path)) as conn:
         row = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
         if not row:
             return None
@@ -389,30 +398,31 @@ def _insert_scene_rows(conn: sqlite3.Connection, project_id: str, scenes: list[d
 
 
 def update_project(
-    project_id: str, updates: dict[str, Any], db_path: Path = DB_PATH
+    project_id: str, updates: dict[str, Any], db_path: Path | None = None
 ) -> dict[str, Any] | None:
+    target_path = _resolve_db_path(db_path)
     cols, vals = _build_project_update_clauses(updates)
     if not cols:
-        return get_project(project_id, db_path)
+        return get_project(project_id, target_path)
     cols.append("updated_at = ?")
     vals.append(utc_now_iso())
     vals.append(project_id)
 
-    with get_conn(db_path) as conn:
+    with get_conn(target_path) as conn:
         conn.execute(f"UPDATE projects SET {', '.join(cols)} WHERE id = ?", vals)
-    return get_project(project_id, db_path)
+    return get_project(project_id, target_path)
 
 
-def delete_project(project_id: str, db_path: Path = DB_PATH) -> bool:
-    with get_conn(db_path) as conn:
+def delete_project(project_id: str, db_path: Path | None = None) -> bool:
+    with get_conn(_resolve_db_path(db_path)) as conn:
         cur = conn.execute("DELETE FROM projects WHERE id = ?", (project_id,))
         return cur.rowcount > 0
 
 
 def replace_project_scenes(
-    project_id: str, scenes: list[dict[str, Any]], db_path: Path = DB_PATH
+    project_id: str, scenes: list[dict[str, Any]], db_path: Path | None = None
 ) -> list[dict[str, Any]]:
-    with get_conn(db_path) as conn:
+    with get_conn(_resolve_db_path(db_path)) as conn:
         conn.execute("DELETE FROM scenes WHERE project_id = ?", (project_id,))
         _insert_scene_rows(conn, project_id, scenes)
         conn.execute("UPDATE projects SET updated_at = ? WHERE id = ?", (utc_now_iso(), project_id))
@@ -427,12 +437,13 @@ def save_generated_plan_atomic(
     project_id: str,
     scenes: list[dict[str, Any]],
     project_updates: dict[str, Any],
-    db_path: Path = DB_PATH,
+    db_path: Path | None = None,
 ) -> dict[str, Any] | None:
     """Atomically replace/upsert project scenes AND update project metadata in a single SQLite transaction."""
+    target_path = _resolve_db_path(db_path)
     cols, vals = _build_project_update_clauses(project_updates)
     now = utc_now_iso()
-    with get_conn(db_path) as conn:
+    with get_conn(target_path) as conn:
         conn.execute("DELETE FROM scenes WHERE project_id = ?", (project_id,))
         _insert_scene_rows(conn, project_id, scenes)
         if cols:
@@ -442,16 +453,17 @@ def save_generated_plan_atomic(
             conn.execute(f"UPDATE projects SET {', '.join(cols)} WHERE id = ?", vals)
         else:
             conn.execute("UPDATE projects SET updated_at = ? WHERE id = ?", (now, project_id))
-    return get_project(project_id, db_path)
+    return get_project(project_id, target_path)
 
 
-def get_scene(scene_id: str, db_path: Path = DB_PATH) -> dict[str, Any] | None:
-    with get_conn(db_path) as conn:
+def get_scene(scene_id: str, db_path: Path | None = None) -> dict[str, Any] | None:
+    with get_conn(_resolve_db_path(db_path)) as conn:
         row = conn.execute("SELECT * FROM scenes WHERE id = ?", (scene_id,)).fetchone()
         return _row_to_scene(row) if row else None
 
 
-def update_scene(scene_id: str, updates: dict[str, Any], db_path: Path = DB_PATH) -> dict[str, Any] | None:
+def update_scene(scene_id: str, updates: dict[str, Any], db_path: Path | None = None) -> dict[str, Any] | None:
+    target_path = _resolve_db_path(db_path)
     allowed = {
         "role",
         "duration_sec",
@@ -479,9 +491,9 @@ def update_scene(scene_id: str, updates: dict[str, Any], db_path: Path = DB_PATH
             cols.append("clip_review_json = ?")
             vals.append(json.dumps(v or {}, ensure_ascii=False))
     if not cols:
-        return get_scene(scene_id, db_path)
+        return get_scene(scene_id, target_path)
     vals.append(scene_id)
-    with get_conn(db_path) as conn:
+    with get_conn(target_path) as conn:
         conn.execute(f"UPDATE scenes SET {', '.join(cols)} WHERE id = ?", vals)
         row = conn.execute("SELECT * FROM scenes WHERE id = ?", (scene_id,)).fetchone()
         if row:
@@ -500,12 +512,12 @@ def log_cost(
     cost_usd: float,
     usd_vnd_rate: int = 25500,
     scene_id: str = "",
-    db_path: Path = DB_PATH,
+    db_path: Path | None = None,
 ) -> dict[str, Any]:
     cost_vnd = round(cost_usd * usd_vnd_rate)
     log_id = uuid.uuid4().hex[:12]
     now = utc_now_iso()
-    with get_conn(db_path) as conn:
+    with get_conn(_resolve_db_path(db_path)) as conn:
         conn.execute(
             """
             INSERT INTO cost_logs (id, project_id, scene_id, step_type, provider, model_id, cost_usd, cost_vnd, created_at)
@@ -535,8 +547,8 @@ def log_cost(
     return {"id": log_id, "cost_usd": cost_usd, "cost_vnd": cost_vnd}
 
 
-def get_cost_summary(db_path: Path = DB_PATH) -> dict[str, Any]:
-    with get_conn(db_path) as conn:
+def get_cost_summary(db_path: Path | None = None) -> dict[str, Any]:
+    with get_conn(_resolve_db_path(db_path)) as conn:
         totals = conn.execute(
             "SELECT COALESCE(SUM(cost_usd), 0) AS total_usd, COALESCE(SUM(cost_vnd), 0) AS total_vnd, COUNT(*) AS calls FROM cost_logs"
         ).fetchone()

@@ -13,6 +13,8 @@ const state = {
   tiers: {},
   selectedTier: "google_flow_135k",
   pendingFiles: [],
+  isRendering: false,
+  previewMode: "final",
 };
 
 const $ = (id) => document.getElementById(id);
@@ -560,22 +562,102 @@ function hydrateProjectToUI(proj) {
     $("inpVoiceChoice").value = "keep_clip_audio";
   }
 
-  if (proj.output_video_url) {
-    $("finalVideoPlayer").src = `${proj.output_video_url}?t=${Date.now()}`;
-    $("emptyFinalPreview").classList.add("hidden");
-    $("btnDownloadFinal").href = proj.output_video_url;
-    $("btnDownloadFinal").classList.remove("hidden");
-    $("finalVideoInfo").textContent = `Đã chi API: ${fmtVnd(proj.actual_cost_vnd)}`;
-  } else {
-    $("finalVideoPlayer").removeAttribute("src");
-    $("emptyFinalPreview").classList.remove("hidden");
-    $("btnDownloadFinal").classList.add("hidden");
+  const bkBanner = $("backupProjectBanner");
+  if (bkBanner) {
+    const bkId = sc.last_backup_project_id || proj.backup_project_id || "";
+    const bkName = sc.last_backup_project_name || proj.backup_project_name || bkId;
+    if (bkId) {
+      bkBanner.innerHTML = `💾 <strong>Bản sao bảo toàn media cũ:</strong> <code>${bkName}</code> (${bkId}) <button type="button" class="btn btn-ghost small-btn" id="btnOpenBackupProj">↗ Mở bản sao giữ clip cũ</button>`;
+      bkBanner.classList.remove("hidden");
+      const openBtn = $("btnOpenBackupProj");
+      if (openBtn) {
+        openBtn.onclick = async () => {
+          try {
+            const bkProj = await api(`/api/projects/${bkId}`);
+            hydrateProjectToUI(bkProj);
+            if ($("projectSelector")) $("projectSelector").value = bkId;
+            showToast("Đã mở lại bản sao giữ clip cũ!");
+          } catch (err) {
+            showToast(err.message, 5000);
+          }
+        };
+      }
+    } else {
+      bkBanner.classList.add("hidden");
+      bkBanner.innerHTML = "";
+    }
   }
+
+  updatePreviewPlayer(proj, (state.previewMode === "draft" && proj.draft_video_url) ? "draft" : "final");
 
   renderScenesStep2();
   renderScenesStep3();
   runComplianceCheck();
   updateEstimates();
+}
+
+function updatePreviewPlayer(proj, preferMode = "final") {
+  const player = $("finalVideoPlayer");
+  const emptyBox = $("emptyFinalPreview");
+  const dlFinal = $("btnDownloadFinal");
+  const dlDraft = $("btnDownloadDraft");
+  const btnFinal = $("btnPreviewFinal");
+  const btnDraft = $("btnPreviewDraft");
+  const badge = $("previewModeBadge");
+  const info = $("finalVideoInfo");
+  if (!player || !emptyBox || !dlFinal) return;
+
+  const hasFinal = !!(proj && proj.output_video_url);
+  const hasDraft = !!(proj && proj.draft_video_url);
+  let active = null;
+  if (preferMode === "draft" && hasDraft) active = "draft";
+  else if (hasFinal && preferMode !== "draft") active = "final";
+  else if (hasDraft) active = "draft";
+  state.previewMode = active || "final";
+
+  if (btnFinal) btnFinal.classList.toggle("hidden", !(hasFinal && active === "draft"));
+  if (btnDraft) btnDraft.classList.toggle("hidden", !(hasDraft && active === "final"));
+  if (dlDraft) {
+    if (hasDraft) {
+      dlDraft.href = proj.draft_video_url;
+      dlDraft.classList.remove("hidden");
+    } else {
+      dlDraft.classList.add("hidden");
+    }
+  }
+  if (hasFinal) {
+    dlFinal.href = proj.output_video_url;
+    dlFinal.classList.remove("hidden");
+  } else {
+    dlFinal.classList.add("hidden");
+  }
+
+  if (active === "draft") {
+    player.src = `${proj.draft_video_url}?t=${Date.now()}`;
+    emptyBox.classList.add("hidden");
+    if (badge) {
+      badge.textContent = "BẢN NHÁP (chưa phải Final)";
+      badge.className = "badge badge-amber";
+    }
+    if (info && !info.textContent.includes("BẢN NHÁP")) {
+      info.textContent = hasFinal ? "Đang xem Bản nháp (Final chính thức vẫn bảo toàn)" : "Đang xem Bản nháp thử (chưa đạt chuẩn xuất Final)";
+    }
+  } else if (active === "final") {
+    player.src = `${proj.output_video_url}?t=${Date.now()}`;
+    emptyBox.classList.add("hidden");
+    if (badge) {
+      badge.textContent = "FINAL THƯƠNG MẠI ✓";
+      badge.className = "badge badge-green";
+    }
+    if (info) {
+      info.textContent = `Đã chi API: ${fmtVnd(proj.actual_cost_vnd)}`;
+    }
+  } else {
+    player.removeAttribute("src");
+    emptyBox.classList.remove("hidden");
+    if (badge) badge.classList.add("hidden");
+    if (info) info.textContent = "Chưa xuất video";
+  }
 }
 
 function renderScenesStep2() {
@@ -988,17 +1070,26 @@ async function init() {
     const btn = $("btnGeneratePlan");
     btn.disabled = true;
     btn.textContent = "Đang viết kịch bản & Prompt POV...";
+    const offlineOnly = Boolean($("chkPlanOfflineOnly") && $("chkPlanOfflineOnly").checked);
     try {
       const proj = await ensureProjectSaved();
       let planned;
       try {
-        planned = await api(`/api/projects/${proj.id}/generate-plan`, { method: "POST" });
+        planned = await api(`/api/projects/${proj.id}/generate-plan`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ offline_only: offlineOnly }),
+        });
       } catch (err) {
         if (err.status === 409 && (typeof confirm !== "function" || confirm(`${err.message}\n\nBạn có muốn hệ thống TỰ ĐỘNG SAO LƯU dự án cũ (giữ toàn bộ clip/ảnh) rồi tạo kịch bản mới không?`))) {
           planned = await api(`/api/projects/${proj.id}/generate-plan`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ allow_structural_reset: true, preserve_backup_project: true }),
+            body: JSON.stringify({
+              offline_only: offlineOnly,
+              allow_structural_reset: true,
+              preserve_backup_project: true,
+            }),
           });
         } else {
           throw err;
@@ -1009,7 +1100,7 @@ async function init() {
       switchStep(2);
       showToast(planned.backup_project_id
         ? `Đã tạo bản sao dự án cũ (${planned.backup_project_id}) và xuất Prompt mới!`
-        : "Đã xuất bộ Prompt POV chuẩn Google Flow!");
+        : (offlineOnly ? "Đã xuất bộ Prompt POV Offline 0đ!" : "Đã xuất bộ Prompt POV chuẩn Google Flow!"));
     } catch (err) {
       showToast(err.message, 6000);
     } finally {
@@ -1056,11 +1147,15 @@ async function init() {
   };
 
   const runRenderOrDraft = async (isDraft) => {
-    if (!state.project) return;
-    const btn = isDraft ? $("btnRenderDraft") : $("btnRenderFinal");
+    if (!state.project || state.isRendering) return;
+    const btnFinal = $("btnRenderFinal");
+    const btnDraft = $("btnRenderDraft");
+    const btn = isDraft ? btnDraft : btnFinal;
     if (!btn) return;
     const prevLabel = btn.textContent;
-    btn.disabled = true;
+    state.isRendering = true;
+    if (btnFinal) btnFinal.disabled = true;
+    if (btnDraft) btnDraft.disabled = true;
     btn.textContent = isDraft ? "Đang ghép bản nháp xem thử..." : "Đang ghép video 9:16 + âm thanh (0đ)...";
     try {
       const voiceOpt = $("inpVoiceChoice").value;
@@ -1078,7 +1173,9 @@ async function init() {
           is_draft: !!isDraft,
         }),
       });
+      state.previewMode = isDraft ? "draft" : "final";
       hydrateProjectToUI(updated);
+      updatePreviewPlayer(updated, isDraft ? "draft" : "final");
       refreshProjectList();
       const p = updated.final_probe || {};
       const ar = updated.audio_report || {};
@@ -1099,8 +1196,6 @@ async function init() {
         reportBox.textContent = `${prefix}🔊 ${voStatus} • Âm lượng trung bình: ${ar.final_mean_db ?? "?"} dB (${p.video_frames ?? "?"} frames)${warns}`;
       }
       if (isDraft && updated.draft_video_url) {
-        $("finalVideoPlayer").src = `${updated.draft_video_url}?t=${Date.now()}`;
-        $("emptyFinalPreview").classList.add("hidden");
         $("finalVideoInfo").textContent = `BẢN NHÁP • ${p.width}×${p.height} • ${p.duration}s (Final chính thức vẫn bảo toàn)`;
         showToast("Đã ghép xong bản nháp xem thử (chưa ghi đè Final)!");
       } else {
@@ -1110,7 +1205,9 @@ async function init() {
     } catch (err) {
       showToast(err.message, 6000);
     } finally {
-      btn.disabled = false;
+      state.isRendering = false;
+      if (btnFinal) btnFinal.disabled = false;
+      if (btnDraft) btnDraft.disabled = false;
       btn.textContent = prevLabel;
     }
   };
@@ -1118,6 +1215,12 @@ async function init() {
   $("btnRenderFinal").onclick = () => runRenderOrDraft(false);
   if ($("btnRenderDraft")) {
     $("btnRenderDraft").onclick = () => runRenderOrDraft(true);
+  }
+  if ($("btnPreviewFinal")) {
+    $("btnPreviewFinal").onclick = () => state.project && updatePreviewPlayer(state.project, "final");
+  }
+  if ($("btnPreviewDraft")) {
+    $("btnPreviewDraft").onclick = () => state.project && updatePreviewPlayer(state.project, "draft");
   }
 
   $("chkSafeZone").onchange = (e) => {

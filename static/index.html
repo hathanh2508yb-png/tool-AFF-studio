@@ -225,7 +225,13 @@
       </div>
 
       <div class="footer-bar">
-        <div class="muted" id="step1Status">Chế độ POV Cầm Tay (không lộ mặt) — Sẵn sàng xuất bộ Prompt chuẩn Google Flow &amp; Runware.</div>
+        <div>
+          <div class="muted" id="step1Status">Chế độ POV Cầm Tay (không lộ mặt) — Sẵn sàng xuất bộ Prompt chuẩn Google Flow &amp; Runware.</div>
+          <label class="checkbox-row small mt-4">
+            <input type="checkbox" id="chkPlanOfflineOnly" checked />
+            <span>Tạo Offline 0đ (không gọi Gemini mạng, kể cả khi đã lưu API key)</span>
+          </label>
+        </div>
         <button class="btn btn-primary btn-lg" id="btnGeneratePlan">✨ Tạo Kịch Bản &amp; Xuất Bộ Prompt POV →</button>
       </div>
     </section>
@@ -269,6 +275,7 @@
           </div>
         </div>
         <div id="continuityGuideBanner" class="compliance-box hidden mb-12"></div>
+        <div id="backupProjectBanner" class="compliance-box hidden mb-12"></div>
         <div class="scenes-grid" id="scenesStep2"></div>
       </div>
     </section>
@@ -381,9 +388,17 @@
             </div>
           </div>
 
-          <div class="row-between mt-12">
-            <span class="muted" id="finalVideoInfo">Chưa xuất video</span>
-            <a class="btn btn-primary hidden" id="btnDownloadFinal" download="tiktok_affiliate_9_16.mp4">⬇ Tải MP4 về máy</a>
+          <div class="row-between mt-12" style="flex-wrap:wrap;gap:8px;">
+            <div>
+              <span class="badge hidden" id="previewModeBadge"></span>
+              <span class="muted" id="finalVideoInfo">Chưa xuất video</span>
+            </div>
+            <div class="row-gap" style="flex-wrap:wrap;">
+              <button class="btn btn-ghost small-btn hidden" id="btnPreviewFinal" type="button">Xem Final</button>
+              <button class="btn btn-ghost small-btn hidden" id="btnPreviewDraft" type="button">Xem Bản Nháp</button>
+              <a class="btn btn-secondary hidden" id="btnDownloadDraft" download="draft_preview_9_16.mp4">⬇ Tải Bản Nháp (.mp4)</a>
+              <a class="btn btn-primary hidden" id="btnDownloadFinal" download="tiktok_affiliate_9_16.mp4">⬇ Tải FINAL (.mp4)</a>
+            </div>
           </div>
         </div>
       </div>

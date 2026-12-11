@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import shutil
+import threading
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -1068,9 +1069,11 @@ async def api_generate_plan(
         ) from exc
 
     backup_project_id = ""
+    backup_project_name = ""
     if structural_conflicts and req.allow_structural_reset and req.preserve_backup_project:
         backup = _clone_project_with_media(project_id, suffix="Bản sao giữ clip cũ")
         backup_project_id = backup["id"]
+        backup_project_name = str(backup.get("name") or "")
 
     norm_cont = plan.get("continuity_profile") or normalize_continuity_profile(
         proj.get("continuity_profile"),
@@ -1191,6 +1194,12 @@ async def api_generate_plan(
     elif prior_script.get("clip_voice_mismatch_warning") and preserved_clip_count:
         new_script["clip_voice_mismatch_warning"] = prior_script["clip_voice_mismatch_warning"]
 
+    effective_backup_id = backup_project_id or str(prior_script.get("last_backup_project_id") or "")
+    effective_backup_name = backup_project_name or str(prior_script.get("last_backup_project_name") or "")
+    if effective_backup_id:
+        new_script["last_backup_project_id"] = effective_backup_id
+        new_script["last_backup_project_name"] = effective_backup_name
+
     project_updates = {
         "continuity_profile": norm_cont,
         "script": new_script,
@@ -1210,6 +1219,7 @@ async def api_generate_plan(
     serialized = _serialize_project(updated)
     if backup_project_id:
         serialized["backup_project_id"] = backup_project_id
+        serialized["backup_project_name"] = backup_project_name
     return serialized
 
 
@@ -1626,8 +1636,28 @@ async def api_generate_scene_video(project_id: str, scene_id: str) -> dict[str, 
     return _serialize_project(db.get_project(project_id))
 
 
+_ACTIVE_RENDER_LOCK = threading.Lock()
+_ACTIVE_RENDER_PROJECTS: set[str] = set()
+
+
 @app.post("/api/projects/{project_id}/render-final")
 async def api_render_final(project_id: str, req: RenderFinalRequest) -> dict[str, Any]:
+    with _ACTIVE_RENDER_LOCK:
+        if project_id in _ACTIVE_RENDER_PROJECTS:
+            raise HTTPException(
+                status_code=409,
+                detail="Dự án này đang ghép video (Bản nháp hoặc Final). Vui lòng đợi hoàn tất trước khi bấm lại.",
+            )
+        _ACTIVE_RENDER_PROJECTS.add(project_id)
+
+    try:
+        return await _render_final_impl(project_id, req)
+    finally:
+        with _ACTIVE_RENDER_LOCK:
+            _ACTIVE_RENDER_PROJECTS.discard(project_id)
+
+
+async def _render_final_impl(project_id: str, req: RenderFinalRequest) -> dict[str, Any]:
     proj = db.get_project(project_id)
     if not proj:
         raise HTTPException(status_code=404, detail="Không tìm thấy dự án.")
@@ -1691,10 +1721,12 @@ async def api_render_final(project_id: str, req: RenderFinalRequest) -> dict[str
     out_dir.mkdir(parents=True, exist_ok=True)
     final_mp4 = out_dir / ("draft_preview_9_16.mp4" if req.is_draft else "final_tiktok_9_16.mp4")
     thumb_jpg = out_dir / ("draft_thumbnail.jpg" if req.is_draft else "thumbnail.jpg")
-    staging_mp4 = out_dir / "_staging_final_tiktok_9_16.mp4"
-    staging_thumb = out_dir / "_staging_thumbnail.jpg"
-    staging_vo = out_dir / "_staging_voiceover.mp3"
-    staging_pack_dir = out_dir / "_staging_pack"
+    staging_dir = out_dir / f"_staging_{uuid.uuid4().hex[:8]}"
+    staging_dir.mkdir(parents=True, exist_ok=True)
+    staging_mp4 = staging_dir / "final_tiktok_9_16.mp4"
+    staging_thumb = staging_dir / "thumbnail.jpg"
+    staging_vo = staging_dir / "voiceover.mp3"
+    staging_pack_dir = staging_dir / "pack"
 
     keep_clip_audio = req.keep_clip_audio if req.keep_clip_audio is not None else (req.voice_option == "keep_clip_audio")
     vo_path: Path | None = None
@@ -1818,6 +1850,7 @@ async def api_render_final(project_id: str, req: RenderFinalRequest) -> dict[str
         for leftover in (staging_mp4, staging_thumb, staging_vo):
             leftover.unlink(missing_ok=True)
         shutil.rmtree(staging_pack_dir, ignore_errors=True)
+        shutil.rmtree(staging_dir, ignore_errors=True)
 
 
 @app.get("/api/stock/search")
