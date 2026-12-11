@@ -913,7 +913,7 @@ def api_export_flow_pack(project_id: str):
         f"- Tỉ lệ kích thước: {cont_profile.get('dimensions_scale') or 'chưa xác minh (bám Ảnh gốc #1)'}",
         f"- Tay / móng / tay áo: {cont_profile.get('hand_style') or 'chưa xác minh (giữ đồng nhất xuyên suốt)'}",
         "- Link Google Flow: https://labs.google/fx/tools/flow",
-        "- LƯU Ý KIỂM NGHE GIỌNG: Khóa giọng trong prompt không đảm bảo Google Flow đọc đúng 100% ở mọi lần tạo; hãy nghe thử từng clip ở Bước 3 trước khi ghép (có thể tạo lại cảnh lệch giọng hoặc đổi sang TTS thống nhất ở Bước 4).",
+        "- LƯU Ý KIỂM NGHE & ĐỒNG NHẤT: Khóa giọng và ảnh tham chiếu trong prompt không đảm bảo Google Flow đọc đúng 100%; ở chế độ Ingredients giữ Ảnh gốc #1 cả 3 cảnh (Cảnh 2–3 có thể gắn thêm ảnh tách khung cuối làm nguyên liệu hình ảnh, không gọi là Start Frame).",
         "",
         "=== DANH SÁCH TÀI NGUYÊN THAM CHIẾU (INGREDIENTS) ===",
     ]
@@ -1268,6 +1268,7 @@ def api_update_scene(project_id: str, scene_id: str, req: SceneUpdateRequest) ->
             require_continuity_lock=req_cont,
             use_voice_ref_tag=bool(cont_profile.get("voice_ref_effective")),
             expected_voice_ref_name=str(cont_profile.get("voice_ref_name") or ""),
+            clip_duration_sec=float(sc.get("duration_sec") or proj.get("clip_duration_sec") or 8),
         )
         if not chk["ok"]:
             raise HTTPException(status_code=400, detail=" ".join(chk["errors"]))
@@ -1293,6 +1294,7 @@ def api_update_scene(project_id: str, scene_id: str, req: SceneUpdateRequest) ->
                 fresh_scenes,
                 has_speech=has_speech,
                 clip_duration_sec=int(fresh_proj.get("clip_duration_sec") or 8),
+                voice_style=active_key,
             )
             if has_speech:
                 script["voiceover_vi"] = " ".join(

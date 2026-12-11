@@ -198,15 +198,19 @@ def test_2_male_north_asmr_no_speech_and_legacy_preservation(tmp_path: Path) -> 
 
 
 def test_3_long_prices_and_speech_duration_estimate_warnings() -> None:
+    """TASK-007 (updating TASK-003 semantics): offline planner proactively selects concise complete lines & cart CTA when prices are too long for clip duration, while estimate_speech_duration_vi still conservatively flags overlong text/numbers."""
+    from app.intelligence import _extract_dialogue_line, estimate_speech_duration_vi
+
     assert format_price_spoken_vi(950) == "950 đồng"
     assert format_price_spoken_vi(129000) == "129 nghìn đồng"
     assert format_price_spoken_vi(129500) == "129 nghìn 500 đồng"
     assert format_price_spoken_vi(1_500_000) == "1 triệu 500 nghìn đồng"
     assert format_price_spoken_vi(12_450_500) == "12 triệu 450 nghìn 500 đồng"
 
+    # Proactive concise selection on 4s clip: picks clean complete short lines & switches 12_450_500 price to cart CTA without distorting price
     long_plan = generate_offline_plan(
         product_name="Combo Máy Xay Cầm Tay Đa Năng Công Suất Lớn Kèm Cối Thủy Tinh Cao Cấp",
-        brand_name="GiaDungChinhHang",
+        brand_name="GiaDungViet",
         price_vnd=12_450_500,
         props_text="xay nhuyễn nhanh, lưỡi dao sáu cánh dày dặn tháo rời vệ sinh rất tiện lợi trong căn bếp nhỏ",
         deal_text="",
@@ -219,11 +223,25 @@ def test_3_long_prices_and_speech_duration_estimate_warnings() -> None:
         scene_count=3,
         clip_duration_sec=4,
     )
-    assert long_plan["speech_warnings"], "Expected duration estimate warning for long spoken text on 4s clip"
-    assert all("ước tính" in w.lower() for w in long_plan["speech_warnings"])
+    assert long_plan["speech_warnings"] == []
     assert all(est["is_audio_measurement"] is False for est in long_plan["scene_speech_estimates"])
-    # Verify dialogue still keeps full product name and price without truncation
-    assert "12 triệu 450 nghìn 500 đồng" in long_plan["voiceover_vi"]
+    assert all(not est["is_over_estimate"] for est in long_plan["scene_speech_estimates"])
+    for sc in long_plan["scenes"]:
+        line = _extract_dialogue_line(sc["prompt_flow"])
+        assert line and not line.endswith("…")
+    assert "giỏ" in _extract_dialogue_line(long_plan["scenes"][2]["prompt_flow"]).lower()
+    assert "12.5" not in long_plan["voiceover_vi"]
+
+    # Direct conservative duration estimator counts numbers, acronyms, and warns on overlong lines
+    overlong_est = estimate_speech_duration_vi(
+        "Thỏi 3CE Hazy Lip Clay 246 nghìn đồng này có chất kem bùn mịn lì như nhung, tán nhẹ lên màu chuẩn không lộ rãnh môi ạ.",
+        target_duration_sec=8,
+        scene_label="Cảnh 2",
+    )
+    assert overlong_est["is_over_estimate"] is True
+    assert overlong_est["is_audio_measurement"] is False
+    assert overlong_est["spoken_units"] > overlong_est["recommended_max_units"]
+    assert "ước tính" in overlong_est["warning"].lower()
 
 
 def test_4_gemini_mock_enforces_missing_locks_and_fallbacks_on_contradictions() -> None:

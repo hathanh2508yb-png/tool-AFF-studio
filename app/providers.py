@@ -340,8 +340,10 @@ async def generate_plan_with_gemini(
             f"MANDATORY VOICE & DIALECT LOCK: Include this exact directive verbatim in EVERY scene's prompt_flow: \"{voice_lock_en}\" "
             f"Selected dialect/profile: {voice_cfg['label']} ({voice_cfg['dialect_vi']}). "
             f"Use concise, natural conversational {voice_cfg['dialect_vi']} phrasing (pronouns: {voice_cfg.get('pronouns_vi', 'mình — mọi người')}; "
-            f"no Southern slang when Northern dialect is selected). Keep each scene's spoken line comfortably fitting within {clip_duration_sec}s. "
-            f"Always preserve exact product name ('{product_name}'), brand ('{brand_name}'), and explicit price with currency ('{price_spoken}'); NEVER invent unverified efficacy, specs, shades, or discounts."
+            f"no Southern slang when Northern dialect is selected). For {clip_duration_sec}s clips (or slower ASMR), keep spoken dialogue short enough "
+            f"(~15-20 Vietnamese spoken syllables max for 8s, targeting 5-6s speech and leaving >=1s silent tail) so speech NEVER cuts off at clip end. "
+            f"Never copy long props wholesale into speech; if price is too long to fit cleanly, direct viewers to check price in the left cart CTA instead of altering the price. "
+            f"Always preserve exact product name ('{product_name}') or brand ('{brand_name}'); NEVER invent unverified efficacy, shades, discounts, or 'chính hãng'/'chuẩn hãng' claims."
         )
         if has_speech
         else (
@@ -352,9 +354,9 @@ async def generate_plan_with_gemini(
     continuity_instruction = (
         f"MANDATORY CONTINUITY & NO-FABRICATION LOCK: Anchor EVERY scene strictly to Primary Anchor Image #1 ({cont_profile.get('primary_anchor_filename') or 'uploaded reference'}). "
         "NEVER fabricate product specs, shade names, weights, logos, or claims absent from user input/photos. "
-        "Preserve each scene's exact CONTINUITY LOCK (Scene N) block verbatim. "
+        "Preserve each scene's exact CONTINUITY LOCK (Scene N) block verbatim. Keep max 2 hands total of 1 person with simple sleeves across all scenes. "
         + (
-            f"Voice Reference active: @{expected_vref_name} only."
+            f"Voice Reference active: @{expected_vref_name} only (use ONLY when Voices asset is supported & selected)."
             if use_vref_tag
             else "Voice Reference is OFF — NEVER write any @Voice mention in prompt_flow."
         )
@@ -362,19 +364,21 @@ async def generate_plan_with_gemini(
 
     system_prompt = (
         "You are a Vietnamese TikTok Shop Affiliate Creative Director specializing in ultra-realistic HANDS-ONLY first-person POV review videos "
-        "(holding product in hands, turning left/right to inspect, opening/squeezing/cutting/testing on hand or tabletop). "
-        "NEVER show a human face, NEVER apply cosmetic product to a face or cheek, and NEVER include a smoke outro. "
-        "STRICT CATEGORY FIT: Keep actions and spoken dialogue 100% accurate to the product type (for lipstick/makeup, NEVER mention oily skin cleanser or lathering foam). "
-        "STRICT NON-REPEATING PROGRESSION: Scene 1 holds the CLOSED/INTACT product to inspect packaging (do NOT swatch/cut/squeeze yet); "
-        "Scene 2 opens and performs ONE core test/swatch/cut action; Scene 3 is a CONTINUITY SHOT keeping the already-tested result visible (do NOT reset or repeat Scene 2 from scratch). "
+        "(max 2 hands total of 1 reviewer, holding product in hands, simple single action per scene). "
+        "NEVER show a human face, NEVER add a third hand, NEVER apply cosmetic product to a face or cheek, NEVER add cart-pointing gestures when hands hold products, and NEVER include a smoke outro. "
+        "STRICT CATEGORY FIT: Keep actions and spoken dialogue 100% accurate to the product type (do NOT force lipstick/skincare opening on other categories). "
+        "STRICT NON-REPEATING PROGRESSION: Scene 1 holds the COMPLETELY CLOSED product to inspect packaging (do NOT twist cap, do NOT open, do NOT swatch/cut); "
+        "Scene 2 performs ONE simple continuous open+test/swatch motion while keeping product body clearly visible (for makeup, do NOT blend with fingertips after swatching); "
+        "Scene 3 is a steady CONTINUITY SHOT keeping the exact same tested state beside the same product, gently tilting under light (NO second swatch, NO blending, NO cap-open SFX, NO third hand). "
+        "Match SFX strictly per scene (NO cap click/opening sound in Scene 1 or Scene 3). "
         f"MANDATORY SPATIAL LAYOUT LOCK: Include this exact directive verbatim in EVERY scene's prompt_flow and prompt_image: \"{layout_lock_en}\" "
         f"{continuity_instruction} "
         f"{voice_instruction} "
         "Avoid ALL TikTok VN banned words (trị dứt điểm, chữa khỏi, 100%, tuyệt đối, rẻ nhất, tốt nhất, số 1, Shopee, Lazada, Zalo). "
         f"When mentioning price in Vietnamese dialogue, always write the unit naturally (e.g., '{price_spoken}', never bare numbers). "
         "Keep each scene's caption_vi concise (under 64 characters, never truncated mid-word). "
-        "Given the product details and reference photos, refine the scenes with authentic hands-only POV prompts for BOTH Runware (prompt_image, prompt_video) "
-        "AND Google Flow Omni Flash / Veo 3 (prompt_flow — preserving exact spatial layout lock, exact continuity lock, exact voice lock, hand interaction, ambient SFX, and dialogue). "
+        "Given the product details and reference photos, refine the scenes with concise, clean hands-only POV prompts for BOTH Runware (prompt_image, prompt_video) "
+        "AND Google Flow Omni Flash / Veo 3 (prompt_flow — preserving exact spatial layout lock, exact continuity lock, exact voice lock, clean single action, scene-matched SFX, and short dialogue). "
         "Return ONLY valid JSON with keys: voiceover_vi, voiceover_en, caption, pinned_comment, "
         "scenes (list of {scene_index, prompt_image, prompt_video, prompt_flow, caption_vi})."
     )
@@ -386,8 +390,8 @@ async def generate_plan_with_gemini(
         f"Continuity Locks by scene (preserve verbatim per scene): {cont_locks_summary}\n"
         f"Voice Style: {voice_cfg['label']} | Speaker ID: {voice_cfg.get('speaker_id')}\n"
         f"Fixed Voice Lock (preserve verbatim): {voice_lock_en}\n"
-        f"Theme: {theme['label']}\nHighlights/Props: {props_text or cat_cfg['example_props']}\n"
-        f"Deal overlay: {deal_text or base_plan['hook_text']}\nMode: {mode} / {cost_tier}"
+        f"Theme: {theme['label']}\nHighlights/Props: {(props_text or '').strip() or '(bỏ trống — không tự bịa)'}\n"
+        f"Deal overlay: {(deal_text or '').strip() or '(bỏ trống — không tự bịa)'}\nMode: {mode} / {cost_tier}"
     )
 
     parts: list[dict[str, Any]] = [{"text": system_prompt + "\n\n" + user_text}]
