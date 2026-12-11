@@ -216,15 +216,16 @@ def test_end_to_end_audio_loudness_smoke_and_clip_audio(tmp_path: Path) -> None:
     bgm_levels = detect_audio_levels(bgms["soft_tvc"])
     assert bgm_levels["mean_volume_db"] is not None and bgm_levels["mean_volume_db"] > -20.0
 
-    vo_path = tmp_path / "vo.mp3"
-    tts_res = asyncio.run(
-        synthesize_voiceover_edge_tts(
-            "Để mà tìm được món ngon đúng điệu thế này thì xem kỹ đoạn cắt đôi kéo sợi mochi nha!",
-            "vi-VN-HoaiMyNeural",
-            vo_path,
-        )
+    # Local offline synthesized speech-envelope fixture so test_pipeline runs 100% offline
+    vo_path = tmp_path / "vo.wav"
+    run_ffmpeg(
+        [
+            "-f", "lavfi", "-t", "10.0",
+            "-i", "sine=frequency=220:sample_rate=44100",
+            "-af", "volume=1.0",
+            str(vo_path),
+        ]
     )
-    assert tts_res["ok"] is True
     assert vo_path.exists() and vo_path.stat().st_size > 2000
 
     final_mp4 = tmp_path / "final_output.mp4"

@@ -40,7 +40,9 @@ from app.video_engine import (
     create_smoke_brand_outro,
     ensure_default_bgm,
     extract_last_frame,
+    inspect_media_exact,
     normalize_and_upscale_clip,
+    probe_audio_duration,
     probe_video_info,
     stitch_final_video,
     write_srt_and_posting_pack,
@@ -167,6 +169,7 @@ class RenderFinalRequest(BaseModel):
     bgm_choice: str = "soft_tvc"  # soft_tvc | upbeat_deal | none | custom
     anti_duplicate: bool = False
     keep_clip_audio: bool | None = None
+    burn_captions: bool = True
 
 
 def _project_dir(project_id: str) -> Path:
@@ -518,10 +521,15 @@ async def api_upload_scene_video(
     raw_dest.parent.mkdir(parents=True, exist_ok=True)
     raw_dest.write_bytes(await file.read())
 
-    raw_info = probe_video_info(raw_dest)
-    target_dur = max(float(sc["duration_sec"] or 8.0), float(raw_info.get("duration") or 8.0))
+    raw_info = inspect_media_exact(raw_dest)
+    if not raw_info.get("decodable") or not raw_info.get("has_video"):
+        raw_dest.unlink(missing_ok=True)
+        raise HTTPException(
+            status_code=400,
+            detail=f"File video tải lên cho Cảnh {sc['scene_index']} bị lỗi không thể giải mã. Vui lòng chọn clip MP4/MOV hợp lệ.",
+        )
     norm_dest = _project_dir(project_id) / "clips" / f"scene_{sc['scene_index']}.mp4"
-    normalize_and_upscale_clip(raw_dest, norm_dest, max_duration=min(15.0, target_dur), keep_audio=True)
+    normalize_and_upscale_clip(raw_dest, norm_dest, max_duration=None, keep_audio=True)
     db.update_scene(
         scene_id,
         {
@@ -751,80 +759,168 @@ async def api_render_final(project_id: str, req: RenderFinalRequest) -> dict[str
     if not proj:
         raise HTTPException(status_code=404, detail="Không tìm thấy dự án.")
 
-    ready_scenes = [s for s in proj["scenes"] if s.get("video_path") and Path(s["video_path"]).exists()]
-    if not ready_scenes:
-        raise HTTPException(status_code=400, detail="Chưa có cảnh video nào được render hoặc nạp vào.")
+    is_flow_exact = (proj.get("mode") == "google_flow_135k" or proj.get("cost_tier") == "google_flow_135k")
+    all_scenes = sorted(proj.get("scenes") or [], key=lambda s: int(s["scene_index"]))
+
+    if is_flow_exact:
+        expected_count = max(1, int(proj.get("scene_count") or len(all_scenes) or 3))
+        indices = [int(s["scene_index"]) for s in all_scenes]
+        expected_indices = list(range(1, expected_count + 1))
+        if len(indices) != expected_count or indices != expected_indices:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"Cấu trúc cảnh không khớp hoặc bị trùng chỉ số (cần đúng {expected_indices}, hiện có {indices}). "
+                    f"Vui lòng tạo lại kịch bản cho đủ {expected_count} cảnh."
+                ),
+            )
+        missing_labels = [
+            f"Cảnh {int(s['scene_index'])}"
+            for s in all_scenes
+            if not s.get("video_path") or not Path(str(s["video_path"])).is_file()
+        ]
+        if missing_labels:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Chưa đủ clip cho toàn bộ cảnh: thiếu {', '.join(missing_labels)}. Cần nạp đủ {expected_count}/{expected_count} cảnh trước khi xuất video.",
+            )
+        selected_scenes = all_scenes
+        target_durations = [
+            float(s.get("duration_sec") or proj.get("clip_duration_sec") or 8.0) for s in selected_scenes
+        ]
+    else:
+        selected_scenes = [s for s in all_scenes if s.get("video_path") and Path(str(s["video_path"])).is_file()]
+        if not selected_scenes:
+            raise HTTPException(status_code=400, detail="Chưa có cảnh video nào được render hoặc nạp vào.")
+        target_durations = [float(s.get("duration_sec") or proj.get("clip_duration_sec") or 8.0) for s in selected_scenes]
 
     out_dir = _project_dir(project_id) / "outputs"
     out_dir.mkdir(parents=True, exist_ok=True)
     final_mp4 = out_dir / "final_tiktok_9_16.mp4"
     thumb_jpg = out_dir / "thumbnail.jpg"
+    staging_mp4 = out_dir / "_staging_final_tiktok_9_16.mp4"
+    staging_thumb = out_dir / "_staging_thumbnail.jpg"
+    staging_vo = out_dir / "_staging_voiceover.mp3"
+    staging_pack_dir = out_dir / "_staging_pack"
 
     keep_clip_audio = req.keep_clip_audio if req.keep_clip_audio is not None else (req.voice_option == "keep_clip_audio")
     vo_path: Path | None = None
     tts_res: dict[str, Any] = {"ok": False, "bytes": 0, "reason": "kept_clip_audio" if keep_clip_audio else "voice_disabled"}
 
-    if not keep_clip_audio and req.voice_option != "none":
-        script_data = proj.get("script") or {}
-        vo_text = req.voice_text.strip() or (
-            script_data.get("voiceover_en", "")
-            if req.voice_option.startswith("en-")
-            else script_data.get("voiceover_vi", "")
+    try:
+        if not keep_clip_audio and req.voice_option != "none":
+            script_data = proj.get("script") or {}
+            vo_text = req.voice_text.strip() or (
+                script_data.get("voiceover_en", "")
+                if req.voice_option.startswith("en-")
+                else script_data.get("voiceover_vi", "")
+            )
+            if not vo_text.strip():
+                raise HTTPException(status_code=400, detail="Chưa có lời thoại TTS. Hãy nhập lời thoại hoặc chuyển sang giữ âm thanh gốc / tắt giọng đọc.")
+            tts_res = await synthesize_voiceover_edge_tts(vo_text, req.voice_option, staging_vo)
+            if not tts_res.get("ok") or not staging_vo.is_file() or staging_vo.stat().st_size <= 0:
+                raise HTTPException(
+                    status_code=502,
+                    detail=f"Tạo giọng đọc TTS thất bại ({tts_res.get('reason', 'lỗi không xác định')}). Đã dừng xuất video để tránh báo thành công giả.",
+                )
+            vo_path = staging_vo
+            if is_flow_exact:
+                tts_dur = probe_audio_duration(staging_vo)
+                expected_total_sec = sum(target_durations)
+                if tts_dur > expected_total_sec + 0.05:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=(
+                            f"Giọng đọc TTS dài {tts_dur:.2f}s vượt quá tổng timeline video {expected_total_sec:.2f}s. "
+                            f"Hệ thống không tự cắt cụt lời nói; vui lòng rút ngắn kịch bản lời thoại."
+                        ),
+                    )
+
+        bgms = ensure_default_bgm()
+        bgm_path: Path | None = None
+        if req.bgm_choice == "none":
+            bgm_path = None
+        elif req.bgm_choice == "custom":
+            custom_matches = list((_project_dir(project_id) / "inputs").glob("custom_bgm.*"))
+            if not custom_matches:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Bạn đã chọn nhạc MP3 riêng nhưng chưa tải file nhạc lên. Hãy tải MP3 hoặc chọn nhạc có sẵn / Tắt nhạc nền.",
+                )
+            bgm_path = custom_matches[0]
+        elif req.bgm_choice in bgms:
+            bgm_path = bgms[req.bgm_choice]
+        else:
+            raise HTTPException(status_code=400, detail=f"Tùy chọn nhạc nền không hợp lệ: {req.bgm_choice}")
+
+        seg_paths = [Path(str(s["video_path"])) for s in selected_scenes]
+        seg_labels = [f"Cảnh {int(s['scene_index'])}" for s in selected_scenes]
+        seg_captions = [s.get("caption_vi", "") for s in selected_scenes]
+
+        info = stitch_final_video(
+            segment_paths=seg_paths,
+            segment_captions=seg_captions,
+            output_mp4=staging_mp4,
+            thumbnail_jpg=staging_thumb,
+            bgm_path=bgm_path,
+            voiceover_path=vo_path,
+            anti_duplicate=req.anti_duplicate,
+            crossfade_sec=0.0 if is_flow_exact else 0.35,
+            keep_clip_audio=keep_clip_audio,
+            segment_target_durations=target_durations if is_flow_exact else None,
+            scene_labels=seg_labels,
+            exact_timeline=is_flow_exact,
+            render_overlays=req.burn_captions,
         )
-        candidate_vo = out_dir / "voiceover.mp3"
-        tts_res = await synthesize_voiceover_edge_tts(vo_text, req.voice_option, candidate_vo)
-        if tts_res.get("ok"):
-            vo_path = candidate_vo
 
-    bgms = ensure_default_bgm()
-    bgm_path: Path | None = None
-    if req.bgm_choice == "custom":
-        custom_matches = list((_project_dir(project_id) / "inputs").glob("custom_bgm.*"))
-        bgm_path = custom_matches[0] if custom_matches else bgms["soft_tvc"]
-    elif req.bgm_choice in bgms:
-        bgm_path = bgms[req.bgm_choice]
+        staging_pack_dir.mkdir(parents=True, exist_ok=True)
+        srt_durations = info.get("timeline_durations") or target_durations
+        staging_srt, staging_pack_txt = write_srt_and_posting_pack(
+            output_dir=staging_pack_dir,
+            captions=seg_captions if req.burn_captions else ["" for _ in seg_captions],
+            durations=srt_durations,
+            posting_pack=proj.get("posting_pack") or {},
+            max_duration_sec=info.get("expected_duration_sec"),
+        )
 
-    seg_paths = [Path(s["video_path"]) for s in ready_scenes]
-    seg_captions = [s.get("caption_vi", "") for s in ready_scenes]
-    seg_durations = [probe_video_info(p)["duration"] for p in seg_paths]
+        shutil.move(str(staging_mp4), str(final_mp4))
+        shutil.move(str(staging_thumb), str(thumb_jpg))
+        shutil.move(str(staging_srt), str(out_dir / "subtitles.srt"))
+        shutil.move(str(staging_pack_txt), str(out_dir / "posting_pack.txt"))
+        if vo_path is not None and staging_vo.is_file():
+            shutil.move(str(staging_vo), str(out_dir / "voiceover.mp3"))
 
-    info = stitch_final_video(
-        segment_paths=seg_paths,
-        segment_captions=seg_captions,
-        output_mp4=final_mp4,
-        thumbnail_jpg=thumb_jpg,
-        bgm_path=bgm_path,
-        voiceover_path=vo_path,
-        anti_duplicate=req.anti_duplicate,
-        keep_clip_audio=keep_clip_audio,
-    )
-
-    write_srt_and_posting_pack(
-        output_dir=out_dir,
-        captions=seg_captions,
-        durations=seg_durations,
-        posting_pack=proj.get("posting_pack") or {},
-    )
-
-    updated = db.update_project(
-        project_id,
-        {
-            "output_video_path": str(final_mp4),
-            "thumbnail_path": str(thumb_jpg),
-            "status": "completed",
-        },
-    )
-    serialized = _serialize_project(updated)
-    serialized["final_probe"] = info
-    serialized["audio_report"] = {
-        "keep_clip_audio": keep_clip_audio,
-        "voiceover_ok": bool(tts_res.get("ok")),
-        "voiceover_bytes": int(tts_res.get("bytes", 0)),
-        "voiceover_reason": tts_res.get("reason", ""),
-        "final_mean_db": info.get("mean_volume_db"),
-        "final_max_db": info.get("max_volume_db"),
-    }
-    return serialized
+        updated = db.update_project(
+            project_id,
+            {
+                "output_video_path": str(final_mp4),
+                "thumbnail_path": str(thumb_jpg),
+                "status": "completed",
+            },
+        )
+        serialized = _serialize_project(updated)
+        serialized["final_probe"] = info
+        serialized["timeline_warnings"] = info.get("timeline_warnings", [])
+        serialized["audio_report"] = {
+            "keep_clip_audio": keep_clip_audio,
+            "voiceover_ok": bool(tts_res.get("ok")),
+            "voiceover_bytes": int(tts_res.get("bytes", 0)),
+            "voiceover_reason": tts_res.get("reason", ""),
+            "final_mean_db": info.get("mean_volume_db"),
+            "final_max_db": info.get("max_volume_db"),
+            "burn_captions": req.burn_captions,
+        }
+        return serialized
+    except HTTPException:
+        raise
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Lỗi xuất video final: {exc}") from exc
+    finally:
+        for leftover in (staging_mp4, staging_thumb, staging_vo):
+            leftover.unlink(missing_ok=True)
+        shutil.rmtree(staging_pack_dir, ignore_errors=True)
 
 
 @app.get("/api/stock/search")

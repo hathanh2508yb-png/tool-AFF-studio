@@ -714,6 +714,7 @@ async function init() {
           bgm_choice: $("inpBgmChoice").value,
           anti_duplicate: $("chkAntiDup").checked,
           keep_clip_audio: voiceOpt === "keep_clip_audio",
+          burn_captions: $("chkBurnCaptions") ? $("chkBurnCaptions").checked : true,
         }),
       });
       hydrateProjectToUI(updated);
@@ -729,7 +730,11 @@ async function init() {
         const voStatus = ar.keep_clip_audio
           ? "Giữ giọng nói gốc trong clip ✓"
           : (ar.voiceover_ok ? `Giọng đọc Edge-TTS ✓ (${Math.round((ar.voiceover_bytes || 0) / 1024)} KB)` : "Chỉ nhạc nền");
-        reportBox.textContent = `🔊 ${voStatus} • Âm lượng trung bình: ${ar.final_mean_db ?? "?"} dB (Rõ nét)`;
+        const warns = Array.isArray(updated.timeline_warnings) && updated.timeline_warnings.length
+          ? ` • ⚠️ ${updated.timeline_warnings.join(" | ")}`
+          : "";
+        if (warns) reportBox.classList.add("warn");
+        reportBox.textContent = `🔊 ${voStatus} • Âm lượng trung bình: ${ar.final_mean_db ?? "?"} dB (${p.video_frames ?? "?"} frames)${warns}`;
       }
       $("finalVideoInfo").textContent = `${p.width}×${p.height} • ${p.duration}s • Chi API: ${fmtVnd(updated.actual_cost_vnd)}`;
       showToast("Xuất video TikTok 9:16 thành công!");

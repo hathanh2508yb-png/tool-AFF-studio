@@ -9,6 +9,7 @@ Fixes & Upgrades:
 
 from __future__ import annotations
 
+import hashlib
 import math
 import re
 import struct
@@ -29,6 +30,10 @@ ASSETS_DIR = BASE_DIR / "assets"
 TARGET_W = 1080
 TARGET_H = 1920
 TARGET_FPS = 30
+TARGET_SAMPLE_RATE = 44100
+EXACT_TOLERANCE_SEC = 0.08
+SHORT_PAD_MAX_DEFICIT_SEC = 0.75
+OVERLONG_TOLERANCE_SEC = 0.35
 
 FONT_CANDIDATES = [
     "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
@@ -65,8 +70,12 @@ def run_ffmpeg(args: list[str], stdin_bytes: bytes | None = None) -> None:
         raise RuntimeError(f"FFmpeg failed (code {proc.returncode}): {err}")
 
 
-def probe_video_info(video_path: Path) -> dict[str, Any]:
-    """Read resolution, duration, and audio flag using FFmpeg stderr summary."""
+def _parse_hhmmss(h: str, m: str, s: str) -> float:
+    return int(h) * 3600 + int(m) * 60 + float(s)
+
+
+def probe_video_info(video_path: Path, count_frames: bool = False) -> dict[str, Any]:
+    """Read resolution, FPS, SAR, duration, and audio metadata (optionally decoding exact frames)."""
     proc = subprocess.run(
         [get_ffmpeg_exe(), "-i", str(video_path)],
         stdout=subprocess.PIPE,
@@ -76,20 +85,222 @@ def probe_video_info(video_path: Path) -> dict[str, Any]:
     )
     info = proc.stderr
     dur_match = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", info)
-    duration = 0.0
-    if dur_match:
-        h, m, s = dur_match.groups()
-        duration = int(h) * 3600 + int(m) * 60 + float(s)
+    duration = _parse_hhmmss(*dur_match.groups()) if dur_match else 0.0
+
     size_match = re.search(r"Video:.*?(\d{2,5})x(\d{2,5})", info)
     width = int(size_match.group(1)) if size_match else 0
     height = int(size_match.group(2)) if size_match else 0
-    has_audio = "Audio:" in info
-    return {
+    has_video = bool(size_match and width > 0 and height > 0)
+
+    fps_match = re.search(r"Video:.*?,\s*(\d+(?:\.\d+)?)\s+(?:fps|tbr)", info)
+    fps = float(fps_match.group(1)) if fps_match else 0.0
+    sar_match = re.search(r"SAR\s+(\d+:\d+)", info)
+    sar = sar_match.group(1) if sar_match else ""
+
+    audio_match = re.search(r"Audio:\s*([^\n]+)", info)
+    has_audio = audio_match is not None
+    sample_rate = 0
+    audio_channels = 0
+    if audio_match:
+        sr_m = re.search(r"(\d+)\s+Hz", audio_match.group(1))
+        if sr_m:
+            sample_rate = int(sr_m.group(1))
+        a_line = audio_match.group(1).lower()
+        if "mono" in a_line:
+            audio_channels = 1
+        elif "stereo" in a_line or "2 channels" in a_line:
+            audio_channels = 2
+        else:
+            ch_m = re.search(r"(\d+)\s+channels", a_line)
+            if ch_m:
+                audio_channels = int(ch_m.group(1))
+
+    result: dict[str, Any] = {
         "duration": round(duration, 3),
         "width": width,
         "height": height,
+        "fps": round(fps, 3),
+        "sar": sar,
+        "has_video": has_video,
         "has_audio": has_audio,
+        "sample_rate": sample_rate,
+        "audio_channels": audio_channels,
+        "video_frames": 0,
+        "video_duration_sec": 0.0,
+        "audio_duration_sec": 0.0,
+        "decodable": False,
     }
+    if not count_frames:
+        result["decodable"] = has_video
+        return result
+
+    if not has_video:
+        return result
+
+    v_proc = subprocess.run(
+        [get_ffmpeg_exe(), "-v", "info", "-i", str(video_path), "-map", "0:v:0", "-f", "null", "-"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        check=False,
+    )
+    frame_matches = re.findall(r"frame=\s*(\d+)", v_proc.stderr)
+    v_frames = int(frame_matches[-1]) if frame_matches else 0
+    v_fps = fps if fps > 0 else float(TARGET_FPS)
+    v_dur = round(v_frames / v_fps, 4) if v_frames > 0 else 0.0
+
+    a_ok = True
+    a_dur = 0.0
+    if has_audio:
+        a_proc = subprocess.run(
+            [get_ffmpeg_exe(), "-v", "info", "-i", str(video_path), "-map", "0:a:0", "-f", "null", "-"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            check=False,
+        )
+        a_times = re.findall(r"time=(\d+):(\d+):(\d+(?:\.\d+)?)", a_proc.stderr)
+        a_dur = round(_parse_hhmmss(*a_times[-1]), 4) if a_times else duration
+        a_ok = a_proc.returncode == 0
+
+    result["video_frames"] = v_frames
+    result["video_duration_sec"] = v_dur
+    result["audio_duration_sec"] = a_dur
+    result["decodable"] = v_proc.returncode == 0 and v_frames > 0 and a_ok
+    return result
+
+
+def inspect_media_exact(video_path: Path) -> dict[str, Any]:
+    """Decode streams via FFmpeg null muxer to return verified frame count, FPS, SAR, audio & duration."""
+    return probe_video_info(video_path, count_frames=True)
+
+
+def probe_audio_duration(audio_path: Path) -> float:
+    """Measure decoded duration (seconds) of a standalone audio file via FFmpeg."""
+    if not audio_path.is_file() or audio_path.stat().st_size <= 0:
+        raise ValueError(f"File âm thanh không tồn tại hoặc rỗng: {audio_path.name}")
+    proc = subprocess.run(
+        [get_ffmpeg_exe(), "-v", "info", "-i", str(audio_path), "-map", "0:a:0", "-f", "null", "-"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise ValueError(f"Không thể giải mã file âm thanh: {audio_path.name}")
+    times = re.findall(r"time=(\d+):(\d+):(\d+(?:\.\d+)?)", proc.stderr)
+    if times:
+        return round(_parse_hhmmss(*times[-1]), 4)
+    dur_m = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", proc.stderr)
+    if dur_m:
+        return round(_parse_hhmmss(*dur_m.groups()), 4)
+    raise ValueError(f"Không đọc được thời lượng âm thanh: {audio_path.name}")
+
+
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        while True:
+            chunk = fh.read(65536)
+            if not chunk:
+                break
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def validate_timeline_segments(
+    segment_paths: list[Path],
+    target_durations: list[float],
+    scene_labels: list[str] | None = None,
+    keep_clip_audio: bool = False,
+) -> dict[str, Any]:
+    """Strictly verify all scene clips (existence, uniqueness, decode, duration bounds without speed shift)."""
+    if not segment_paths:
+        raise ValueError("Chưa có đoạn video nào để ghép.")
+    if len(segment_paths) != len(target_durations):
+        raise ValueError(
+            f"Số lượng clip ({len(segment_paths)}) không khớp số cảnh mục tiêu ({len(target_durations)})."
+        )
+
+    labels = scene_labels or [f"Cảnh {i + 1}" for i in range(len(segment_paths))]
+    seen_paths: dict[Path, str] = {}
+    seen_hashes: dict[str, str] = {}
+    validated: list[dict[str, Any]] = []
+    warnings: list[str] = []
+
+    for idx, (seg_path, raw_target) in enumerate(zip(segment_paths, target_durations)):
+        label = labels[idx]
+        target_sec = float(raw_target)
+        if target_sec <= 0:
+            raise ValueError(f"Thời lượng mục tiêu của {label} phải > 0 giây.")
+        if not seg_path.is_file() or seg_path.stat().st_size <= 0:
+            raise ValueError(f"Thiếu file video hợp lệ cho {label}: {seg_path.name}")
+
+        resolved = seg_path.resolve()
+        if resolved in seen_paths:
+            raise ValueError(
+                f"Phát hiện clip trùng lặp giữa {seen_paths[resolved]} và {label} ({seg_path.name}). "
+                f"Mỗi cảnh cần một clip riêng."
+            )
+        seen_paths[resolved] = label
+
+        file_hash = _sha256_file(resolved)
+        if file_hash in seen_hashes:
+            raise ValueError(
+                f"Phát hiện nội dung clip giống hệt nhau giữa {seen_hashes[file_hash]} và {label} ({seg_path.name}). "
+                f"Vui lòng nạp clip khác nhau cho từng cảnh."
+            )
+        seen_hashes[file_hash] = label
+
+        probe = inspect_media_exact(resolved)
+        if not probe.get("decodable") or not probe.get("has_video") or int(probe.get("video_frames") or 0) <= 0:
+            raise ValueError(f"{label} bị lỗi không thể giải mã video ({seg_path.name}). Vui lòng nạp lại clip hợp lệ.")
+
+        actual_dur = float(probe.get("video_duration_sec") or probe.get("duration") or 0.0)
+        if actual_dur < target_sec - SHORT_PAD_MAX_DEFICIT_SEC:
+            raise ValueError(
+                f"{label} quá ngắn ({actual_dur:.2f}s so với mục tiêu {target_sec:.2f}s). "
+                f"Hệ thống không tự kéo giãn tốc độ để tránh giật/mất tự nhiên; vui lòng tạo clip khoảng {target_sec:.1f}s."
+            )
+        if actual_dur > target_sec + OVERLONG_TOLERANCE_SEC:
+            raise ValueError(
+                f"{label} dài hơn mục tiêu ({actual_dur:.2f}s so với {target_sec:.2f}s), "
+                f"cắt bớt có nguy cơ mất lời thoại/nội dung. Vui lòng dùng clip đúng {target_sec:.1f}s."
+            )
+
+        needs_pad = actual_dur < (target_sec - EXACT_TOLERANCE_SEC)
+        needs_trim = actual_dur > (target_sec + EXACT_TOLERANCE_SEC)
+        if needs_pad:
+            warnings.append(
+                f"{label} hơi ngắn ({actual_dur:.2f}s < {target_sec:.2f}s): đã giữ nguyên tốc độ gốc và nối thêm frame cuối + khoảng lặng để khớp timeline."
+            )
+        elif needs_trim:
+            warnings.append(
+                f"{label} dư nhẹ ({actual_dur:.2f}s > {target_sec:.2f}s): đã cắt gọn phần đuôi về đúng {target_sec:.2f}s."
+            )
+
+        if keep_clip_audio and not probe.get("has_audio"):
+            warnings.append(
+                f"{label} không có track âm thanh gốc — đã chèn khoảng lặng chuẩn {TARGET_SAMPLE_RATE}Hz stereo để giữ đồng bộ timeline."
+            )
+
+        target_frames = max(1, int(round(target_sec * TARGET_FPS)))
+        target_samples = int(round(target_frames * TARGET_SAMPLE_RATE / TARGET_FPS))
+        validated.append(
+            {
+                "path": resolved,
+                "label": label,
+                "probe": probe,
+                "actual_dur": actual_dur,
+                "target_sec": round(target_frames / TARGET_FPS, 4),
+                "target_frames": target_frames,
+                "target_samples": target_samples,
+                "needs_pad": needs_pad or actual_dur < (target_frames / TARGET_FPS),
+                "needs_trim": needs_trim,
+            }
+        )
+
+    return {"segments": validated, "warnings": warnings}
 
 
 def detect_audio_levels(media_path: Path) -> dict[str, float | None]:
@@ -594,6 +805,314 @@ def render_tiktok_text_overlay_png(
     return dest_png
 
 
+def _mix_final_audio_and_mux(
+    stitched_base: Path,
+    output_mp4: Path,
+    final_dur: float,
+    total_samples: int | None,
+    bgm_path: Path | None,
+    voiceover_path: Path | None,
+    keep_clip_audio: bool,
+) -> None:
+    """Mix clip/voiceover/BGM cleanly into stereo 44100Hz AAC without clipping or timeline drift."""
+    has_bgm = bgm_path is not None and bgm_path.exists() and bgm_path.stat().st_size > 1000
+    has_vo = (not keep_clip_audio) and voiceover_path is not None and voiceover_path.exists() and voiceover_path.stat().st_size > 1000
+
+    vo_delay_ms = 350
+    if has_vo and total_samples is not None and voiceover_path is not None:
+        vo_dur = probe_audio_duration(voiceover_path)
+        if vo_dur > final_dur + 0.05:
+            raise ValueError(
+                f"Giọng đọc TTS dài {vo_dur:.2f}s vượt quá tổng timeline video {final_dur:.2f}s. "
+                f"Hệ thống không tự cắt cụt lời nói; vui lòng rút ngắn kịch bản."
+            )
+        if vo_dur + 0.35 > final_dur:
+            vo_delay_ms = 0
+
+    tail_clamp = (
+        f",aresample={TARGET_SAMPLE_RATE},aformat=sample_fmts=fltp:channel_layouts=stereo,"
+        f"apad,atrim=start_sample=0:end_sample={total_samples},asetpts=PTS-STARTPTS"
+        if total_samples is not None
+        else f",aresample={TARGET_SAMPLE_RATE},aformat=channel_layouts=stereo"
+    )
+    t_args = [] if total_samples is not None else ["-t", f"{final_dur:.3f}"]
+
+    if keep_clip_audio and has_bgm:
+        af = (
+            f"[0:a]aresample={TARGET_SAMPLE_RATE},aformat=channel_layouts=stereo,volume=1.65[clip_a];"
+            f"[1:a]aresample={TARGET_SAMPLE_RATE},aformat=channel_layouts=stereo,volume=0.30,"
+            f"afade=t=in:st=0:d=0.5,afade=t=out:st={max(0.5, final_dur - 1.0):.2f}:d=1.0[bgm];"
+            f"[clip_a][bgm]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95{tail_clamp}[aout]"
+        )
+        run_ffmpeg(
+            [
+                "-i", str(stitched_base),
+                "-stream_loop", "-1", "-i", str(bgm_path),
+                "-filter_complex", af,
+                "-map", "0:v", "-map", "[aout]",
+                *t_args,
+                "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", str(TARGET_SAMPLE_RATE), "-ac", "2", "-movflags", "+faststart",
+                str(output_mp4),
+            ]
+        )
+    elif keep_clip_audio:
+        af = f"[0:a]volume=1.25{tail_clamp}[aout]"
+        run_ffmpeg(
+            [
+                "-i", str(stitched_base),
+                "-filter_complex", af,
+                "-map", "0:v", "-map", "[aout]",
+                *t_args,
+                "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", str(TARGET_SAMPLE_RATE), "-ac", "2", "-movflags", "+faststart",
+                str(output_mp4),
+            ]
+        )
+    elif has_bgm and has_vo:
+        af = (
+            f"[1:a]aresample={TARGET_SAMPLE_RATE},aformat=channel_layouts=stereo,volume=0.38,"
+            f"afade=t=in:st=0:d=0.5,afade=t=out:st={max(0.5, final_dur - 1.2):.2f}:d=1.2[bgm];"
+            f"[2:a]aresample={TARGET_SAMPLE_RATE},aformat=channel_layouts=stereo,adelay={vo_delay_ms}|{vo_delay_ms},volume=1.95[vo];"
+            f"[bgm][vo]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95{tail_clamp}[aout]"
+        )
+        run_ffmpeg(
+            [
+                "-i", str(stitched_base),
+                "-stream_loop", "-1", "-i", str(bgm_path),
+                "-i", str(voiceover_path),
+                "-filter_complex", af,
+                "-map", "0:v", "-map", "[aout]",
+                *t_args,
+                "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", str(TARGET_SAMPLE_RATE), "-ac", "2", "-movflags", "+faststart",
+                str(output_mp4),
+            ]
+        )
+    elif has_bgm:
+        af = (
+            f"[1:a]aresample={TARGET_SAMPLE_RATE},aformat=channel_layouts=stereo,volume=0.90,"
+            f"afade=t=in:st=0:d=0.5,afade=t=out:st={max(0.5, final_dur - 1.2):.2f}:d=1.2{tail_clamp}[aout]"
+        )
+        run_ffmpeg(
+            [
+                "-i", str(stitched_base),
+                "-stream_loop", "-1", "-i", str(bgm_path),
+                "-filter_complex", af,
+                "-map", "0:v", "-map", "[aout]",
+                *t_args,
+                "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", str(TARGET_SAMPLE_RATE), "-ac", "2", "-movflags", "+faststart",
+                str(output_mp4),
+            ]
+        )
+    elif has_vo:
+        af = (
+            f"[1:a]aresample={TARGET_SAMPLE_RATE},aformat=channel_layouts=stereo,"
+            f"adelay={vo_delay_ms}|{vo_delay_ms},volume=1.55{tail_clamp}[aout]"
+        )
+        run_ffmpeg(
+            [
+                "-i", str(stitched_base),
+                "-i", str(voiceover_path),
+                "-filter_complex", af,
+                "-map", "0:v", "-map", "[aout]",
+                *t_args,
+                "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", str(TARGET_SAMPLE_RATE), "-ac", "2", "-movflags", "+faststart",
+                str(output_mp4),
+            ]
+        )
+    else:
+        dur_arg = f"{final_dur + 0.5:.3f}" if total_samples is not None else f"{final_dur:.3f}"
+        af = f"[1:a]volume=1.0{tail_clamp}[aout]"
+        run_ffmpeg(
+            [
+                "-i", str(stitched_base),
+                "-f", "lavfi", "-t", dur_arg, "-i", f"anullsrc=channel_layout=stereo:sample_rate={TARGET_SAMPLE_RATE}",
+                "-filter_complex", af,
+                "-map", "0:v", "-map", "[aout]",
+                *t_args,
+                "-c:v", "copy", "-c:a", "aac", "-ar", str(TARGET_SAMPLE_RATE), "-ac", "2", "-movflags", "+faststart",
+                str(output_mp4),
+            ]
+        )
+
+
+def _stitch_exact_timeline(
+    segment_paths: list[Path],
+    segment_captions: list[str],
+    target_durations: list[float],
+    scene_labels: list[str] | None,
+    output_mp4: Path,
+    thumbnail_jpg: Path,
+    bgm_path: Path | None,
+    voiceover_path: Path | None,
+    anti_duplicate: bool,
+    keep_clip_audio: bool,
+    render_overlays: bool,
+) -> dict[str, Any]:
+    """Exact frame/sample-accurate hard-cut stitching (1080x1920, SAR 1:1, CFR 30fps)."""
+    import shutil
+
+    plan = validate_timeline_segments(
+        segment_paths=segment_paths,
+        target_durations=target_durations,
+        scene_labels=scene_labels,
+        keep_clip_audio=keep_clip_audio,
+    )
+    segments = plan["segments"]
+    warnings: list[str] = list(plan["warnings"])
+
+    temp_dir = output_mp4.parent / "_tmp_stitch"
+    if temp_dir.exists():
+        shutil.rmtree(temp_dir, ignore_errors=True)
+    temp_dir.mkdir(parents=True, exist_ok=True)
+
+    normalized_mkv: list[Path] = []
+    target_frames_list: list[int] = []
+    for idx, seg_meta in enumerate(segments):
+        seg_path: Path = seg_meta["path"]
+        info = seg_meta["probe"]
+        t_frames = int(seg_meta["target_frames"])
+        t_samples = int(seg_meta["target_samples"])
+        t_sec = float(seg_meta["target_sec"])
+        target_frames_list.append(t_frames)
+
+        cap = segment_captions[idx] if (render_overlays and idx < len(segment_captions)) else ""
+        out_seg = temp_dir / f"seg_exact_{idx}.mkv"
+        inputs_seg = ["-i", str(seg_path)]
+        if keep_clip_audio and not info.get("has_audio"):
+            inputs_seg.extend(
+                ["-f", "lavfi", "-t", f"{t_sec + 0.5:.3f}", "-i", f"anullsrc=channel_layout=stereo:sample_rate={TARGET_SAMPLE_RATE}"]
+            )
+            audio_src_idx = 1
+        else:
+            audio_src_idx = 0
+
+        v_chain = f"[0:v]scale={TARGET_W}:{TARGET_H}:force_original_aspect_ratio=increase:flags=lanczos,crop={TARGET_W}:{TARGET_H}"
+        if cap.strip():
+            ov_png = temp_dir / f"overlay_{idx}.png"
+            render_tiktok_text_overlay_png(cap, ov_png, position="safe_lower")
+            ov_input_idx = 2 if (keep_clip_audio and not info.get("has_audio")) else 1
+            inputs_seg.extend(["-i", str(ov_png)])
+            v_chain = f"{v_chain}[base_{idx}];[base_{idx}][{ov_input_idx}:v]overlay=0:0:format=auto"
+
+        pad_sec = max(0.5, t_sec - float(seg_meta["actual_dur"]) + 0.5) if seg_meta["needs_pad"] else 0.25
+        vf = (
+            f"{v_chain},tpad=stop_mode=clone:stop_duration={pad_sec:.3f},"
+            f"fps={TARGET_FPS},trim=start_frame=0:end_frame={t_frames},setpts=PTS-STARTPTS,"
+            f"format=yuv420p,setsar=1[v]"
+        )
+
+        if keep_clip_audio:
+            af = (
+                f"[{audio_src_idx}:a]aresample={TARGET_SAMPLE_RATE},"
+                f"aformat=sample_fmts=s16:channel_layouts=stereo,"
+                f"apad,atrim=start_sample=0:end_sample={t_samples},asetpts=PTS-STARTPTS[a]"
+            )
+            run_ffmpeg(
+                [
+                    *inputs_seg,
+                    "-filter_complex",
+                    f"{vf};{af}",
+                    "-map", "[v]", "-map", "[a]",
+                    "-fps_mode", "cfr", "-frames:v", str(t_frames),
+                    "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
+                    "-c:a", "pcm_s16le", "-ar", str(TARGET_SAMPLE_RATE), "-ac", "2",
+                    str(out_seg),
+                ]
+            )
+        else:
+            run_ffmpeg(
+                [
+                    *inputs_seg,
+                    "-filter_complex",
+                    vf,
+                    "-map", "[v]", "-an",
+                    "-fps_mode", "cfr", "-frames:v", str(t_frames),
+                    "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
+                    str(out_seg),
+                ]
+            )
+        normalized_mkv.append(out_seg)
+
+    total_frames = sum(target_frames_list)
+    total_sec = total_frames / float(TARGET_FPS)
+    total_samples = int(round(total_frames * TARGET_SAMPLE_RATE / TARGET_FPS))
+
+    stitched_base = temp_dir / "stitched_exact.mkv"
+    if len(normalized_mkv) == 1 and not anti_duplicate:
+        stitched_base = normalized_mkv[0]
+    else:
+        inputs: list[str] = []
+        filter_parts: list[str] = []
+        concat_streams: list[str] = []
+        for i, seg_p in enumerate(normalized_mkv):
+            inputs.extend(["-i", str(seg_p)])
+            filter_parts.append(f"[{i}:v]setpts=PTS-STARTPTS[v{i}]")
+            concat_streams.append(f"[v{i}]")
+            if keep_clip_audio:
+                filter_parts.append(f"[{i}:a]asetpts=PTS-STARTPTS[a{i}]")
+                concat_streams.append(f"[a{i}]")
+
+        a_count = 1 if keep_clip_audio else 0
+        out_tags = "[vcat][acat]" if keep_clip_audio else "[vcat]"
+        filter_parts.append(f"{''.join(concat_streams)}concat=n={len(normalized_mkv)}:v=1:a={a_count}{out_tags}")
+
+        last_v = "vcat"
+        if anti_duplicate:
+            # Visual-only anti-duplicate: preserves 100% exact frames, audio timing & SAR 1:1 (no setpts speed shift)
+            filter_parts.append(
+                f"[{last_v}]scale=1102:1960:flags=lanczos,crop={TARGET_W}:{TARGET_H},"
+                f"eq=brightness=0.01:saturation=1.04,setsar=1,format=yuv420p[vfinal]"
+            )
+            last_v = "vfinal"
+
+        cmd_concat = [*inputs, "-filter_complex", ";".join(filter_parts), "-map", f"[{last_v}]"]
+        if keep_clip_audio:
+            cmd_concat.extend(["-map", "[acat]", "-c:a", "pcm_s16le", "-ar", str(TARGET_SAMPLE_RATE), "-ac", "2"])
+        else:
+            cmd_concat.append("-an")
+        cmd_concat.extend(
+            [
+                "-fps_mode", "cfr", "-frames:v", str(total_frames),
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
+                str(stitched_base),
+            ]
+        )
+        run_ffmpeg(cmd_concat)
+
+    _mix_final_audio_and_mux(
+        stitched_base=stitched_base,
+        output_mp4=output_mp4,
+        final_dur=total_sec,
+        total_samples=total_samples,
+        bgm_path=bgm_path,
+        voiceover_path=voiceover_path,
+        keep_clip_audio=keep_clip_audio,
+    )
+
+    run_ffmpeg(
+        [
+            "-ss", f"{min(1.5, total_sec * 0.25):.2f}",
+            "-i", str(output_mp4),
+            "-frames:v", "1", "-q:v", "2",
+            str(thumbnail_jpg),
+        ]
+    )
+
+    out_probe = inspect_media_exact(output_mp4)
+    if int(out_probe.get("video_frames") or 0) != total_frames:
+        raise RuntimeError(
+            f"Lỗi khớp frame đầu ra: đạt {out_probe.get('video_frames')} frames thay vì {total_frames} frames."
+        )
+    out_probe.update(detect_audio_levels(output_mp4))
+    out_probe["timeline_durations"] = [round(f / float(TARGET_FPS), 4) for f in target_frames_list]
+    out_probe["expected_frames"] = total_frames
+    out_probe["expected_duration_sec"] = round(total_sec, 3)
+    out_probe["timeline_warnings"] = warnings
+    out_probe["transition_mode"] = "hard_cut"
+    out_probe["anti_duplicate"] = anti_duplicate
+    out_probe["render_overlays"] = render_overlays
+    return out_probe
+
+
 def stitch_final_video(
     segment_paths: list[Path],
     segment_captions: list[str],
@@ -604,20 +1123,41 @@ def stitch_final_video(
     anti_duplicate: bool = False,
     crossfade_sec: float = 0.35,
     keep_clip_audio: bool = False,
+    segment_target_durations: list[float] | None = None,
+    scene_labels: list[str] | None = None,
+    exact_timeline: bool = False,
+    render_overlays: bool = True,
 ) -> dict[str, Any]:
-    """Concatenate normalized 1080x1920 segments with xfade, safe-zone overlays, loud audio mix."""
+    """Concatenate normalized 1080x1920 segments cleanly (hard-cut exact timeline or legacy crossfade)."""
     if not segment_paths:
         raise ValueError("Chưa có đoạn video nào để ghép.")
 
     output_mp4.parent.mkdir(parents=True, exist_ok=True)
+    if exact_timeline:
+        if segment_target_durations is None:
+            segment_target_durations = [float(probe_video_info(p)["duration"] or 8.0) for p in segment_paths]
+        return _stitch_exact_timeline(
+            segment_paths=segment_paths,
+            segment_captions=segment_captions,
+            target_durations=segment_target_durations,
+            scene_labels=scene_labels,
+            output_mp4=output_mp4,
+            thumbnail_jpg=thumbnail_jpg,
+            bgm_path=bgm_path,
+            voiceover_path=voiceover_path,
+            anti_duplicate=anti_duplicate,
+            keep_clip_audio=keep_clip_audio,
+            render_overlays=render_overlays,
+        )
+
     temp_dir = output_mp4.parent / "_tmp_stitch"
     temp_dir.mkdir(parents=True, exist_ok=True)
 
-    # 1. Apply per-segment caption overlays & normalize audio streams if keep_clip_audio=True
+    # 1. Legacy mode: Apply per-segment caption overlays & optional clip audio normalization
     overlaid_segments: list[Path] = []
     durations: list[float] = []
     for idx, seg in enumerate(segment_paths):
-        cap = segment_captions[idx] if idx < len(segment_captions) else ""
+        cap = segment_captions[idx] if (render_overlays and idx < len(segment_captions)) else ""
         info = probe_video_info(seg)
         dur = max(1.0, float(info["duration"] or 4.0))
         durations.append(dur)
@@ -625,7 +1165,6 @@ def stitch_final_video(
         out_seg = temp_dir / f"seg_norm_{idx}.mp4"
         inputs_seg = ["-i", str(seg)]
         if keep_clip_audio and not info.get("has_audio"):
-            # Synthesize matching silent stereo track so concat audio filters align cleanly
             inputs_seg.extend(["-f", "lavfi", "-t", f"{dur:.3f}", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100"])
             audio_src_idx = 1
         else:
@@ -647,22 +1186,10 @@ def stitch_final_video(
                     *inputs_seg,
                     "-filter_complex",
                     f"{vf};{af}",
-                    "-map",
-                    "[v]",
-                    "-map",
-                    "[a]",
-                    "-t",
-                    f"{dur:.3f}",
-                    "-c:v",
-                    "libx264",
-                    "-preset",
-                    "veryfast",
-                    "-crf",
-                    "20",
-                    "-c:a",
-                    "aac",
-                    "-b:a",
-                    "160k",
+                    "-map", "[v]", "-map", "[a]",
+                    "-t", f"{dur:.3f}",
+                    "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+                    "-c:a", "aac", "-b:a", "160k",
                     str(out_seg),
                 ]
             )
@@ -672,30 +1199,21 @@ def stitch_final_video(
                     *inputs_seg,
                     "-filter_complex",
                     vf,
-                    "-map",
-                    "[v]",
-                    "-an",
-                    "-c:v",
-                    "libx264",
-                    "-preset",
-                    "veryfast",
-                    "-crf",
-                    "20",
-                    "-pix_fmt",
-                    "yuv420p",
+                    "-map", "[v]", "-an",
+                    "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
                     str(out_seg),
                 ]
             )
         overlaid_segments.append(out_seg)
 
-    # 2. Stitch video (and clip audio when keep_clip_audio=True)
+    # 2. Stitch video (legacy crossfade when crossfade_sec > 0)
     stitched_base = temp_dir / "stitched_base.mp4"
     if len(overlaid_segments) == 1:
         vf_single = f"fps={TARGET_FPS},format=yuv420p,setsar=1"
         if anti_duplicate:
             vf_single = (
-                f"scale=1102:1960:flags=lanczos,crop={TARGET_W}:{TARGET_H},"
-                f"eq=brightness=0.01:saturation=1.04,setpts=0.985*PTS,{vf_single}"
+                f"scale=1102:1960:flags=lanczos,crop={TARGET_W}:{TARGET_H},setsar=1,"
+                f"eq=brightness=0.01:saturation=1.04,{vf_single}"
             )
         args_single = ["-i", str(overlaid_segments[0]), "-vf", vf_single, "-c:v", "libx264", "-preset", "veryfast", "-crf", "19"]
         if keep_clip_audio:
@@ -705,8 +1223,8 @@ def stitch_final_video(
         args_single.append(str(stitched_base))
         run_ffmpeg(args_single)
     else:
-        inputs: list[str] = []
-        filter_parts: list[str] = []
+        inputs = []
+        filter_parts = []
         for i, seg_p in enumerate(overlaid_segments):
             inputs.extend(["-i", str(seg_p)])
             filter_parts.append(
@@ -733,7 +1251,7 @@ def stitch_final_video(
         if anti_duplicate:
             filter_parts.append(
                 f"[{last_v}]scale=1102:1960:flags=lanczos,crop={TARGET_W}:{TARGET_H},"
-                f"eq=brightness=0.01:saturation=1.04,setpts=0.985*PTS,format=yuv420p[vfinal]"
+                f"eq=brightness=0.01:saturation=1.04,setsar=1,format=yuv420p[vfinal]"
             )
             last_v = "vfinal"
 
@@ -749,110 +1267,30 @@ def stitch_final_video(
     final_info = probe_video_info(stitched_base)
     final_dur = max(1.0, float(final_info["duration"] or 15.0))
 
-    # 3. Mix audio cleanly with guaranteed audible levels (~-14 dB mean)
-    has_bgm = bgm_path is not None and bgm_path.exists() and bgm_path.stat().st_size > 1000
-    has_vo = (not keep_clip_audio) and voiceover_path is not None and voiceover_path.exists() and voiceover_path.stat().st_size > 1000
+    _mix_final_audio_and_mux(
+        stitched_base=stitched_base,
+        output_mp4=output_mp4,
+        final_dur=final_dur,
+        total_samples=None,
+        bgm_path=bgm_path,
+        voiceover_path=voiceover_path,
+        keep_clip_audio=keep_clip_audio,
+    )
 
-    if keep_clip_audio and has_bgm:
-        af = (
-            f"[0:a]aresample=44100,aformat=channel_layouts=stereo,volume=1.65[clip_a];"
-            f"[1:a]aresample=44100,aformat=channel_layouts=stereo,volume=0.30,"
-            f"afade=t=in:st=0:d=0.5,afade=t=out:st={max(0.5, final_dur - 1.0):.2f}:d=1.0[bgm];"
-            f"[clip_a][bgm]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[aout]"
-        )
-        run_ffmpeg(
-            [
-                "-i", str(stitched_base),
-                "-stream_loop", "-1", "-i", str(bgm_path),
-                "-filter_complex", af,
-                "-map", "0:v", "-map", "[aout]",
-                "-t", f"{final_dur:.2f}",
-                "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
-                str(output_mp4),
-            ]
-        )
-    elif keep_clip_audio:
-        run_ffmpeg(
-            [
-                "-i", str(stitched_base),
-                "-af", "volume=1.25",
-                "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
-                str(output_mp4),
-            ]
-        )
-    elif has_bgm and has_vo:
-        af = (
-            f"[1:a]aresample=44100,aformat=channel_layouts=stereo,volume=0.38,"
-            f"afade=t=in:st=0:d=0.5,afade=t=out:st={max(0.5, final_dur - 1.2):.2f}:d=1.2[bgm];"
-            f"[2:a]aresample=44100,aformat=channel_layouts=stereo,adelay=350|350,volume=1.95[vo];"
-            f"[bgm][vo]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[aout]"
-        )
-        run_ffmpeg(
-            [
-                "-i", str(stitched_base),
-                "-stream_loop", "-1", "-i", str(bgm_path),
-                "-i", str(voiceover_path),
-                "-filter_complex", af,
-                "-map", "0:v", "-map", "[aout]",
-                "-t", f"{final_dur:.2f}",
-                "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
-                str(output_mp4),
-            ]
-        )
-    elif has_bgm:
-        af = f"[1:a]aresample=44100,aformat=channel_layouts=stereo,volume=0.90,afade=t=in:st=0:d=0.5,afade=t=out:st={max(0.5, final_dur - 1.2):.2f}:d=1.2[aout]"
-        run_ffmpeg(
-            [
-                "-i", str(stitched_base),
-                "-stream_loop", "-1", "-i", str(bgm_path),
-                "-filter_complex", af,
-                "-map", "0:v", "-map", "[aout]",
-                "-t", f"{final_dur:.2f}",
-                "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
-                str(output_mp4),
-            ]
-        )
-    elif has_vo:
-        run_ffmpeg(
-            [
-                "-i", str(stitched_base),
-                "-i", str(voiceover_path),
-                "-af", "volume=1.55",
-                "-map", "0:v", "-map", "1:a",
-                "-t", f"{final_dur:.2f}",
-                "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
-                str(output_mp4),
-            ]
-        )
-    else:
-        run_ffmpeg(
-            [
-                "-i", str(stitched_base),
-                "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
-                "-map", "0:v", "-map", "1:a",
-                "-t", f"{final_dur:.2f}",
-                "-c:v", "copy", "-c:a", "aac", "-movflags", "+faststart",
-                str(output_mp4),
-            ]
-        )
-
-    # 4. Extract crisp thumbnail
     run_ffmpeg(
         [
-            "-ss",
-            f"{min(1.5, final_dur * 0.25):.2f}",
-            "-i",
-            str(output_mp4),
-            "-frames:v",
-            "1",
-            "-q:v",
-            "2",
+            "-ss", f"{min(1.5, final_dur * 0.25):.2f}",
+            "-i", str(output_mp4),
+            "-frames:v", "1", "-q:v", "2",
             str(thumbnail_jpg),
         ]
     )
 
-    out_probe = probe_video_info(output_mp4)
+    out_probe = inspect_media_exact(output_mp4)
     out_probe.update(detect_audio_levels(output_mp4))
+    out_probe["timeline_durations"] = durations
+    out_probe["timeline_warnings"] = []
+    out_probe["transition_mode"] = "crossfade" if crossfade_sec > 0 else "hard_cut"
     return out_probe
 
 
@@ -861,13 +1299,15 @@ def write_srt_and_posting_pack(
     captions: list[str],
     durations: list[float],
     posting_pack: dict[str, Any],
+    max_duration_sec: float | None = None,
 ) -> tuple[Path, Path]:
-    """Write SRT subtitle file and TikTok Posting Pack text file."""
+    """Write SRT subtitle file bounded strictly within the output timeline and TikTok Posting Pack."""
     srt_path = output_dir / "subtitles.srt"
     pack_path = output_dir / "posting_pack.txt"
+    timeline_limit = max_duration_sec if max_duration_sec is not None else sum(durations)
 
     def fmt_ts(sec: float) -> str:
-        ms = int(round(sec * 1000))
+        ms = int(round(max(0.0, sec) * 1000))
         h = ms // 3600000
         m = (ms % 3600000) // 60000
         s = (ms % 60000) // 1000
@@ -878,11 +1318,13 @@ def write_srt_and_posting_pack(
     cur = 0.0
     idx = 1
     for cap, dur in zip(captions, durations):
+        start_sec = min(cur, timeline_limit)
+        end_sec = min(cur + float(dur), timeline_limit)
         text = (cap or "").strip()
-        if text:
-            srt_lines.append(f"{idx}\n{fmt_ts(cur)} --> {fmt_ts(cur + dur)}\n{text}\n")
+        if text and end_sec > start_sec:
+            srt_lines.append(f"{idx}\n{fmt_ts(start_sec)} --> {fmt_ts(end_sec)}\n{text}\n")
             idx += 1
-        cur += dur
+        cur += float(dur)
     srt_path.write_text("\n".join(srt_lines), encoding="utf-8")
 
     hashtags_str = " ".join(posting_pack.get("hashtags", []))
