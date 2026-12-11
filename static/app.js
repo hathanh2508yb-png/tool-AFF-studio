@@ -7,6 +7,9 @@ const state = {
   povSettings: {},
   voiceStyles: {},
   flowModels: {},
+  flowWorkflowModes: {},
+  referenceAssetRoles: {},
+  clipReviewChecklist: [],
   tiers: {},
   selectedTier: "google_flow_135k",
   pendingFiles: [],
@@ -111,6 +114,18 @@ function populateSelects() {
     opt.textContent = v.label;
     flowSel.appendChild(opt);
   });
+
+  const wfSel = $("inpFlowWorkflowMode");
+  if (wfSel) {
+    wfSel.innerHTML = "";
+    Object.entries(state.flowWorkflowModes).forEach(([k, v]) => {
+      const opt = document.createElement("option");
+      opt.value = k;
+      opt.textContent = v.label;
+      wfSel.appendChild(opt);
+    });
+  }
+  updateContinuityPreview();
 }
 
 function renderTiers() {
@@ -226,14 +241,40 @@ function renderMultiGallery() {
     });
   }
 
+  const refAssets = (state.project && state.project.continuity_profile && state.project.continuity_profile.reference_assets) || [];
   items.forEach((item, i) => {
     const tile = document.createElement("div");
     tile.className = "thumb-tile";
+    const assetInfo = refAssets[i] || {};
+    const roleOptions = Object.entries(state.referenceAssetRoles || {})
+      .filter(([rk]) => rk !== "primary_anchor")
+      .map(([rk, rl]) => `<option value="${rk}" ${assetInfo.role === rk ? "selected" : ""}>${rl}</option>`)
+      .join("");
+    const roleFooter = i === 0
+      ? `<div class="muted small" style="font-size:10px;padding:2px 4px;text-align:center;">🔒 #1 Gốc</div>`
+      : (item.remoteIdx !== undefined && state.project && roleOptions
+        ? `<select class="thumb-role" style="width:100%;font-size:10px;padding:2px;">${roleOptions}</select>`
+        : `<div class="muted small" style="font-size:10px;padding:2px 4px;text-align:center;">#${i + 1} Phụ</div>`);
     tile.innerHTML = `
       <img src="${item.url}" alt="SP #${i + 1}" />
       <span class="thumb-idx">#${i + 1}</span>
       <button type="button" class="thumb-del" title="Xóa ảnh này">✕</button>
+      ${roleFooter}
     `;
+    const roleSel = tile.querySelector(".thumb-role");
+    if (roleSel && state.project) {
+      roleSel.addEventListener("change", async (e) => {
+        const nextAssets = refAssets.map((a, idx) => (idx === i ? { ...a, role: e.target.value } : a));
+        const curProfile = readContinuityProfileFromUI();
+        curProfile.reference_assets = nextAssets;
+        const updated = await api(`/api/projects/${state.project.id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ continuity_profile: curProfile }),
+        });
+        hydrateProjectToUI(updated);
+      });
+    }
     tile.querySelector(".thumb-del").onclick = async (e) => {
       e.stopPropagation();
       if (item.remoteIdx !== undefined && state.project) {
@@ -277,6 +318,40 @@ function updateVoiceLockPreview() {
     : "";
 }
 
+function readContinuityProfileFromUI() {
+  const prevAssets = (state.project && state.project.continuity_profile && state.project.continuity_profile.reference_assets) || [];
+  return {
+    workflow_mode: $("inpFlowWorkflowMode") ? ($("inpFlowWorkflowMode").value || "ingredients_voice_ref") : "ingredients_voice_ref",
+    voice_ref_name: $("inpVoiceRefName") ? ($("inpVoiceRefName").value.trim() || "GiongChinhReview") : "GiongChinhReview",
+    voice_ref_status: $("inpVoiceRefStatus") ? ($("inpVoiceRefStatus").value || "unverified") : "unverified",
+    variant_shade: $("inpVariantShade") ? $("inpVariantShade").value.trim() : "",
+    packaging_details: $("inpPackagingDetails") ? $("inpPackagingDetails").value.trim() : "",
+    label_logo_text: $("inpLabelLogoText") ? $("inpLabelLogoText").value.trim() : "",
+    dimensions_scale: $("inpDimensionsScale") ? $("inpDimensionsScale").value.trim() : "",
+    hand_style: $("inpHandStyle") ? $("inpHandStyle").value.trim() : "",
+    reference_assets: prevAssets,
+  };
+}
+
+function updateContinuityPreview() {
+  const el = $("continuityPreview");
+  if (!el) return;
+  const wfKey = $("inpFlowWorkflowMode") ? ($("inpFlowWorkflowMode").value || "ingredients_voice_ref") : "ingredients_voice_ref";
+  const flowModel = $("inpFlowModel") ? ($("inpFlowModel").value || "omni_flash") : "omni_flash";
+  const vStatus = $("inpVoiceRefStatus") ? ($("inpVoiceRefStatus").value || "unverified") : "unverified";
+  const vStyle = $("inpVoiceStyle") ? ($("inpVoiceStyle").value || "female_north") : "female_north";
+  const wfCfg = state.flowWorkflowModes[wfKey];
+  let note = wfCfg ? wfCfg.guide_vi : "";
+  if (wfKey === "ingredients_voice_ref" && vStyle === "no_speech") {
+    note = "⚠️ Đang chọn Không lời thoại (no_speech): hệ thống tự tắt @Voice.";
+  } else if (wfKey === "ingredients_voice_ref" && flowModel !== "omni_flash") {
+    note = "⚠️ Veo 3.1 không hỗ trợ @Voice như Omni Flash — sẽ tự fallback sang Ingredients Ảnh #1 + Prompt Lock.";
+  } else if (wfKey === "ingredients_voice_ref" && vStatus === "unavailable") {
+    note = "ℹ️ Tài khoản chưa khả dụng Voices — đã chuyển sang Prompt-Only Ingredients (Ảnh #1).";
+  }
+  el.textContent = note ? `🔗 ${note}` : "";
+}
+
 function renderSpeechWarnings(scriptData) {
   const box = $("speechEstimateBox");
   if (!box) return;
@@ -289,8 +364,14 @@ function renderSpeechWarnings(scriptData) {
     if (scriptData.voice_stale_reason) {
       msgs.push(`⚠️ ${scriptData.voice_stale_reason}`);
     }
+    if (scriptData.continuity_stale_reason) {
+      msgs.push(`⚠️ ${scriptData.continuity_stale_reason}`);
+    }
     if (scriptData.clip_voice_mismatch_warning) {
       msgs.push(`🎧 ${scriptData.clip_voice_mismatch_warning}`);
+    }
+    if (scriptData.clip_continuity_mismatch_warning) {
+      msgs.push(`🎞️ ${scriptData.clip_continuity_mismatch_warning}`);
     }
     if (Array.isArray(scriptData.speech_warnings)) {
       scriptData.speech_warnings.forEach((w) => {
@@ -426,6 +507,33 @@ function hydrateProjectToUI(proj) {
   $("inpCommission").value = proj.commission_pct || 12;
   $("inpProps").value = proj.props_text || "";
   $("inpDeal").value = proj.deal_text || "";
+  const cp = proj.continuity_profile || {};
+  if ($("inpFlowWorkflowMode") && cp.workflow_mode) $("inpFlowWorkflowMode").value = cp.workflow_mode;
+  if ($("inpVoiceRefName")) $("inpVoiceRefName").value = cp.voice_ref_name || "GiongChinhReview";
+  if ($("inpVoiceRefStatus")) $("inpVoiceRefStatus").value = cp.voice_ref_status || "unverified";
+  if ($("inpVariantShade")) $("inpVariantShade").value = cp.variant_shade || "";
+  if ($("inpPackagingDetails")) $("inpPackagingDetails").value = cp.packaging_details || "";
+  if ($("inpLabelLogoText")) $("inpLabelLogoText").value = cp.label_logo_text || "";
+  if ($("inpDimensionsScale")) $("inpDimensionsScale").value = cp.dimensions_scale || "";
+  if ($("inpHandStyle")) $("inpHandStyle").value = cp.hand_style || "";
+  updateContinuityPreview();
+
+  const cBanner = $("continuityGuideBanner");
+  if (cBanner) {
+    if (proj.scenes && proj.scenes.length) {
+      const wfLabel = (state.flowWorkflowModes[cp.effective_workflow_mode] && state.flowWorkflowModes[cp.effective_workflow_mode].label) || cp.effective_workflow_mode || "";
+      const anchorName = cp.primary_anchor_filename || "Chưa tải Ảnh gốc #1";
+      const unv = Array.isArray(cp.unverified_fields) && cp.unverified_fields.length
+        ? ` • <strong>Chưa xác minh:</strong> ${cp.unverified_fields.join(", ")}`
+        : "";
+      const fb = cp.workflow_fallback_reason ? ` • ⚠️ ${cp.workflow_fallback_reason}` : "";
+      cBanner.innerHTML = `🔒 <strong>Khóa đồng nhất:</strong> Ảnh gốc #1 = <code>${anchorName}</code> • <strong>Workflow:</strong> ${wfLabel}${fb}${unv}`;
+      cBanner.classList.remove("hidden");
+    } else {
+      cBanner.classList.add("hidden");
+    }
+  }
+
   state.selectedTier = proj.cost_tier || "google_flow_135k";
   renderTiers();
   renderMultiGallery();
@@ -637,7 +745,48 @@ function renderScenesStep3() {
           ? `<a class="btn btn-secondary small-btn" href="/api/projects/${state.project.id}/scenes/${sc.id}/last-frame?t=${Date.now()}" download="scene_${sc.scene_index}_last_frame.png" title="Tách đúng khung hình cuối 1080×1920 để nạp làm ảnh đầu Cảnh ${sc.scene_index + 1} trên Google Flow (Frames to Video)">${sc.scene_index < scenes.length ? `📸 Tách ảnh cuối (→ Cảnh ${sc.scene_index + 1})` : "📸 Tách ảnh cuối"}</a>`
           : ""}
       </div>
+      <div class="mt-8" style="border-top:1px dashed rgba(255,255,255,0.12);padding-top:8px;">
+        <div class="row-between mb-4">
+          <span class="muted small"><strong>Kiểm tra đồng nhất trước khi ghép</strong></span>
+          <span class="badge ${(sc.clip_review && sc.clip_review.decision === "approved") ? "badge-green" : ((sc.clip_review && sc.clip_review.decision === "replace_needed") ? "badge-amber" : "")}">
+            ${(sc.clip_review && sc.clip_review.decision === "approved") ? "Đạt ✓" : ((sc.clip_review && sc.clip_review.decision === "replace_needed") ? "Cần thay clip" : "Chờ duyệt")}
+          </span>
+        </div>
+        <div class="small muted" style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">
+          <label><input type="checkbox" class="rv-chk" data-k="product_match" ${(sc.clip_review && sc.clip_review.product_match) ? "checked" : ""} /> Đúng SP Ảnh #1</label>
+          <label><input type="checkbox" class="rv-chk" data-k="logo_color_match" ${(sc.clip_review && sc.clip_review.logo_color_match) ? "checked" : ""} /> Đúng logo/màu</label>
+          <label><input type="checkbox" class="rv-chk" data-k="hands_bg_match" ${(sc.clip_review && sc.clip_review.hands_bg_match) ? "checked" : ""} /> Đúng tay &amp; nền</label>
+          <label><input type="checkbox" class="rv-chk" data-k="voice_match" ${(sc.clip_review && sc.clip_review.voice_match) ? "checked" : ""} /> Đúng giọng đọc</label>
+          <label style="grid-column:1 / -1;"><input type="checkbox" class="rv-chk" data-k="motion_continuity_match" ${(sc.clip_review && sc.clip_review.motion_continuity_match) ? "checked" : ""} /> Không mở/bôi/cắt lặp lại</label>
+        </div>
+        <div class="form-grid compact mt-4">
+          <select class="rv-dec">
+            <option value="pending" ${(!sc.clip_review || sc.clip_review.decision === "pending") ? "selected" : ""}>Chờ duyệt</option>
+            <option value="approved" ${(sc.clip_review && sc.clip_review.decision === "approved") ? "selected" : ""}>Đạt — Giữ clip này ✓</option>
+            <option value="replace_needed" ${(sc.clip_review && sc.clip_review.decision === "replace_needed") ? "selected" : ""}>Cần tạo &amp; nạp lại riêng cảnh này</option>
+          </select>
+          <input type="text" class="rv-note" value="${String((sc.clip_review && sc.clip_review.notes) || "").replace(/"/g, "&quot;")}" placeholder="Ghi chú lỗi nếu cần thay..." />
+        </div>
+        <button type="button" class="btn btn-ghost small-btn mt-4 btn-save-review">💾 Lưu kiểm tra Cảnh ${sc.scene_index}</button>
+      </div>
     `;
+
+    card.querySelector(".btn-save-review").onclick = async () => {
+      const payload = {
+        decision: card.querySelector(".rv-dec").value,
+        notes: card.querySelector(".rv-note").value.trim(),
+      };
+      card.querySelectorAll(".rv-chk").forEach((el) => {
+        payload[el.dataset.k] = !!el.checked;
+      });
+      const updated = await api(`/api/projects/${state.project.id}/scenes/${sc.id}/clip-review`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      hydrateProjectToUI(updated);
+      showToast(`Đã lưu kiểm tra Cảnh ${sc.scene_index}!`);
+    };
 
     card.querySelector(".sc-rmode").addEventListener("change", async (e) => {
       const updated = await api(`/api/projects/${state.project.id}/scenes/${sc.id}`, {
@@ -702,6 +851,7 @@ async function ensureProjectSaved() {
     theme_color: "sky",
     props_text: $("inpProps").value.trim(),
     deal_text: $("inpDeal").value.trim(),
+    continuity_profile: readContinuityProfileFromUI(),
   };
 
   let proj;
@@ -735,6 +885,9 @@ async function init() {
   state.povSettings = health.pov_settings || {};
   state.voiceStyles = health.voice_styles || {};
   state.flowModels = health.flow_models || {};
+  state.flowWorkflowModes = health.flow_workflow_modes || {};
+  state.referenceAssetRoles = health.reference_asset_roles || {};
+  state.clipReviewChecklist = health.clip_review_checklist || [];
   state.tiers = health.cost_tiers || {};
 
   populateSelects();
@@ -756,9 +909,31 @@ async function init() {
   ["inpSceneCount", "inpClipDuration", "inpAspectRatio"].forEach((id) => {
     $(id).addEventListener("change", updateEstimates);
   });
-  $("inpPovSetting").addEventListener("change", updatePovLockPreview);
+  const syncProjectContinuityIfExists = async () => {
+    updateContinuityPreview();
+    updatePovLockPreview();
+    if (!state.project) return;
+    try {
+      const updated = await api(`/api/projects/${state.project.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          pov_setting: $("inpPovSetting").value,
+          flow_model: $("inpFlowModel").value || "omni_flash",
+          continuity_profile: readContinuityProfileFromUI(),
+        }),
+      });
+      hydrateProjectToUI(updated);
+    } catch (err) {
+      showToast(err.message, 5000);
+    }
+  };
+  ["inpFlowModel", "inpFlowWorkflowMode", "inpVoiceRefStatus", "inpVoiceRefName", "inpPovSetting"].forEach((id) => {
+    if ($(id)) $(id).addEventListener("change", syncProjectContinuityIfExists);
+  });
   $("inpVoiceStyle").addEventListener("change", async () => {
     updateVoiceLockPreview();
+    updateContinuityPreview();
     if (state.project) {
       try {
         const updated = await api(`/api/projects/${state.project.id}`, {

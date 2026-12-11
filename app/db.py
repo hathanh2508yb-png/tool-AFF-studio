@@ -72,6 +72,7 @@ def init_db(db_path: Path = DB_PATH) -> None:
                 win_index_json TEXT NOT NULL DEFAULT '{}',
                 product_image_path TEXT NOT NULL DEFAULT '',
                 product_images_json TEXT NOT NULL DEFAULT '[]',
+                continuity_profile_json TEXT NOT NULL DEFAULT '{}',
                 theme_color TEXT NOT NULL DEFAULT 'peach',
                 props_text TEXT NOT NULL DEFAULT '',
                 deal_text TEXT NOT NULL DEFAULT '',
@@ -105,6 +106,7 @@ def init_db(db_path: Path = DB_PATH) -> None:
                 cost_vnd INTEGER NOT NULL DEFAULT 0,
                 provider_task_id TEXT NOT NULL DEFAULT '',
                 error_message TEXT NOT NULL DEFAULT '',
+                clip_review_json TEXT NOT NULL DEFAULT '{}',
                 FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
             );
 
@@ -131,7 +133,9 @@ def init_db(db_path: Path = DB_PATH) -> None:
         _ensure_column(conn, "projects", "aspect_ratio", "TEXT NOT NULL DEFAULT '9:16'")
         _ensure_column(conn, "projects", "flow_model", "TEXT NOT NULL DEFAULT 'omni_flash'")
         _ensure_column(conn, "projects", "product_images_json", "TEXT NOT NULL DEFAULT '[]'")
+        _ensure_column(conn, "projects", "continuity_profile_json", "TEXT NOT NULL DEFAULT '{}'")
         _ensure_column(conn, "scenes", "prompt_flow", "TEXT NOT NULL DEFAULT ''")
+        _ensure_column(conn, "scenes", "clip_review_json", "TEXT NOT NULL DEFAULT '{}'")
 
         for k, v in DEFAULT_SETTINGS.items():
             conn.execute(
@@ -210,10 +214,10 @@ def create_project(data: dict[str, Any], db_path: Path = DB_PATH) -> dict[str, A
                 id, name, brand_name, category, pov_setting, voice_style,
                 scene_count, clip_duration_sec, aspect_ratio, flow_model, mode, cost_tier,
                 product_price_vnd, commission_pct, win_index_json, product_image_path,
-                product_images_json, theme_color, props_text, deal_text, script_json, status,
+                product_images_json, continuity_profile_json, theme_color, props_text, deal_text, script_json, status,
                 estimated_cost_vnd, actual_cost_vnd, output_video_path, thumbnail_path,
                 posting_pack_json, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 project_id,
@@ -233,6 +237,7 @@ def create_project(data: dict[str, Any], db_path: Path = DB_PATH) -> dict[str, A
                 json.dumps(data.get("win_index", {}), ensure_ascii=False),
                 data.get("product_image_path", ""),
                 json.dumps(data.get("product_images", []), ensure_ascii=False),
+                json.dumps(data.get("continuity_profile", {}), ensure_ascii=False),
                 data.get("theme_color", "peach"),
                 data.get("props_text", ""),
                 data.get("deal_text", ""),
@@ -250,6 +255,16 @@ def create_project(data: dict[str, Any], db_path: Path = DB_PATH) -> dict[str, A
     return get_project(project_id, db_path)
 
 
+def _row_to_scene(row: sqlite3.Row | dict[str, Any]) -> dict[str, Any]:
+    s = dict(row)
+    raw_review = s.pop("clip_review_json", "{}")
+    try:
+        s["clip_review"] = json.loads(raw_review or "{}")
+    except json.JSONDecodeError:
+        s["clip_review"] = {}
+    return s
+
+
 def _row_to_project(row: sqlite3.Row, scenes: list[dict[str, Any]]) -> dict[str, Any]:
     d = dict(row)
     for src, dst, default_val in (
@@ -257,12 +272,13 @@ def _row_to_project(row: sqlite3.Row, scenes: list[dict[str, Any]]) -> dict[str,
         ("script_json", "script", {}),
         ("posting_pack_json", "posting_pack", {}),
         ("product_images_json", "product_images", []),
+        ("continuity_profile_json", "continuity_profile", {}),
     ):
         try:
             d[dst] = json.loads(d.pop(src) or json.dumps(default_val))
         except json.JSONDecodeError:
             d[dst] = default_val
-    d["scenes"] = scenes
+    d["scenes"] = [_row_to_scene(s) for s in scenes]
     return d
 
 
@@ -321,6 +337,7 @@ def update_project(project_id: str, updates: dict[str, Any], db_path: Path = DB_
         "script": "script_json",
         "posting_pack": "posting_pack_json",
         "product_images": "product_images_json",
+        "continuity_profile": "continuity_profile_json",
     }
     cols: list[str] = []
     vals: list[Any] = []
@@ -360,8 +377,8 @@ def replace_project_scenes(
                 INSERT INTO scenes (
                     id, project_id, scene_index, role, duration_sec, render_mode,
                     prompt_image, prompt_video, prompt_flow, caption_vi, image_path, image_approved,
-                    video_path, video_status, cost_usd, cost_vnd, provider_task_id, error_message
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    video_path, video_status, cost_usd, cost_vnd, provider_task_id, error_message, clip_review_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     sc_id,
@@ -382,6 +399,7 @@ def replace_project_scenes(
                     int(sc.get("cost_vnd", 0)),
                     sc.get("provider_task_id", ""),
                     sc.get("error_message", ""),
+                    json.dumps(sc.get("clip_review", {}), ensure_ascii=False),
                 ),
             )
         conn.execute("UPDATE projects SET updated_at = ? WHERE id = ?", (utc_now_iso(), project_id))
@@ -389,13 +407,13 @@ def replace_project_scenes(
             "SELECT * FROM scenes WHERE project_id = ? ORDER BY scene_index ASC",
             (project_id,),
         ).fetchall()
-        return [dict(r) for r in rows]
+        return [_row_to_scene(r) for r in rows]
 
 
 def get_scene(scene_id: str, db_path: Path = DB_PATH) -> dict[str, Any] | None:
     with get_conn(db_path) as conn:
         row = conn.execute("SELECT * FROM scenes WHERE id = ?", (scene_id,)).fetchone()
-        return dict(row) if row else None
+        return _row_to_scene(row) if row else None
 
 
 def update_scene(scene_id: str, updates: dict[str, Any], db_path: Path = DB_PATH) -> dict[str, Any] | None:
@@ -422,6 +440,9 @@ def update_scene(scene_id: str, updates: dict[str, Any], db_path: Path = DB_PATH
         if k in allowed:
             cols.append(f"{k} = ?")
             vals.append(v)
+        elif k == "clip_review":
+            cols.append("clip_review_json = ?")
+            vals.append(json.dumps(v or {}, ensure_ascii=False))
     if not cols:
         return get_scene(scene_id, db_path)
     vals.append(scene_id)
@@ -433,7 +454,7 @@ def update_scene(scene_id: str, updates: dict[str, Any], db_path: Path = DB_PATH
                 "UPDATE projects SET updated_at = ? WHERE id = ?",
                 (utc_now_iso(), row["project_id"]),
             )
-        return dict(row) if row else None
+        return _row_to_scene(row) if row else None
 
 
 def log_cost(

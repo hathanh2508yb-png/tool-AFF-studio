@@ -140,6 +140,52 @@
           </div>
           <div id="povLockPreview" class="muted small mt-8"></div>
           <div id="voiceLockPreview" class="muted small mt-4"></div>
+
+          <div class="section-pill mt-16">04 — ĐỒNG NHẤT SẢN PHẨM &amp; WORKFLOW GOOGLE FLOW</div>
+          <div class="form-grid">
+            <label>
+              Workflow Google Flow
+              <select id="inpFlowWorkflowMode"></select>
+            </label>
+            <label>
+              Tên Voice Reference (@Voice)
+              <input type="text" id="inpVoiceRefName" value="GiongChinhReview" placeholder="VD: GiongChinhReview" />
+            </label>
+            <label>
+              Trạng thái mục Voices trên Flow
+              <select id="inpVoiceRefStatus">
+                <option value="unverified" selected>Chưa xác minh (kiểm tra trên Flow)</option>
+                <option value="confirmed">Đã xác nhận khả dụng Voices ✓</option>
+                <option value="unavailable">Không khả dụng → Dùng Prompt-Only</option>
+              </select>
+            </label>
+          </div>
+          <div id="continuityPreview" class="muted small mt-8"></div>
+          <details class="mt-8">
+            <summary class="muted small" style="cursor:pointer;">🔒 Chi tiết khóa ngoại hình tùy chọn (bỏ trống nếu chưa xác minh — không tự bịa)</summary>
+            <div class="form-grid mt-8">
+              <label>
+                Phiên bản / màu / dung tích
+                <input type="text" id="inpVariantShade" placeholder="Để trống nếu bám Ảnh gốc #1" />
+              </label>
+              <label>
+                Bao bì / chất liệu / nắp
+                <input type="text" id="inpPackagingDetails" placeholder="VD: Tuýp trắng nắp bật" />
+              </label>
+              <label>
+                Chữ / logo in trên nhãn
+                <input type="text" id="inpLabelLogoText" placeholder="VD: chữ trên mặt trước Ảnh #1" />
+              </label>
+              <label>
+                Tỉ lệ kích thước so với bàn tay
+                <input type="text" id="inpDimensionsScale" placeholder="VD: Vừa lòng bàn tay" />
+              </label>
+              <label>
+                Bàn tay / móng / tay áo cố định
+                <input type="text" id="inpHandStyle" placeholder="VD: Tay nữ sáng, móng ngắn tự nhiên" />
+              </label>
+            </div>
+          </details>
         </div>
 
         <div class="stack">
@@ -222,6 +268,7 @@
             <button class="btn btn-primary" id="btnGoStep3">Sang Bước 3: Nạp / Render Clip →</button>
           </div>
         </div>
+        <div id="continuityGuideBanner" class="compliance-box hidden mb-12"></div>
         <div class="scenes-grid" id="scenesStep2"></div>
       </div>
     </section>

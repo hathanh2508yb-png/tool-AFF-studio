@@ -283,18 +283,499 @@ POV_SETTINGS: dict[str, dict[str, str]] = {
 
 FLOW_MODELS: dict[str, dict[str, str]] = {
     "omni_flash": {
-        "label": "Omni Flash (Google Flow — tiết kiệm credit nhất)",
+        "label": "Omni Flash (Google Flow — tiết kiệm credit nhất, hỗ trợ Voices)",
         "prompt_note": "Omni Flash",
     },
     "veo3_lite": {
-        "label": "Veo 3.1 Lite (Google Flow — ~10 credit/clip)",
+        "label": "Veo 3.1 Lite (Google Flow — ~10 credit/clip, chỉ Ingredients ảnh)",
         "prompt_note": "Veo 3.1 Lite",
     },
     "veo3_fast": {
-        "label": "Veo 3.1 Fast (Google Flow — chất lượng cao có tiếng)",
+        "label": "Veo 3.1 Fast (Google Flow — chất lượng cao có tiếng, chỉ Ingredients ảnh)",
         "prompt_note": "Veo 3.1 Fast",
     },
 }
+
+DEFAULT_FLOW_WORKFLOW_MODE = "ingredients_voice_ref"
+
+REFERENCE_ASSET_ROLES: dict[str, str] = {
+    "primary_anchor": "Ảnh gốc #1 (Khóa ngoại hình & bao bì suốt video)",
+    "back_label": "Ảnh mặt sau / tem nhãn",
+    "texture_inside": "Ảnh chất bên trong / swatch",
+    "test_result": "Ảnh kết quả sau khi test",
+    "hand_reference": "Ảnh mẫu tay / phụ kiện",
+    "background_reference": "Ảnh bối cảnh / đạo cụ",
+}
+
+FLOW_WORKFLOW_MODES: dict[str, dict[str, Any]] = {
+    "ingredients_voice_ref": {
+        "label": "Ingredients + Voice Reference (@Voice) — Khuyến nghị (Omni Flash)",
+        "supports_models": ["omni_flash"],
+        "uses_voice_ref": True,
+        "guide_vi": (
+            "Trong Google Flow (Omni Flash), chọn Video > Ingredients > Add > Voices để gắn mẫu giọng @Voice "
+            "(kiểm tra mục Voices trên tài khoản Google Flow của bạn trước), và luôn giữ Ảnh gốc #1 làm nguyên liệu tham chiếu chính cho mọi cảnh."
+        ),
+    },
+    "prompt_only_ingredients": {
+        "label": "Ingredients (Ảnh gốc #1) + Prompt Lock — Dự phòng",
+        "supports_models": ["omni_flash", "veo3_lite", "veo3_fast"],
+        "uses_voice_ref": False,
+        "guide_vi": (
+            "Gắn Ảnh gốc #1 vào Ingredients ở TẤT CẢ các cảnh (KHÔNG dùng @Voice); dùng được cho cả Omni Flash và Veo 3.1."
+        ),
+    },
+    "frames_to_video": {
+        "label": "Frames to Video (Chụp frame cuối cảnh trước nối tiếp)",
+        "supports_models": ["omni_flash", "veo3_lite", "veo3_fast"],
+        "uses_voice_ref": False,
+        "guide_vi": (
+            "Chế độ độc lập KHÔNG dùng chung với Voice Reference: Cảnh 1 dùng Ảnh gốc #1; các cảnh 2..N tách frame cuối cảnh trước làm Start Frame để khóa góc máy & nền."
+        ),
+    },
+}
+
+CLIP_REVIEW_CHECKLIST: list[dict[str, str]] = [
+    {"key": "product_match", "label": "Đúng sản phẩm & bao bì như Ảnh gốc #1"},
+    {"key": "logo_color_match", "label": "Đúng chữ/logo/tông màu, không biến dạng nhãn"},
+    {"key": "hands_bg_match", "label": "Đúng bàn tay, móng tay, tay áo & bối cảnh cố định"},
+    {"key": "voice_match", "label": "Khớp giọng đọc (hoặc im lặng theo cấu hình)"},
+    {"key": "motion_continuity_match", "label": "Đúng trạng thái nối tiếp (không mở/bôi/cắt lặp lại)"},
+]
+
+SCENE_PROGRESSIONS: dict[str, list[dict[str, str]]] = {
+    "makeup": [
+        {
+            "start": "Product cap/case completely closed and intact in hand",
+            "action": "Rotate and tilt closed packaging cleanly under POV lighting",
+            "end": "Product still closed and unswatched on palm/tabletop",
+            "forbidden": "Do not open, do not swatch, do not wipe or show dirty hand",
+        },
+        {
+            "start": "Open once from sealed/closed state",
+            "action": "Apply one single swatch stroke onto clean back of left hand (or dab once on sponge)",
+            "end": "One crisp fresh swatch visible on left hand alongside open product",
+            "forbidden": "Do not apply on human face; do not repeat swatching multiple times",
+        },
+        {
+            "start": "Resume with the single existing swatch already on left hand",
+            "action": "Blend gently ONCE if already swatched in scene 2 and tilt under light to show true tone",
+            "end": "Even blended finish visible beside the SAME open shade",
+            "forbidden": "Do not reset to a clean hand; do not pick up a closed cap and re-swatch from zero",
+        },
+        {
+            "start": "Keep the tested hand and open shade in frame",
+            "action": "Close cap lightly or hold open beside label close-up for side-angle detail",
+            "end": "Product and tested shade finish crisp side by side",
+            "forbidden": "Do not swap to a different shade or background",
+        },
+        {
+            "start": "Hold the same product beside the finished swatch on hand",
+            "action": "Gentle double-tap cue over POV tabletop pointing toward left cart area",
+            "end": "Product hero label sharp with finished test state visible",
+            "forbidden": "Do not change packaging color or hand sleeves",
+        },
+    ],
+    "beauty": [
+        {
+            "start": "Bottle/tube/jar clean and sealed or capped",
+            "action": "Turn bottle/tube slowly to inspect front label and finish",
+            "end": "Container still closed cleanly in hand",
+            "forbidden": "Do not squeeze out product or wet hand yet",
+        },
+        {
+            "start": "Uncap or press pump ONCE",
+            "action": "Dispense one neat drop/dab onto back of left hand",
+            "end": "Single clear drop or cream dab resting cleanly on skin",
+            "forbidden": "Keep strictly hands-only POV; do not squeeze repeatedly",
+        },
+        {
+            "start": "Resume with the dispensed dab already on back of hand",
+            "action": "Spread smoothly ONCE until absorbed/glowing",
+            "end": "Moist non-sticky finish on skin beside the same bottle",
+            "forbidden": "Do not reset to dry unopened bottle; do not re-dispense",
+        },
+        {
+            "start": "Keep moisturized skin glow visible beside same container",
+            "action": "Tilt bottle back/side slightly to highlight real capacity/text",
+            "end": "Bottle and hydrated skin finish clear under soft light",
+            "forbidden": "Do not change cap color, bottle shape, or background",
+        },
+        {
+            "start": "Hold same skincare/supplement item cleanly at POV angle",
+            "action": "Frame clearly with steady hand for cart callout",
+            "end": "Crisp bottle label next to subtle healthy glow on hand",
+            "forbidden": "Do not alter texture or invent claims not on label",
+        },
+    ],
+    "food": [
+        {
+            "start": "Package/bag/box completely sealed and intact",
+            "action": "Rotate sealed pack cleanly to show weight/branding clearly",
+            "end": "Pack still sealed on hand over POV tabletop",
+            "forbidden": "Do not tear, cut, or spill before Scene 2",
+        },
+        {
+            "start": "Tear or open sealed pack ONCE",
+            "action": "Reveal/break/pour one clean bite-sized portion into hand or bowl/cup",
+            "end": "Pack opened ONCE with real texture/filling visible inside",
+            "forbidden": "Keep strictly hands-only POV; do not re-tear unopened pack",
+        },
+        {
+            "start": "Resume with the ALREADY opened pack and separated bite/portion",
+            "action": "Lift close to POV camera showing crispy/juicy/creamy texture",
+            "end": "Open pack + close-up texture side by side",
+            "forbidden": "Do not reset to sealed bag and re-open from scratch",
+        },
+        {
+            "start": "Keep opened pack and real interior portion in frame",
+            "action": "Slowly tilt portion once to highlight ingredients without spilling",
+            "end": "Clear real texture next to original pouch/box",
+            "forbidden": "Do not swap flavor color or dishware props",
+        },
+        {
+            "start": "Same opened pack cleanly upright beside sample bite",
+            "action": "Steady POV hero hold near tabletop for final CTA",
+            "end": "Clean appetizing framing matching Scene 1 packaging",
+            "forbidden": "Do not reset props or swap bowls/glasses",
+        },
+    ],
+    "fashion": [
+        {
+            "start": "Item zipped/folded cleanly on hand or tabletop",
+            "action": "Rotate front & side silhouette slowly to inspect material",
+            "end": "Item intact with stitching & hardware sharp",
+            "forbidden": "Do not unzip/open clasp in Scene 1",
+        },
+        {
+            "start": "Unzip/unclasp/turn seam ONCE",
+            "action": "Check stitching, zipper, strap, and inner compartment once",
+            "end": "Compartment/fabric close-up clearly visible in hands",
+            "forbidden": "Do not repeat zipping/unzipping continuously",
+        },
+        {
+            "start": "Keep same item with inspected strap/fabric in hand",
+            "action": "Demonstrate fit/stretch/drape smoothly in POV angle",
+            "end": "Natural drape and hardware matching Scene 1 color",
+            "forbidden": "Keep strictly hands-only POV; do not change bag/garment color",
+        },
+        {
+            "start": "Hold item from quarter-turn angle showing lining or strap",
+            "action": "Tug strap or smooth fabric gently once",
+            "end": "Crisp shape retention visible",
+            "forbidden": "Do not change sleeves or background tabletop",
+        },
+        {
+            "start": "Zip/close or fold neatly again for final hero POV frame",
+            "action": "Rest cleanly on palm for left-cart callout",
+            "end": "Original silhouette intact and faithful to Anchor Image #1",
+            "forbidden": "Do not invent extra pockets or logos",
+        },
+    ],
+    "home": [
+        {
+            "start": "Device clean, assembled, powered off",
+            "action": "Turn device in hand to show exact size, ports, and buttons",
+            "end": "Device ready for activation on POV surface",
+            "forbidden": "Do not power on or demo full action yet",
+        },
+        {
+            "start": "Press button / switch ON ONCE",
+            "action": "Demonstrate its single core function once cleanly",
+            "end": "Device actively showing clear working result on hand/tabletop",
+            "forbidden": "Do not repeatedly toggle power off/on",
+        },
+        {
+            "start": "Resume immediately after Scene 2 action result",
+            "action": "Hold close to show finished result & solid material build",
+            "end": "Result + device chassis visible in same lighting",
+            "forbidden": "Do not reset to boxed/unpressed start state",
+        },
+        {
+            "start": "Keep device and accessories on same fixed tabletop",
+            "action": "Show charging port / detachment / joint cleanly in hand",
+            "end": "Build detail clear without background shift",
+            "forbidden": "Do not change color finish or add unverified accessories",
+        },
+        {
+            "start": "Device resting upright in palm/tabletop hero pose",
+            "action": "Gentle double-tap or steady tilt for left-cart CTA",
+            "end": "Exact match to Anchor Image #1 shape & proportions",
+            "forbidden": "Do not swap desk props or sleeve style",
+        },
+    ],
+    "tech": [
+        {
+            "start": "Tech accessory/device clean, compact, cable/case folded",
+            "action": "Rotate slowly to inspect matte finish, ports, and compact size",
+            "end": "Device intact cleanly in palm over desk",
+            "forbidden": "Do not plug in or switch on in Scene 1",
+        },
+        {
+            "start": "Plug connector / snap magnetic mount / press button ONCE",
+            "action": "Demonstrate instant connection or working indicator cleanly once",
+            "end": "Working indicator light or snap-fit result clearly visible",
+            "forbidden": "Do not repeatedly plug/unplug multiple times",
+        },
+        {
+            "start": "Resume with connected/powered tech accessory active on desk",
+            "action": "Inspect cable bend, port fit, and real build quality close-up",
+            "end": "Connected setup stable under identical desk lighting",
+            "forbidden": "Do not reset to disconnected state or swap desk props",
+        },
+        {
+            "start": "Same tech device held from quarter-turn detail angle",
+            "action": "Turn slightly to keep logos, prongs, or LED sharp",
+            "end": "Consistent color and scale matching Anchor Image #1",
+            "forbidden": "Do not invent unverified wattage or screen metrics",
+        },
+        {
+            "start": "Hold product cleanly near POV center over tabletop",
+            "action": "Steady hero frame guiding attention toward left cart",
+            "end": "True-to-life finish matching Anchor Image #1",
+            "forbidden": "Do not alter sleeve style or desk background",
+        },
+    ],
+    "general": [
+        {
+            "start": "Product packaging completely intact and closed",
+            "action": "Rotate and tilt product slowly on hand in POV view",
+            "end": "Closed exterior still clean and unblemished",
+            "forbidden": "Do not open, unbox, or alter state in Scene 1",
+        },
+        {
+            "start": "Open or demonstrate core feature ONCE",
+            "action": "Reveal real interior texture/detail once cleanly in frame",
+            "end": "Opened/tested state clearly visible beside packaging",
+            "forbidden": "Keep strictly hands-only POV; do not repeat unboxing twice",
+        },
+        {
+            "start": "Resume directly from Scene 2 opened/tested state",
+            "action": "Inspect close-up quality under natural light without resetting",
+            "end": "Consistent tested product state in same POV framing",
+            "forbidden": "Do not reset to closed box or swap props left/right",
+        },
+        {
+            "start": "Keep same tested product in hand",
+            "action": "Show secondary angle or material detail beside Anchor #1 exterior",
+            "end": "Sharp label and finish with matching lighting",
+            "forbidden": "Do not switch background surface or sleeve style",
+        },
+        {
+            "start": "Hero angle holding same product clearly",
+            "action": "Gentle double-tap cue over POV tabletop for left-cart CTA",
+            "end": "Faithful shape, color, and label matching Anchor Image #1",
+            "forbidden": "Keep strictly hands-only POV without extra unverified props",
+        },
+    ],
+}
+
+
+def _sanitize_single_line(text: Any, max_len: int = 240) -> str:
+    cleaned = re.sub(r"[\r\n\t]+", " ", str(text or "")).strip()
+    cleaned = re.sub(r"\s{2,}", " ", cleaned)
+    return cleaned[:max_len]
+
+
+def _sync_reference_assets(
+    existing_assets: Any,
+    product_images: list[str] | None,
+) -> list[dict[str, str]]:
+    """Keep reference_assets aligned with actual project product_images; #1 is always primary_anchor."""
+    imgs = [str(p).strip() for p in (product_images or []) if str(p).strip()]
+    role_by_path: dict[str, tuple[str, str]] = {}
+    if isinstance(existing_assets, list):
+        for item in existing_assets:
+            if not isinstance(item, dict):
+                continue
+            p = str(item.get("path") or "").strip()
+            r = str(item.get("role") or "").strip()
+            n = _sanitize_single_line(item.get("note") or "", 120)
+            if p and r in REFERENCE_ASSET_ROLES:
+                role_by_path[p] = (r, n)
+    out: list[dict[str, str]] = []
+    for idx, p in enumerate(imgs):
+        fname = Path(p).name
+        if idx == 0:
+            prev_note = role_by_path.get(p, ("primary_anchor", ""))[1]
+            out.append(
+                {
+                    "index": "1",
+                    "path": p,
+                    "filename": fname,
+                    "role": "primary_anchor",
+                    "role_label": REFERENCE_ASSET_ROLES["primary_anchor"],
+                    "note": prev_note or "Ảnh tham chiếu gốc bắt buộc ở mọi cảnh",
+                }
+            )
+        else:
+            prev_role, prev_note = role_by_path.get(p, ("texture_inside", ""))
+            if prev_role == "primary_anchor":
+                prev_role = "texture_inside"
+            out.append(
+                {
+                    "index": str(idx + 1),
+                    "path": p,
+                    "filename": fname,
+                    "role": prev_role,
+                    "role_label": REFERENCE_ASSET_ROLES.get(prev_role, prev_role),
+                    "note": prev_note,
+                }
+            )
+    return out
+
+
+def get_primary_anchor_path(product_images: list[str] | None, continuity_profile: dict[str, Any] | None = None) -> str | None:
+    imgs = [str(p).strip() for p in (product_images or []) if str(p).strip()]
+    if not imgs:
+        return None
+    if isinstance(continuity_profile, dict):
+        assets = continuity_profile.get("reference_assets")
+        if isinstance(assets, list):
+            for a in assets:
+                if isinstance(a, dict) and a.get("role") == "primary_anchor":
+                    cand = str(a.get("path") or "").strip()
+                    if cand in imgs:
+                        return cand
+    return imgs[0]
+
+
+def normalize_continuity_profile(
+    raw_profile: dict[str, Any] | None = None,
+    product_name: str = "",
+    pov_setting: str = "auto",
+    voice_style: str | None = None,
+    flow_model: str = "omni_flash",
+    product_images: list[str] | None = None,
+) -> dict[str, Any]:
+    """Normalize continuity lock config strictly from verified BOSS inputs without fabricating specs."""
+    raw = raw_profile if isinstance(raw_profile, dict) else {}
+    voice_key, voice_cfg = get_voice_profile(voice_style)
+    has_speech = bool(voice_cfg.get("has_speech", voice_key != "no_speech"))
+    setting_cfg = POV_SETTINGS.get(pov_setting, POV_SETTINGS["auto"])
+    model_key = flow_model if flow_model in FLOW_MODELS else "omni_flash"
+
+    req_mode = str(raw.get("workflow_mode") or DEFAULT_FLOW_WORKFLOW_MODE).strip()
+    if req_mode not in FLOW_WORKFLOW_MODES:
+        req_mode = DEFAULT_FLOW_WORKFLOW_MODE
+
+    raw_vref_name = re.sub(r"[^a-zA-Z0-9_-]", "", str(raw.get("voice_ref_name") or "GiongChinhReview").lstrip("@"))[:40]
+    if not raw_vref_name:
+        raw_vref_name = "GiongChinhReview"
+
+    vref_status = str(raw.get("voice_ref_status") or "unverified").strip().lower()
+    if vref_status not in ("unverified", "confirmed", "unavailable"):
+        vref_status = "unverified"
+
+    effective_mode = req_mode
+    fallback_reason = ""
+    if req_mode == "ingredients_voice_ref":
+        if not has_speech:
+            effective_mode = "prompt_only_ingredients"
+            fallback_reason = "Đang chọn chế độ Không lời thoại (no_speech) nên tự tắt @Voice."
+        elif model_key != "omni_flash":
+            effective_mode = "prompt_only_ingredients"
+            fallback_reason = f"Model {FLOW_MODELS[model_key]['prompt_note']} không hỗ trợ @Voice như Omni Flash — fallback sang Ingredients + Prompt Lock."
+        elif vref_status == "unavailable":
+            effective_mode = "prompt_only_ingredients"
+            fallback_reason = "Tài khoản Flow chưa khả dụng Voice Reference (unavailable) — fallback sang Ingredients + Prompt Lock."
+
+    use_voice_ref_tag = bool(
+        effective_mode == "ingredients_voice_ref" and has_speech and model_key == "omni_flash" and vref_status != "unavailable"
+    )
+
+    assets = _sync_reference_assets(raw.get("reference_assets"), product_images)
+    primary_img = assets[0]["filename"] if assets else ""
+
+    variant_shade = _sanitize_single_line(raw.get("variant_shade") or "", 140)
+    packaging_details = _sanitize_single_line(raw.get("packaging_details") or "", 180)
+    label_logo_text = _sanitize_single_line(raw.get("label_logo_text") or "", 180)
+    dimensions_scale = _sanitize_single_line(raw.get("dimensions_scale") or "", 140)
+    hand_style = _sanitize_single_line(raw.get("hand_style") or "", 160)
+    camera_lighting_note = _sanitize_single_line(raw.get("camera_lighting_note") or "", 160)
+
+    unverified_fields: list[str] = []
+    if not variant_shade:
+        unverified_fields.append("Phiên bản / màu / dung tích")
+    if not packaging_details:
+        unverified_fields.append("Chất liệu & hình dáng bao bì")
+    if not label_logo_text:
+        unverified_fields.append("Logo / chữ trên nhãn")
+    if not dimensions_scale:
+        unverified_fields.append("Tỉ lệ kích thước so với bàn tay")
+    if not hand_style:
+        unverified_fields.append("Đặc điểm bàn tay / móng / tay áo")
+    if not primary_img:
+        unverified_fields.append("Ảnh gốc #1 (primary_anchor)")
+    if effective_mode == "ingredients_voice_ref" and vref_status == "unverified":
+        unverified_fields.append("Khả dụng Voice Reference (@Voice) trên tài khoản Google Flow")
+
+    return {
+        "schema_version": 1,
+        "product_display_name": _sanitize_single_line(product_name or raw.get("product_display_name") or "", 140),
+        "variant_shade": variant_shade,
+        "packaging_details": packaging_details,
+        "label_logo_text": label_logo_text,
+        "dimensions_scale": dimensions_scale,
+        "hand_style": hand_style,
+        "camera_lighting_note": camera_lighting_note or _sanitize_single_line(setting_cfg.get("label", ""), 120),
+        "pov_setting": pov_setting,
+        "workflow_mode": req_mode,
+        "effective_workflow_mode": effective_mode,
+        "workflow_fallback_reason": fallback_reason,
+        "voice_ref_name": raw_vref_name,
+        "voice_ref_status": vref_status,
+        "voice_ref_effective": use_voice_ref_tag,
+        "reference_assets": assets,
+        "primary_anchor_filename": primary_img,
+        "unverified_fields": unverified_fields,
+    }
+
+
+def build_continuity_lock_block(
+    profile: dict[str, Any],
+    scene_index: int,
+    category: str,
+    pov_setting: str,
+    voice_style: str,
+    flow_model: str,
+    product_name: str,
+) -> str:
+    """Build deterministic single-line English CONTINUITY LOCK block for a scene without fabricating unverified facts."""
+    p = normalize_continuity_profile(
+        profile,
+        product_name=product_name,
+        pov_setting=pov_setting,
+        voice_style=voice_style,
+        flow_model=flow_model,
+        product_images=[a["path"] for a in (profile.get("reference_assets") or []) if isinstance(a, dict) and a.get("path")],
+    )
+    prog_list = SCENE_PROGRESSIONS.get(category, SCENE_PROGRESSIONS["general"])
+    prog = prog_list[min(max(scene_index, 1), len(prog_list)) - 1]
+    primary_file = p["primary_anchor_filename"] or "UPLOADED_PRODUCT_IMAGE_1"
+
+    spec_parts = [f"Anchor={primary_file}"]
+    spec_parts.append(f"Variant={p['variant_shade']}" if p["variant_shade"] else "Variant=match Anchor #1 exactly (do NOT invent shade)")
+    spec_parts.append(f"Pack={p['packaging_details']}" if p["packaging_details"] else "Pack=match Anchor #1 shape/cap only (no extra claims)")
+    spec_parts.append(f"Label={p['label_logo_text']}" if p["label_logo_text"] else "Label=reproduce Anchor #1 printed text cleanly")
+    spec_parts.append(f"Scale={p['dimensions_scale']}" if p["dimensions_scale"] else "Scale=natural palm scale matching Anchor #1")
+    hand_str = p["hand_style"] or "same reviewer hands, natural short unpolished nails, consistent sleeve/cuff (do NOT fabricate unverified traits)"
+
+    mode_eff = p["effective_workflow_mode"]
+    if mode_eff == "ingredients_voice_ref" and p["voice_ref_effective"]:
+        wf_str = f"FlowMode=Ingredients + @{p['voice_ref_name']} VoiceRef (keep {primary_file} attached)"
+    elif mode_eff == "frames_to_video":
+        wf_str = f"FlowMode=Frames-to-Video standalone (Scene 1 from {primary_file}; Scene 2+ start from previous scene last frame, NO VoiceRef)"
+    else:
+        wf_str = f"FlowMode=Ingredients Prompt-Only (attach {primary_file} to every scene, NO VoiceRef tag)"
+
+    return (
+        f"CONTINUITY LOCK (Scene {scene_index}): "
+        f"[{'; '.join(spec_parts)}] "
+        f"[Hands: {hand_str}] "
+        f"[{wf_str}] "
+        f"[State: START={prog['start']} -> ONCE={prog['action']} -> END={prog['end']} | FORBIDDEN: {prog['forbidden']}]"
+    )
 
 DEFAULT_VOICE_STYLE = "female_north"
 
@@ -763,6 +1244,7 @@ def _build_flow_pov_prompt(
     clip_duration_sec: int = 8,
     flow_model_label: str = "Omni Flash",
     voice_lock_en: str = "",
+    continuity_lock_en: str = "",
 ) -> str:
     voice_key, voice_cfg = get_voice_profile(voice_style)
     effective_voice_lock = voice_lock_en or str(voice_cfg["voice_lock_en"])
@@ -779,10 +1261,11 @@ def _build_flow_pov_prompt(
     else:
         subject_line = f"Subject: {product_name} (DIRECT CONTINUITY after Scene 2: keep the exact same shade/color/result already on the hand or tabletop — do NOT reset to a clean hand and do NOT repeat opening/swatching from scratch)."
 
+    continuity_part = f"{continuity_lock_en} " if continuity_lock_en else ""
     return (
         f"[{flow_model_label} | {aspect_ratio} | {clip_duration_sec}s] "
         f"{orient} strictly hands-only first-person POV smartphone review video (no human face visible, never show face or apply to face) shot handheld in {setting_prompt}. "
-        f"{layout_lock_en} "
+        f"{layout_lock_en} {continuity_part}"
         f"CONSISTENCY LOCK: Keep identical camera height/angle, identical background prop positions (never flip left/right), identical product shade/color, identical lighting direction, and identical hand skin tone across all scenes. "
         f"{subject_line} {use_ref_note} "
         f"Action: {action_en}. "
@@ -825,6 +1308,8 @@ _DISALLOWED_VISUAL_CUES = re.compile(
 )
 _VOICE_LOCK_HEADER_RE = re.compile(r"VOICE\s+CONSISTENCY\s+LOCK\s*\([^)]*\)", re.IGNORECASE)
 _NO_SPEECH_LOCK_HEADER_RE = re.compile(r"AUDIO\s+LOCK\s*\(\s*STRICT\s+NO-SPEECH\s*\)", re.IGNORECASE)
+_CONTINUITY_LOCK_HEADER_RE = re.compile(r"CONTINUITY\s+LOCK\s*\(\s*Scene\s*\d+\s*\)", re.IGNORECASE)
+_AT_VOICE_MENTION_RE = re.compile(r"(?<![\w.])@([A-Za-z0-9_-]{2,40})\b")
 _SPEAKER_ID_RE = re.compile(
     r"\bSPEAKER\s+([A-Z0-9]+(?:-[A-Z0-9]+)+|[A-Z_]*\d[A-Z0-9_-]*)\b",
     re.IGNORECASE,
@@ -846,14 +1331,19 @@ def audit_voice_lock_conflicts(
     voice_style: str,
     check_audio_cues: bool = True,
     expected_layout_lock: str = "",
+    use_voice_ref_tag: bool | None = None,
+    expected_voice_ref_name: str = "",
 ) -> str | None:
-    """Detect foreign/duplicate/edited voice lock headers, wrong speaker IDs, or dialect/gender/speech conflicts."""
+    """Detect foreign/duplicate/edited locks, @Voice misuse, wrong speaker IDs, or dialect/gender/speech conflicts."""
     voice_key, voice_cfg = get_voice_profile(voice_style)
     expected_lock = str(voice_cfg["voice_lock_en"])
     expected_speaker = str(voice_cfg["speaker_id"]).upper()
     has_speech = bool(voice_cfg.get("has_speech", voice_key != "no_speech"))
     dialect = str(voice_cfg.get("dialect", "northern_vietnamese"))
     gender = str(voice_cfg.get("gender", "female"))
+
+    if len(_CONTINUITY_LOCK_HEADER_RE.findall(raw_text or "")) > 1:
+        return "chứa nhiều hơn một khối CONTINUITY LOCK (chồng chéo dữ liệu cũ và mới)"
 
     if check_audio_cues:
         voice_headers = _VOICE_LOCK_HEADER_RE.findall(raw_text or "")
@@ -874,6 +1364,16 @@ def audit_voice_lock_conflicts(
             return "khối VOICE CONSISTENCY LOCK đã bị chỉnh sửa khác chuẩn hệ thống"
         if nospeech_headers and expected_lock not in (raw_text or ""):
             return "khối AUDIO LOCK (STRICT NO-SPEECH) đã bị chỉnh sửa khác chuẩn hệ thống"
+        mentions = _AT_VOICE_MENTION_RE.findall(raw_text or "")
+        if mentions:
+            if not has_speech:
+                return "chèn thẻ @Voice vào chế độ không lời thoại (no_speech)"
+            if use_voice_ref_tag is False:
+                return "chèn thẻ @Voice khi workflow hoặc model hiện hành không dùng Voice Reference"
+            if expected_voice_ref_name:
+                for m_name in mentions:
+                    if m_name != expected_voice_ref_name:
+                        return f"dùng thẻ giọng '@{m_name}' không khớp '@{expected_voice_ref_name}'"
 
     audited = _strip_known_locks_for_audit(
         raw_text,
@@ -907,8 +1407,11 @@ def validate_flow_prompt_against_voice(
     scene_label: str = "",
     expected_layout_lock: str = "",
     product_name: str = "",
+    require_continuity_lock: str = "",
+    use_voice_ref_tag: bool | None = None,
+    expected_voice_ref_name: str = "",
 ) -> dict[str, Any]:
-    """Single source of truth validating one scene's prompt_flow against active voice, layout, and product."""
+    """Single source of truth validating one scene's prompt_flow against active voice, continuity, layout, and product."""
     prefix = f"{scene_label}: " if scene_label else ""
     voice_key, voice_cfg = get_voice_profile(voice_style)
     expected_lock = str(voice_cfg["voice_lock_en"])
@@ -924,6 +1427,8 @@ def validate_flow_prompt_against_voice(
             voice_key,
             check_audio_cues=True,
             expected_layout_lock=expected_layout_lock,
+            use_voice_ref_tag=use_voice_ref_tag,
+            expected_voice_ref_name=expected_voice_ref_name,
         )
         if conflict:
             errors.append(f"{prefix}Prompt mâu thuẫn hồ sơ giọng '{voice_cfg['label']}': {conflict}.")
@@ -931,6 +1436,11 @@ def validate_flow_prompt_against_voice(
             errors.append(
                 f"{prefix}Thiếu khối khóa giọng chuẩn ({voice_cfg['speaker_id']}) cho hồ sơ '{voice_cfg['label']}'. "
                 f"Hãy bấm 'Tạo Kịch Bản' lại (offline 0đ) hoặc giữ nguyên khối khóa giọng chuẩn."
+            )
+        if require_continuity_lock and require_continuity_lock not in text:
+            errors.append(
+                f"{prefix}Thiếu hoặc lệch khối CONTINUITY LOCK đồng nhất sản phẩm/trạng thái cảnh hiện hành. "
+                f"Hãy bấm 'Tạo Kịch Bản' lại (offline 0đ)."
             )
         line = _extract_dialogue_line(text)
         if has_speech and not line:
@@ -955,11 +1465,27 @@ def validate_project_flow_prompts(
     proj: dict[str, Any],
     scene_id: str | None = None,
 ) -> dict[str, Any]:
-    """Validate project voice consistency before copying a scene prompt, copying all prompts, or exporting Flow pack."""
+    """Validate project voice + continuity consistency before copying a scene prompt, copying all prompts, or exporting Flow pack."""
     active_key, voice_cfg = get_voice_profile(proj.get("voice_style"))
     has_speech = bool(voice_cfg.get("has_speech", active_key != "no_speech"))
     pov_cfg = POV_SETTINGS.get(proj.get("pov_setting", "auto"), POV_SETTINGS["auto"])
     layout_lock_en = str(pov_cfg.get("layout_lock_en", ""))
+    effective_category = _detect_effective_category(
+        str(proj.get("category") or "general"),
+        str(proj.get("name") or ""),
+        str(proj.get("props_text") or ""),
+    )
+    cont_profile = normalize_continuity_profile(
+        proj.get("continuity_profile"),
+        product_name=str(proj.get("name") or ""),
+        pov_setting=str(proj.get("pov_setting") or "auto"),
+        voice_style=active_key,
+        flow_model=str(proj.get("flow_model") or "omni_flash"),
+        product_images=list(proj.get("product_images") or []),
+    )
+    use_vref_tag = bool(cont_profile.get("voice_ref_effective"))
+    expected_vref_name = str(cont_profile.get("voice_ref_name") or "")
+
     script = proj.get("script") or {}
     scenes = sorted(proj.get("scenes") or [], key=lambda s: int(s.get("scene_index") or 0))
     errors: list[str] = []
@@ -975,6 +1501,7 @@ def validate_project_flow_prompts(
             "prompt_flow": "",
             "copy_all_text": "",
             "scenes": [],
+            "continuity_profile": cont_profile,
         }
 
     plan_voice = str(script.get("voice_style") or "").strip()
@@ -982,6 +1509,11 @@ def validate_project_flow_prompts(
         errors.append(
             f"Kịch bản & prompt hiện đang lệch hồ sơ giọng đã chọn ('{voice_cfg['label']}' / {voice_cfg['speaker_id']}). "
             f"Hãy bấm 'Tạo Kịch Bản' (offline 0đ) hoặc cập nhật đầy đủ prompt các cảnh trước khi copy/export."
+        )
+    if script.get("continuity_plan_stale"):
+        stale_note = str(script.get("continuity_stale_reason") or "Thông số đồng nhất sản phẩm/workflow vừa thay đổi.")
+        errors.append(
+            f"{stale_note} Hãy bấm 'Tạo Kịch Bản' (offline 0đ) để đồng bộ lại CONTINUITY LOCK trước khi copy/export."
         )
 
     target_scenes = scenes
@@ -997,12 +1529,27 @@ def validate_project_flow_prompts(
     validated_scenes: list[dict[str, Any]] = []
     scene_dialogues: list[str] = []
     for sc in target_scenes:
+        sc_idx = int(sc.get("scene_index") or 1)
+        expected_cont_lock = build_continuity_lock_block(
+            profile=cont_profile,
+            scene_index=sc_idx,
+            category=effective_category,
+            pov_setting=str(proj.get("pov_setting") or "auto"),
+            voice_style=active_key,
+            flow_model=str(proj.get("flow_model") or "omni_flash"),
+            product_name=str(proj.get("name") or ""),
+        )
+        # Require continuity lock when project/script has continuity profile or lock already present
+        req_cont = expected_cont_lock if ("continuity_profile" in script or "CONTINUITY LOCK" in str(sc.get("prompt_flow") or "")) else ""
         chk = validate_flow_prompt_against_voice(
             prompt_flow=str(sc.get("prompt_flow") or ""),
             voice_style=active_key,
-            scene_label=f"Cảnh {sc.get('scene_index')}",
+            scene_label=f"Cảnh {sc_idx}",
             expected_layout_lock=layout_lock_en,
             product_name=str(proj.get("name") or ""),
+            require_continuity_lock=req_cont,
+            use_voice_ref_tag=use_vref_tag,
+            expected_voice_ref_name=expected_vref_name,
         )
         if not chk["ok"]:
             errors.extend(chk["errors"])
@@ -1025,12 +1572,21 @@ def validate_project_flow_prompts(
         if not has_speech and vo_vi:
             errors.append("Chế độ không lời (no_speech) nhưng lời thoại tổng hợp vẫn còn nội dung cũ; hãy tạo lại kịch bản offline (0đ).")
         elif has_speech and scene_id is None and vo_vi:
-            vo_conflict = audit_voice_lock_conflicts(vo_vi, active_key, check_audio_cues=True, expected_layout_lock=layout_lock_en)
+            vo_conflict = audit_voice_lock_conflicts(
+                vo_vi,
+                active_key,
+                check_audio_cues=True,
+                expected_layout_lock=layout_lock_en,
+                use_voice_ref_tag=use_vref_tag,
+                expected_voice_ref_name=expected_vref_name,
+            )
             if vo_conflict:
                 errors.append(f"Lời thoại tổng hợp mâu thuẫn hồ sơ giọng hiện hành: {vo_conflict}.")
 
     if script.get("clip_voice_mismatch_warning"):
         warnings.append(str(script["clip_voice_mismatch_warning"]))
+    if script.get("clip_continuity_mismatch_warning"):
+        warnings.append(str(script["clip_continuity_mismatch_warning"]))
     for w in script.get("speech_warnings") or []:
         if w:
             warnings.append(str(w))
@@ -1050,6 +1606,7 @@ def validate_project_flow_prompts(
         "prompt_flow": target_prompt if (scene_id is not None and not errors) else "",
         "copy_all_text": copy_all_text,
         "scenes": validated_scenes if not errors else [],
+        "continuity_profile": cont_profile,
     }
 
 
@@ -1089,7 +1646,7 @@ def validate_and_enforce_plan_locks(
     product_name: str,
     clip_duration_sec: int,
 ) -> tuple[dict[str, Any], list[str], bool]:
-    """Audit LLM-refined plan against deterministic voice, dialect, layout, and product locks; fallback safely on conflicts."""
+    """Audit LLM-refined plan against deterministic voice, continuity, dialect, layout, and product locks; fallback safely on conflicts."""
     import copy
 
     final_plan = copy.deepcopy(base_plan)
@@ -1100,12 +1657,12 @@ def validate_and_enforce_plan_locks(
     voice_key, voice_cfg = get_voice_profile(voice_style)
     voice_lock_en = str(voice_cfg["voice_lock_en"])
     has_speech = bool(voice_cfg.get("has_speech", voice_key != "no_speech"))
-    dialect = str(voice_cfg.get("dialect", "northern_vietnamese"))
-    gender = str(voice_cfg.get("gender", "female"))
+    cont_profile = final_plan.get("continuity_profile") or {}
+    use_vref_tag = bool(cont_profile.get("voice_ref_effective"))
+    expected_vref_name = str(cont_profile.get("voice_ref_name") or "")
 
     setting_cfg = POV_SETTINGS.get(pov_setting, POV_SETTINGS["auto"])
     layout_lock_en = str(setting_cfg.get("layout_lock_en", POV_SETTINGS["auto"]["layout_lock_en"]))
-    strip_blocks = [voice_lock_en, layout_lock_en, str(voice_cfg.get("flow_prompt", ""))]
 
     def _has_contradiction(raw_text: str, check_audio_cues: bool = True) -> str | None:
         return audit_voice_lock_conflicts(
@@ -1113,6 +1670,8 @@ def validate_and_enforce_plan_locks(
             voice_key,
             check_audio_cues=check_audio_cues,
             expected_layout_lock=layout_lock_en,
+            use_voice_ref_tag=use_vref_tag,
+            expected_voice_ref_name=expected_vref_name,
         )
 
     # Validate top-level voiceover fields
@@ -1199,11 +1758,15 @@ def validate_and_enforce_plan_locks(
             notes.append(f"Cảnh {sc['scene_index']}: {scene_reason} — fallback về bản offline an toàn.")
             continue
 
-        # Deterministically enforce Layout Lock, Consistency Lock, and Voice Lock if Gemini omitted verbatim text
+        # Deterministically enforce Layout Lock, Continuity Lock, Consistency Lock, and Voice Lock if Gemini omitted verbatim text
         reinjected: list[str] = []
         if layout_lock_en not in cand_flow:
             cand_flow = f"{layout_lock_en} {cand_flow}".strip()
             reinjected.append("layout_lock_en")
+        scene_cont_lock = str(sc.get("continuity_lock_en") or "").strip()
+        if scene_cont_lock and scene_cont_lock not in cand_flow:
+            cand_flow = f"{cand_flow.rstrip()} {scene_cont_lock}"
+            reinjected.append("continuity_lock")
         if "CONSISTENCY LOCK:" not in cand_flow:
             cand_flow = (
                 f"{cand_flow.rstrip()} CONSISTENCY LOCK: Keep identical camera height/angle, "
@@ -1245,13 +1808,15 @@ def generate_offline_plan(
     usd_vnd_rate: int = 25500,
     category: str = "general",
     pov_setting: str = "auto",
-    voice_style: str = DEFAULT_VOICE_STYLE,
+    voice_style: str | None = None,
     scene_count: int = 3,
     clip_duration_sec: int = 8,
     aspect_ratio: str = "9:16",
     flow_model: str = "omni_flash",
+    continuity_profile: dict[str, Any] | None = None,
+    product_images: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Generate 2-5 scene Hands-Only POV script, Google Flow prompts with Northern voice lock, and Posting Pack."""
+    """Generate 2-5 scene Hands-Only POV script, Google Flow prompts with continuity & voice locks, and Posting Pack."""
     effective_category = _detect_effective_category(category, product_name, props_text)
     cat_cfg = CATEGORIES.get(effective_category, CATEGORIES["general"])
     setting_cfg = POV_SETTINGS.get(pov_setting, POV_SETTINGS["auto"])
@@ -1259,8 +1824,18 @@ def generate_offline_plan(
     voice_key, voice_cfg = get_voice_profile(voice_style)
     voice_lock_en = str(voice_cfg["voice_lock_en"])
     has_speech = bool(voice_cfg.get("has_speech", voice_key != "no_speech"))
-    flow_cfg = FLOW_MODELS.get(flow_model, FLOW_MODELS["omni_flash"])
+    flow_model_key = flow_model if flow_model in FLOW_MODELS else "omni_flash"
+    flow_cfg = FLOW_MODELS[flow_model_key]
     theme = THEME_VISUALS.get(theme_color, THEME_VISUALS["sky"])
+
+    norm_cont = normalize_continuity_profile(
+        continuity_profile,
+        product_name=product_name,
+        pov_setting=pov_setting,
+        voice_style=voice_key,
+        flow_model=flow_model_key,
+        product_images=product_images,
+    )
 
     n_scenes = max(2, min(5, int(scene_count or 3)))
     clip_dur = max(4, min(10, int(clip_duration_sec or 8)))
@@ -1301,12 +1876,38 @@ def generate_offline_plan(
     is_ultra = cost_tier == "ultra_budget"
     is_mixed = cost_tier == "mixed_pipeline" or mode == "mixed_pipeline"
 
+    primary_anchor_name = norm_cont.get("primary_anchor_filename") or "Reference Image #1"
+    detail_assets = [a for a in (norm_cont.get("reference_assets") or [])[1:] if isinstance(a, dict)]
+    detail_hint = ", ".join(f"#{a['index']} {a['filename']} ({a['role']})" for a in detail_assets[:2])
+    eff_wf = norm_cont["effective_workflow_mode"]
+
     def _ref_note(scene_idx_1based: int) -> str:
+        if eff_wf == "frames_to_video":
+            if scene_idx_1based == 1:
+                return f"FLOW WORKFLOW (Frames to Video): Start Scene 1 from Anchor Image #1 ({primary_anchor_name}). Do NOT combine with Voice Reference."
+            return f"FLOW WORKFLOW (Frames to Video): Capture last frame of Scene {scene_idx_1based - 1} as Start Frame alongside visual memory of {primary_anchor_name} (keep layout/lighting identical, NO @Voice)."
+        voice_clause = (
+            f" + select Voice Reference @{norm_cont['voice_ref_name']} (Voices)"
+            if norm_cont["voice_ref_effective"]
+            else " (Prompt-Only voice lock — Voice Reference OFF)"
+        )
         if scene_idx_1based == 1:
-            return "Attach Reference Image #1 (clean product exterior)."
-        if scene_idx_1based == 2:
-            return "Attach Reference Image #1 + #2 (swatch/inside detail if available) — or use Frames-to-Video from Scene 1's last frame to lock background."
-        return "CONTINUITY TIP: Capture the last frame of the previous scene in Google Flow and use it as the start frame (Frames-to-Video) alongside Reference Image #1 so product color and background props stay as consistent as possible across scenes."
+            return f"FLOW WORKFLOW (Ingredients): ALWAYS attach Primary Anchor Image #1 ({primary_anchor_name}){voice_clause} for Scene 1 packaging inspection."
+        extra_d = f" + optional detail [{detail_hint}]" if (scene_idx_1based == 2 and detail_hint) else ""
+        return f"FLOW WORKFLOW (Ingredients): ALWAYS keep Primary Anchor Image #1 ({primary_anchor_name}) attached{extra_d}{voice_clause} so product shape/label matches Scene 1."
+
+    cont_locks = [
+        build_continuity_lock_block(
+            profile=norm_cont,
+            scene_index=i + 1,
+            category=effective_category,
+            pov_setting=pov_setting,
+            voice_style=voice_key,
+            flow_model=flow_model_key,
+            product_name=product_name,
+        )
+        for i in range(n_scenes)
+    ]
 
     flow_prompts = [
         _build_flow_pov_prompt(
@@ -1325,6 +1926,7 @@ def generate_offline_plan(
             clip_duration_sec=clip_dur,
             flow_model_label=flow_cfg["prompt_note"],
             voice_lock_en=voice_lock_en,
+            continuity_lock_en=cont_locks[i],
         )
         for i in range(n_scenes)
     ]
@@ -1374,6 +1976,7 @@ def generate_offline_plan(
                 ),
                 "prompt_video": all_actions[idx],
                 "prompt_flow": flow_prompts[idx],
+                "continuity_lock_en": cont_locks[idx],
                 "caption_vi": captions[idx],
             }
         )
@@ -1422,6 +2025,9 @@ def generate_offline_plan(
         "is_legacy": bool(voice_cfg.get("is_legacy", False)),
     }
 
+    prog_list = SCENE_PROGRESSIONS.get(effective_category, SCENE_PROGRESSIONS["general"])[:n_scenes]
+    wf_info = FLOW_WORKFLOW_MODES.get(norm_cont["effective_workflow_mode"], FLOW_WORKFLOW_MODES["prompt_only_ingredients"])
+
     return {
         "hook_text": deal,
         "voiceover_vi": voiceover_vi,
@@ -1429,9 +2035,13 @@ def generate_offline_plan(
         "brand_outro": brand,
         "voice_style": voice_key,
         "voice_profile": voice_profile,
+        "continuity_profile": norm_cont,
+        "scene_progressions": prog_list,
+        "flow_workflow_guidance_vi": wf_info["guide_vi"],
+        "clip_review_checklist": CLIP_REVIEW_CHECKLIST,
         "voice_disclaimer_vi": (
-            "Lưu ý: Khóa giọng trong prompt giúp tăng tính đồng nhất trên Google Flow nhưng không đảm bảo 100%; "
-            "hãy nghe kiểm tra từng cảnh ở Bước 3 trước khi ghép."
+            "Lưu ý: Khóa giọng và khóa đồng nhất trong prompt giúp tăng tỷ lệ khớp trên Google Flow nhưng không đảm bảo 100%; "
+            "hãy kiểm tra checklist từng clip ở Bước 3 trước khi ghép."
         ),
         "speech_warnings": speech_warnings,
         "scene_speech_estimates": speech_estimates,

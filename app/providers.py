@@ -290,8 +290,13 @@ async def generate_plan_with_gemini(
     clip_duration_sec: int = 8,
     aspect_ratio: str = "9:16",
     flow_model: str = "omni_flash",
+    continuity_profile: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Use Gemini 2.5 Flash multimodal to tailor multi-niche POV prompts; strictly enforces locks & falls back safely."""
+    imgs_to_send = list(product_images or [])
+    if not imgs_to_send and product_image_path:
+        imgs_to_send = [product_image_path]
+
     voice_key, voice_cfg = get_voice_profile(voice_style)
     base_plan = generate_offline_plan(
         product_name=product_name,
@@ -310,6 +315,8 @@ async def generate_plan_with_gemini(
         clip_duration_sec=clip_duration_sec,
         aspect_ratio=aspect_ratio,
         flow_model=flow_model,
+        continuity_profile=continuity_profile,
+        product_images=[str(p) for p in imgs_to_send if p],
     )
     if not api_key.strip():
         base_plan["planner_source"] = "offline_template"
@@ -321,6 +328,10 @@ async def generate_plan_with_gemini(
     layout_lock_en = setting_cfg.get("layout_lock_en", POV_SETTINGS["auto"]["layout_lock_en"])
     voice_lock_en = str(voice_cfg["voice_lock_en"])
     has_speech = bool(voice_cfg.get("has_speech", voice_key != "no_speech"))
+    cont_profile = base_plan.get("continuity_profile") or {}
+    use_vref_tag = bool(cont_profile.get("voice_ref_effective"))
+    expected_vref_name = str(cont_profile.get("voice_ref_name") or "")
+    cont_locks_summary = " | ".join(str(s.get("continuity_lock_en") or "") for s in base_plan.get("scenes") or [] if s.get("continuity_lock_en"))
     theme = THEME_VISUALS.get(theme_color, THEME_VISUALS["peach"])
     price_spoken = format_price_spoken_vi(price_vnd)
 
@@ -330,12 +341,22 @@ async def generate_plan_with_gemini(
             f"Selected dialect/profile: {voice_cfg['label']} ({voice_cfg['dialect_vi']}). "
             f"Use concise, natural conversational {voice_cfg['dialect_vi']} phrasing (pronouns: {voice_cfg.get('pronouns_vi', 'mình — mọi người')}; "
             f"no Southern slang when Northern dialect is selected). Keep each scene's spoken line comfortably fitting within {clip_duration_sec}s. "
-            f"Always preserve exact product name ('{product_name}'), brand ('{brand_name}'), and explicit price with currency ('{price_spoken}'); NEVER invent unverified efficacy or discounts."
+            f"Always preserve exact product name ('{product_name}'), brand ('{brand_name}'), and explicit price with currency ('{price_spoken}'); NEVER invent unverified efficacy, specs, shades, or discounts."
         )
         if has_speech
         else (
             f"MANDATORY STRICT NO-SPEECH LOCK: Include this exact directive verbatim in EVERY scene's prompt_flow: \"{voice_lock_en}\" "
-            "Set voiceover_vi=\"\" and voiceover_en=\"\", and do NOT include any spoken dialogue or narrator in any scene."
+            "Set voiceover_vi=\"\" and voiceover_en=\"\", and do NOT include any spoken dialogue or narrator or @Voice mention in any scene."
+        )
+    )
+    continuity_instruction = (
+        f"MANDATORY CONTINUITY & NO-FABRICATION LOCK: Anchor EVERY scene strictly to Primary Anchor Image #1 ({cont_profile.get('primary_anchor_filename') or 'uploaded reference'}). "
+        "NEVER fabricate product specs, shade names, weights, logos, or claims absent from user input/photos. "
+        "Preserve each scene's exact CONTINUITY LOCK (Scene N) block verbatim. "
+        + (
+            f"Voice Reference active: @{expected_vref_name} only."
+            if use_vref_tag
+            else "Voice Reference is OFF — NEVER write any @Voice mention in prompt_flow."
         )
     )
 
@@ -347,12 +368,13 @@ async def generate_plan_with_gemini(
         "STRICT NON-REPEATING PROGRESSION: Scene 1 holds the CLOSED/INTACT product to inspect packaging (do NOT swatch/cut/squeeze yet); "
         "Scene 2 opens and performs ONE core test/swatch/cut action; Scene 3 is a CONTINUITY SHOT keeping the already-tested result visible (do NOT reset or repeat Scene 2 from scratch). "
         f"MANDATORY SPATIAL LAYOUT LOCK: Include this exact directive verbatim in EVERY scene's prompt_flow and prompt_image: \"{layout_lock_en}\" "
+        f"{continuity_instruction} "
         f"{voice_instruction} "
         "Avoid ALL TikTok VN banned words (trị dứt điểm, chữa khỏi, 100%, tuyệt đối, rẻ nhất, tốt nhất, số 1, Shopee, Lazada, Zalo). "
         f"When mentioning price in Vietnamese dialogue, always write the unit naturally (e.g., '{price_spoken}', never bare numbers). "
         "Keep each scene's caption_vi concise (under 64 characters, never truncated mid-word). "
         "Given the product details and reference photos, refine the scenes with authentic hands-only POV prompts for BOTH Runware (prompt_image, prompt_video) "
-        "AND Google Flow Omni Flash / Veo 3 (prompt_flow — preserving exact spatial layout lock, exact voice lock, hand interaction, ambient SFX, and dialogue). "
+        "AND Google Flow Omni Flash / Veo 3 (prompt_flow — preserving exact spatial layout lock, exact continuity lock, exact voice lock, hand interaction, ambient SFX, and dialogue). "
         "Return ONLY valid JSON with keys: voiceover_vi, voiceover_en, caption, pinned_comment, "
         "scenes (list of {scene_index, prompt_image, prompt_video, prompt_flow, caption_vi})."
     )
@@ -361,6 +383,7 @@ async def generate_plan_with_gemini(
         f"Scene count: {scene_count} | Clip duration: {clip_duration_sec}s | Ratio: {aspect_ratio} | Flow model: {flow_model}\n"
         f"POV Setting: {setting_cfg['label']} ({setting_cfg['prompt_en']})\n"
         f"Fixed Spatial Lock (preserve verbatim): {layout_lock_en}\n"
+        f"Continuity Locks by scene (preserve verbatim per scene): {cont_locks_summary}\n"
         f"Voice Style: {voice_cfg['label']} | Speaker ID: {voice_cfg.get('speaker_id')}\n"
         f"Fixed Voice Lock (preserve verbatim): {voice_lock_en}\n"
         f"Theme: {theme['label']}\nHighlights/Props: {props_text or cat_cfg['example_props']}\n"
@@ -368,9 +391,6 @@ async def generate_plan_with_gemini(
     )
 
     parts: list[dict[str, Any]] = [{"text": system_prompt + "\n\n" + user_text}]
-    imgs_to_send = list(product_images or [])
-    if not imgs_to_send and product_image_path:
-        imgs_to_send = [product_image_path]
     for p in imgs_to_send[:3]:
         if p and p.exists():
             mime, _ = mimetypes.guess_type(str(p))
