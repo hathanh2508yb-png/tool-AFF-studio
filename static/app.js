@@ -277,16 +277,127 @@ function updateVoiceLockPreview() {
     : "";
 }
 
-function renderSpeechWarnings(warnings) {
+function renderSpeechWarnings(scriptData) {
   const box = $("speechEstimateBox");
   if (!box) return;
-  if (!Array.isArray(warnings) || !warnings.length) {
+  const msgs = [];
+  if (Array.isArray(scriptData)) {
+    scriptData.forEach((w) => {
+      if (w) msgs.push(`⏱️ ${w}`);
+    });
+  } else if (scriptData && typeof scriptData === "object") {
+    if (scriptData.voice_stale_reason) {
+      msgs.push(`⚠️ ${scriptData.voice_stale_reason}`);
+    }
+    if (scriptData.clip_voice_mismatch_warning) {
+      msgs.push(`🎧 ${scriptData.clip_voice_mismatch_warning}`);
+    }
+    if (Array.isArray(scriptData.speech_warnings)) {
+      scriptData.speech_warnings.forEach((w) => {
+        if (w) msgs.push(`⏱️ ${w}`);
+      });
+    }
+  }
+  if (!msgs.length) {
     box.classList.add("hidden");
     box.innerHTML = "";
     return;
   }
   box.classList.remove("hidden");
-  box.innerHTML = warnings.map((w) => `<div>⏱️ ${w}</div>`).join("");
+  box.innerHTML = msgs.map((m) => `<div>${m}</div>`).join("");
+}
+
+async function saveScenePromptFlow(projectId, sceneId, newPromptFlow) {
+  const updated = await api(`/api/projects/${projectId}/scenes/${sceneId}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ prompt_flow: newPromptFlow }),
+  });
+  hydrateProjectToUI(updated);
+  return updated;
+}
+
+async function flushEditedScenePrompts(projectId) {
+  const scenes = (state.project && state.project.scenes) || [];
+  if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") {
+    return;
+  }
+  const textareas = Array.from(document.querySelectorAll(".sc-pflow[data-scene-id]"));
+  for (const el of textareas) {
+    const sid = el.getAttribute("data-scene-id") || (el.dataset && el.dataset.sceneId) || "";
+    const cur = scenes.find((x) => String(x.id) === String(sid));
+    if (sid && cur && el.value !== (cur.prompt_flow || "")) {
+      await saveScenePromptFlow(projectId, sid, el.value);
+    }
+  }
+}
+
+async function copyValidatedSceneFlow(sceneId, textareaValue) {
+  if (!state.project) return false;
+  try {
+    const cur = ((state.project && state.project.scenes) || []).find((x) => String(x.id) === String(sceneId));
+    if (cur && textareaValue !== undefined && textareaValue !== (cur.prompt_flow || "")) {
+      await saveScenePromptFlow(state.project.id, sceneId, textareaValue);
+    }
+    const res = await api(
+      `/api/projects/${state.project.id}/validated-flow-prompts?scene_id=${encodeURIComponent(sceneId)}`
+    );
+    await navigator.clipboard.writeText(res.prompt_flow);
+    showToast(`Đã kiểm khóa giọng & copy Prompt Cảnh ${cur ? cur.scene_index : ""}! Dán sang labs.google/fx/tools/flow nhé.`);
+    return true;
+  } catch (err) {
+    showToast(`Không thể copy prompt: ${err.message}`, 5500);
+    return false;
+  }
+}
+
+async function copyAllValidatedFlow() {
+  if (!state.project || !state.project.scenes || !state.project.scenes.length) return false;
+  try {
+    await flushEditedScenePrompts(state.project.id);
+    const res = await api(`/api/projects/${state.project.id}/validated-flow-prompts`);
+    await navigator.clipboard.writeText(res.copy_all_text);
+    showToast("Đã kiểm khóa giọng & copy toàn bộ Prompt tất cả các cảnh!");
+    return true;
+  } catch (err) {
+    showToast(`Không thể copy toàn bộ prompt: ${err.message}`, 5500);
+    return false;
+  }
+}
+
+async function downloadValidatedFlowPack(e) {
+  if (e && typeof e.preventDefault === "function") e.preventDefault();
+  if (!state.project) return false;
+  try {
+    await flushEditedScenePrompts(state.project.id);
+    const res = await fetch(`/api/projects/${state.project.id}/export-flow-pack`);
+    if (!res.ok) {
+      let errText = `HTTP ${res.status}`;
+      try {
+        const data = await res.json();
+        errText = data.detail || JSON.stringify(data);
+      } catch {
+        errText = await res.text();
+      }
+      throw new Error(errText);
+    }
+    const blob = await res.blob();
+    if (typeof URL !== "undefined" && typeof URL.createObjectURL === "function" && typeof document !== "undefined") {
+      const dlUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = dlUrl;
+      a.download = `google_flow_workflow_${state.project.id}.txt`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(dlUrl);
+    }
+    showToast("Đã kiểm khóa giọng & tải bộ Prompt (.txt)!");
+    return true;
+  } catch (err) {
+    showToast(`Không thể xuất file Workflow: ${err.message}`, 5500);
+    return false;
+  }
 }
 
 function hydrateProjectToUI(proj) {
@@ -322,7 +433,7 @@ function hydrateProjectToUI(proj) {
   const sc = proj.script || {};
   $("inpVoiceVi").value = sc.voiceover_vi || "";
   $("inpVoiceEn").value = sc.voiceover_en || "";
-  renderSpeechWarnings(sc.speech_warnings || []);
+  renderSpeechWarnings(sc);
   const pp = proj.posting_pack || {};
   $("outCaption").value = pp.caption || "";
   $("outPinnedComment").value = pp.pinned_comment || "";
@@ -385,7 +496,7 @@ function renderScenesStep2() {
           <strong class="small" style="color:#93c5fd;">Prompt chuẩn Google Flow • ${refBadge}</strong>
           <button class="btn btn-primary small-btn btn-copy-flow">📋 Copy</button>
         </div>
-        <textarea class="sc-pflow" rows="4">${sc.prompt_flow || ""}</textarea>
+        <textarea class="sc-pflow" data-scene-id="${sc.id}" rows="4">${sc.prompt_flow || ""}</textarea>
       </div>
       <label>Chữ hiện trên màn hình (Tiếng Việt)
         <input type="text" class="sc-cap" value="${(sc.caption_vi || "").replace(/"/g, "&quot;")}" />
@@ -404,16 +515,16 @@ function renderScenesStep2() {
 
     const copyFlowBtn = card.querySelector(".btn-copy-flow");
     const pflowEl = card.querySelector(".sc-pflow");
-    copyFlowBtn.onclick = () => {
-      navigator.clipboard.writeText(pflowEl.value);
-      showToast(`Đã copy Prompt Cảnh ${sc.scene_index}! Dán sang labs.google/fx/tools/flow nhé.`);
+    copyFlowBtn.onclick = async () => {
+      await copyValidatedSceneFlow(sc.id, pflowEl.value);
     };
     pflowEl.addEventListener("change", async () => {
-      await api(`/api/projects/${state.project.id}/scenes/${sc.id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt_flow: pflowEl.value }),
-      });
+      try {
+        await saveScenePromptFlow(state.project.id, sc.id, pflowEl.value);
+        showToast(`Đã lưu Prompt Cảnh ${sc.scene_index} (khớp khóa giọng ✓)`);
+      } catch (err) {
+        showToast(`Chỉnh sửa Cảnh ${sc.scene_index} bị từ chối: ${err.message}`, 5500);
+      }
     });
 
     const capEl = card.querySelector(".sc-cap");
@@ -646,7 +757,21 @@ async function init() {
     $(id).addEventListener("change", updateEstimates);
   });
   $("inpPovSetting").addEventListener("change", updatePovLockPreview);
-  $("inpVoiceStyle").addEventListener("change", updateVoiceLockPreview);
+  $("inpVoiceStyle").addEventListener("change", async () => {
+    updateVoiceLockPreview();
+    if (state.project) {
+      try {
+        const updated = await api(`/api/projects/${state.project.id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ voice_style: $("inpVoiceStyle").value }),
+        });
+        hydrateProjectToUI(updated);
+      } catch (err) {
+        showToast(err.message, 5000);
+      }
+    }
+  });
 
   document.querySelectorAll(".step-tab").forEach((b) => {
     b.onclick = () => switchStep(b.dataset.step);
@@ -696,14 +821,10 @@ async function init() {
     }
   };
 
-  $("btnCopyAllFlow").onclick = () => {
-    if (!state.project || !state.project.scenes || !state.project.scenes.length) return;
-    const text = state.project.scenes
-      .map((sc) => `=== ${sc.role} ===\n${sc.prompt_flow || ""}`)
-      .join("\n\n");
-    navigator.clipboard.writeText(text);
-    showToast("Đã copy toàn bộ Prompt tất cả các cảnh!");
-  };
+  $("btnCopyAllFlow").onclick = copyAllValidatedFlow;
+  if ($("btnDownloadFlowPack")) {
+    $("btnDownloadFlowPack").onclick = downloadValidatedFlowPack;
+  }
 
   $("btnRenderAllScenes").onclick = async () => {
     if (!state.project) return;
@@ -902,4 +1023,6 @@ async function init() {
   };
 }
 
-init().catch((err) => showToast("Lỗi khởi tạo: " + err.message, 6000));
+if (typeof window !== "undefined" && typeof document !== "undefined" && document.getElementById("btnGeneratePlan")) {
+  init().catch((err) => showToast("Lỗi khởi tạo: " + err.message, 6000));
+}

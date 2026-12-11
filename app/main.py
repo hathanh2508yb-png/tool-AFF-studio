@@ -24,11 +24,15 @@ from app.intelligence import (
     POV_SETTINGS,
     THEME_VISUALS,
     VOICE_STYLES,
+    _build_plan_speech_metrics,
+    _extract_dialogue_line,
     build_cost_estimate,
     calculate_win_index,
     check_tiktok_vn_compliance,
     get_voice_profile,
     load_rules,
+    validate_flow_prompt_against_voice,
+    validate_project_flow_prompts,
 )
 from app.providers import (
     RunwareClient,
@@ -283,6 +287,33 @@ def api_update_project(project_id: str, req: ProjectUpdateRequest) -> dict[str, 
     if not proj:
         raise HTTPException(status_code=404, detail="Không tìm thấy dự án.")
     updates = req.model_dump(exclude_none=True)
+    if "voice_style" in updates and updates["voice_style"] != proj.get("voice_style") and (proj.get("scenes") or []):
+        script = dict(proj.get("script") or {})
+        new_key, new_cfg = get_voice_profile(updates["voice_style"])
+        plan_voice = str(script.get("voice_style") or proj.get("voice_style") or "").strip()
+        if plan_voice != new_key:
+            script["voice_plan_stale"] = True
+            script["voice_stale_reason"] = (
+                f"Hồ sơ giọng dự án đã đổi sang '{new_cfg['label']}' ({new_cfg['speaker_id']}) "
+                f"nhưng kịch bản/prompt các cảnh vẫn đang thuộc '{plan_voice}'. "
+                f"Hãy bấm 'Tạo Kịch Bản' (offline 0đ) hoặc cập nhật prompt từng cảnh trước khi copy/export."
+            )
+            has_existing_clips = any(
+                s.get("video_path") and Path(str(s["video_path"])).is_file()
+                for s in (proj.get("scenes") or [])
+            )
+            if has_existing_clips:
+                script["clip_voice_mismatch_warning"] = (
+                    "Dự án đã có clip video tạo theo giọng trước đó — nhớ nghe kiểm tra từng cảnh ở Bước 3 "
+                    "để thay clip hoặc chọn 1 giọng đọc thống nhất ở Bước 4 trước khi xuất final."
+                )
+        else:
+            candidate_proj = {**proj, **updates, "script": {**script, "voice_plan_stale": False}}
+            if validate_project_flow_prompts(candidate_proj).get("ok"):
+                script["voice_plan_stale"] = False
+                script["voice_stale_reason"] = ""
+        updates["script"] = script
+
     if "mode" in updates or "cost_tier" in updates:
         settings = db.get_settings()
         est = build_cost_estimate(
@@ -356,12 +387,28 @@ def api_delete_product_image(project_id: str, index: int) -> dict[str, Any]:
     return _serialize_project(updated)
 
 
-@app.get("/api/projects/{project_id}/export-flow-pack")
-def api_export_flow_pack(project_id: str):
-    """Export complete Google Flow POV workflow bundle (.txt) ready to copy/run."""
+@app.get("/api/projects/{project_id}/validated-flow-prompts")
+def api_get_validated_flow_prompts(project_id: str, scene_id: str | None = None) -> dict[str, Any]:
+    """Validate active voice lock consistency across scenes and return clean prompts ready for clipboard copy."""
     proj = db.get_project(project_id)
     if not proj:
         raise HTTPException(status_code=404, detail="Không tìm thấy dự án.")
+    res = validate_project_flow_prompts(proj, scene_id=scene_id)
+    if not res["ok"]:
+        raise HTTPException(status_code=400, detail=" ".join(res["errors"]))
+    return res
+
+
+@app.get("/api/projects/{project_id}/export-flow-pack")
+def api_export_flow_pack(project_id: str):
+    """Export complete Google Flow POV workflow bundle (.txt) after strict voice-lock validation."""
+    proj = db.get_project(project_id)
+    if not proj:
+        raise HTTPException(status_code=404, detail="Không tìm thấy dự án.")
+    validation = validate_project_flow_prompts(proj)
+    if not validation["ok"]:
+        raise HTTPException(status_code=400, detail=" ".join(validation["errors"]))
+
     cat_label = CATEGORIES.get(proj.get("category", "general"), CATEGORIES["general"])["label"]
     pov_cfg = POV_SETTINGS.get(proj.get("pov_setting", "auto"), POV_SETTINGS["auto"])
     pov_label = pov_cfg["label"]
@@ -375,6 +422,7 @@ def api_export_flow_pack(project_id: str):
     speaker_id = str(voice_cfg.get("speaker_id", ""))
     script_data = proj.get("script") or {}
     speech_warnings = script_data.get("speech_warnings") or []
+    clip_mismatch = str(script_data.get("clip_voice_mismatch_warning") or "").strip()
     pp = proj.get("posting_pack") or {}
 
     lines = [
@@ -396,19 +444,18 @@ def api_export_flow_pack(project_id: str):
         "- LƯU Ý KIỂM NGHE GIỌNG: Khóa giọng trong prompt không đảm bảo Google Flow đọc đúng 100% ở mọi lần tạo; hãy nghe thử từng clip ở Bước 3 trước khi ghép (có thể tạo lại cảnh lệch giọng hoặc đổi sang TTS thống nhất ở Bước 4).",
         "",
     ]
+    if clip_mismatch:
+        lines.extend([f"- CẢNH BÁO CLIP CŨ: {clip_mismatch}", ""])
     if speech_warnings:
         lines.append("- CẢNH BÁO ĐỘ DÀI LỜI THOẠI (ước tính theo số từ, chưa phải đo audio thật):")
         lines.extend([f"  * {w}" for w in speech_warnings])
         lines.append("")
-    for sc in proj.get("scenes", []):
-        pflow = str(sc.get("prompt_flow") or "").strip()
-        if pflow and voice_lock_en not in pflow:
-            pflow = f"{pflow} {voice_lock_en}"
+    for sc in sorted(proj.get("scenes") or [], key=lambda s: int(s.get("scene_index") or 0)):
         lines.extend(
             [
                 f"--- {sc['role']} ---",
                 f"Chữ hiển thị TikTok: {sc.get('caption_vi', '')}",
-                f"Prompt Google Flow:\n{pflow}",
+                f"Prompt Google Flow:\n{str(sc.get('prompt_flow') or '').strip()}",
                 "",
             ]
         )
@@ -501,6 +548,8 @@ async def api_generate_plan(project_id: str) -> dict[str, Any]:
                 "voice_disclaimer_vi": plan.get("voice_disclaimer_vi", ""),
                 "speech_warnings": plan.get("speech_warnings", []),
                 "scene_speech_estimates": plan.get("scene_speech_estimates", []),
+                "voice_plan_stale": False,
+                "voice_stale_reason": "",
                 "planner_source": plan.get("planner_source", "offline"),
             },
             "posting_pack": plan["posting_pack"],
@@ -513,10 +562,69 @@ async def api_generate_plan(project_id: str) -> dict[str, Any]:
 
 @app.put("/api/projects/{project_id}/scenes/{scene_id}")
 def api_update_scene(project_id: str, scene_id: str, req: SceneUpdateRequest) -> dict[str, Any]:
+    proj = db.get_project(project_id)
     sc = db.get_scene(scene_id)
-    if not sc or sc["project_id"] != project_id:
+    if not proj or not sc or sc["project_id"] != project_id:
         raise HTTPException(status_code=404, detail="Không tìm thấy cảnh.")
-    db.update_scene(scene_id, req.model_dump(exclude_none=True))
+    updates = req.model_dump(exclude_none=True)
+    if "prompt_flow" in updates:
+        pov_cfg = POV_SETTINGS.get(proj.get("pov_setting", "auto"), POV_SETTINGS["auto"])
+        chk = validate_flow_prompt_against_voice(
+            prompt_flow=updates["prompt_flow"],
+            voice_style=proj.get("voice_style"),
+            scene_label=f"Cảnh {sc['scene_index']}",
+            expected_layout_lock=str(pov_cfg.get("layout_lock_en", "")),
+            product_name=str(proj.get("name") or ""),
+        )
+        if not chk["ok"]:
+            raise HTTPException(status_code=400, detail=" ".join(chk["errors"]))
+
+    db.update_scene(scene_id, updates)
+
+    if "prompt_flow" in updates:
+        fresh_proj = db.get_project(project_id)
+        if fresh_proj:
+            active_key, voice_cfg = get_voice_profile(fresh_proj.get("voice_style"))
+            has_speech = bool(voice_cfg.get("has_speech", active_key != "no_speech"))
+            fresh_scenes = sorted(fresh_proj.get("scenes") or [], key=lambda s: int(s.get("scene_index") or 0))
+            script = dict(fresh_proj.get("script") or {})
+            est_list, warn_list = _build_plan_speech_metrics(
+                fresh_scenes,
+                has_speech=has_speech,
+                clip_duration_sec=int(fresh_proj.get("clip_duration_sec") or 8),
+            )
+            if has_speech:
+                script["voiceover_vi"] = " ".join(
+                    line for line in (_extract_dialogue_line(s.get("prompt_flow", "")) for s in fresh_scenes) if line
+                )
+            else:
+                script["voiceover_vi"] = ""
+                script["voiceover_en"] = ""
+            script["scene_speech_estimates"] = est_list
+            script["speech_warnings"] = warn_list
+
+            candidate_proj = {**fresh_proj, "script": {**script, "voice_plan_stale": False}}
+            if all(
+                validate_flow_prompt_against_voice(
+                    str(s.get("prompt_flow") or ""),
+                    active_key,
+                    scene_label=f"Cảnh {s.get('scene_index')}",
+                    expected_layout_lock=str(
+                        POV_SETTINGS.get(fresh_proj.get("pov_setting", "auto"), POV_SETTINGS["auto"]).get("layout_lock_en", "")
+                    ),
+                    product_name=str(fresh_proj.get("name") or ""),
+                )["ok"]
+                for s in fresh_scenes
+            ) and validate_project_flow_prompts(candidate_proj).get("ok"):
+                script["voice_plan_stale"] = False
+                script["voice_stale_reason"] = ""
+                script["voice_style"] = active_key
+                script["voice_profile"] = {**voice_cfg, "key": active_key}
+                script["voice_lock_en"] = str(voice_cfg["voice_lock_en"])
+                script["voice_lock_vi"] = str(voice_cfg["voice_lock_vi"])
+
+            db.update_project(project_id, {"script": script})
+
     return _serialize_project(db.get_project(project_id))
 
 

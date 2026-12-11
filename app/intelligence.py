@@ -823,16 +823,234 @@ _DISALLOWED_VISUAL_CUES = re.compile(
     r"\b(show\s+human\s+face|showing\s+(?:a\s+)?face|apply\s+to\s+(?:the\s+)?face|apply\s+on\s+cheek|smoke\s+outro)\b",
     re.IGNORECASE,
 )
+_VOICE_LOCK_HEADER_RE = re.compile(r"VOICE\s+CONSISTENCY\s+LOCK\s*\([^)]*\)", re.IGNORECASE)
+_NO_SPEECH_LOCK_HEADER_RE = re.compile(r"AUDIO\s+LOCK\s*\(\s*STRICT\s+NO-SPEECH\s*\)", re.IGNORECASE)
+_SPEAKER_ID_RE = re.compile(
+    r"\bSPEAKER\s+([A-Z0-9]+(?:-[A-Z0-9]+)+|[A-Z_]*\d[A-Z0-9_-]*)\b",
+    re.IGNORECASE,
+)
 
 
 def _strip_known_locks_for_audit(text: str, locks_to_strip: list[str]) -> str:
     cleaned = text or ""
     for blk in locks_to_strip:
         if blk:
-            cleaned = cleaned.replace(blk, " ")
+            cleaned = cleaned.replace(blk, " ", 1)
     for phrase in _BOILERPLATE_STRIP_PHRASES:
         cleaned = re.sub(re.escape(phrase), " ", cleaned, flags=re.IGNORECASE)
     return cleaned
+
+
+def audit_voice_lock_conflicts(
+    raw_text: str,
+    voice_style: str,
+    check_audio_cues: bool = True,
+    expected_layout_lock: str = "",
+) -> str | None:
+    """Detect foreign/duplicate/edited voice lock headers, wrong speaker IDs, or dialect/gender/speech conflicts."""
+    voice_key, voice_cfg = get_voice_profile(voice_style)
+    expected_lock = str(voice_cfg["voice_lock_en"])
+    expected_speaker = str(voice_cfg["speaker_id"]).upper()
+    has_speech = bool(voice_cfg.get("has_speech", voice_key != "no_speech"))
+    dialect = str(voice_cfg.get("dialect", "northern_vietnamese"))
+    gender = str(voice_cfg.get("gender", "female"))
+
+    if check_audio_cues:
+        voice_headers = _VOICE_LOCK_HEADER_RE.findall(raw_text or "")
+        nospeech_headers = _NO_SPEECH_LOCK_HEADER_RE.findall(raw_text or "")
+        if len(voice_headers) + len(nospeech_headers) > 1:
+            return "chứa nhiều hơn một khối khóa giọng/âm thanh (trùng hoặc chồng chéo lock cũ và mới)"
+        if has_speech and nospeech_headers:
+            return "chứa khối AUDIO LOCK (STRICT NO-SPEECH) mâu thuẫn với hồ sơ giọng có lời"
+        if not has_speech and voice_headers:
+            return "chứa khối VOICE CONSISTENCY LOCK mâu thuẫn với chế độ không lời (no_speech)"
+        for other_key, other_cfg in VOICE_STYLES.items():
+            if other_key != voice_key and str(other_cfg["voice_lock_en"]) in (raw_text or ""):
+                return f"chứa khối khóa giọng của hồ sơ khác ('{other_key}')"
+        for spk in _SPEAKER_ID_RE.findall(raw_text or ""):
+            if spk.upper() != expected_speaker:
+                return f"chứa mã người nói '{spk}' không khớp hồ sơ hiện hành '{expected_speaker}'"
+        if voice_headers and expected_lock not in (raw_text or ""):
+            return "khối VOICE CONSISTENCY LOCK đã bị chỉnh sửa khác chuẩn hệ thống"
+        if nospeech_headers and expected_lock not in (raw_text or ""):
+            return "khối AUDIO LOCK (STRICT NO-SPEECH) đã bị chỉnh sửa khác chuẩn hệ thống"
+
+    audited = _strip_known_locks_for_audit(
+        raw_text,
+        [expected_lock, expected_layout_lock, str(voice_cfg.get("flow_prompt", ""))],
+    )
+    if _DISALLOWED_VISUAL_CUES.search(audited):
+        return "lộ mặt hoặc hiệu ứng không cho phép"
+    if not check_audio_cues:
+        return None
+    if dialect == "northern_vietnamese" and _SOUTHERN_CENTRAL_CUES.search(audited):
+        return "mâu thuẫn phương ngữ (đưa giọng miền Nam/Trung vào cấu hình miền Bắc)"
+    if dialect == "southern_vietnamese" and _NORTHERN_CUES.search(audited):
+        return "mâu thuẫn phương ngữ (đưa giọng miền Bắc vào hồ sơ Nam cũ)"
+    if gender == "female" and _MALE_VOICE_CUES.search(audited):
+        return "mâu thuẫn giới tính (đưa giọng nam vào cấu hình nữ)"
+    if gender == "male" and _FEMALE_VOICE_CUES.search(audited):
+        return "mâu thuẫn giới tính (đưa giọng nữ vào cấu hình nam)"
+    if has_speech and _NO_SPEECH_CUES.search(audited):
+        return "mâu thuẫn tắt lời thoại trong cấu hình có lời"
+    if not has_speech:
+        if _extract_dialogue_line(raw_text) or re.search(
+            r"\b(dialogue|voiceover|narrator|lời\s+thoại)\b", audited, re.IGNORECASE
+        ):
+            return "chèn lời thoại vào cấu hình không lời (no_speech)"
+    return None
+
+
+def validate_flow_prompt_against_voice(
+    prompt_flow: str,
+    voice_style: str | None,
+    scene_label: str = "",
+    expected_layout_lock: str = "",
+    product_name: str = "",
+) -> dict[str, Any]:
+    """Single source of truth validating one scene's prompt_flow against active voice, layout, and product."""
+    prefix = f"{scene_label}: " if scene_label else ""
+    voice_key, voice_cfg = get_voice_profile(voice_style)
+    expected_lock = str(voice_cfg["voice_lock_en"])
+    has_speech = bool(voice_cfg.get("has_speech", voice_key != "no_speech"))
+    text = (prompt_flow or "").strip()
+    errors: list[str] = []
+
+    if not text:
+        errors.append(f"{prefix}Prompt Google Flow đang rỗng.")
+    else:
+        conflict = audit_voice_lock_conflicts(
+            text,
+            voice_key,
+            check_audio_cues=True,
+            expected_layout_lock=expected_layout_lock,
+        )
+        if conflict:
+            errors.append(f"{prefix}Prompt mâu thuẫn hồ sơ giọng '{voice_cfg['label']}': {conflict}.")
+        if expected_lock not in text:
+            errors.append(
+                f"{prefix}Thiếu khối khóa giọng chuẩn ({voice_cfg['speaker_id']}) cho hồ sơ '{voice_cfg['label']}'. "
+                f"Hãy bấm 'Tạo Kịch Bản' lại (offline 0đ) hoặc giữ nguyên khối khóa giọng chuẩn."
+            )
+        line = _extract_dialogue_line(text)
+        if has_speech and not line:
+            errors.append(f"{prefix}Hồ sơ giọng có lời nhưng prompt đang thiếu câu thoại Dialogue hợp lệ.")
+        if not has_speech and line:
+            errors.append(f"{prefix}Đang chọn chế độ không lời (no_speech) nhưng prompt vẫn còn câu thoại.")
+        if expected_layout_lock and expected_layout_lock not in text:
+            errors.append(f"{prefix}Thiếu khối khóa vị trí bối cảnh (FIXED LAYOUT LOCK) hiện hành.")
+        if (product_name or "").strip() and product_name.strip().lower() not in text.lower():
+            errors.append(f"{prefix}Thiếu tên sản phẩm '{product_name.strip()}' trong prompt.")
+
+    return {
+        "ok": len(errors) == 0,
+        "errors": errors,
+        "dialogue_line": _extract_dialogue_line(text),
+        "voice_style": voice_key,
+        "speaker_id": voice_cfg["speaker_id"],
+    }
+
+
+def validate_project_flow_prompts(
+    proj: dict[str, Any],
+    scene_id: str | None = None,
+) -> dict[str, Any]:
+    """Validate project voice consistency before copying a scene prompt, copying all prompts, or exporting Flow pack."""
+    active_key, voice_cfg = get_voice_profile(proj.get("voice_style"))
+    has_speech = bool(voice_cfg.get("has_speech", active_key != "no_speech"))
+    pov_cfg = POV_SETTINGS.get(proj.get("pov_setting", "auto"), POV_SETTINGS["auto"])
+    layout_lock_en = str(pov_cfg.get("layout_lock_en", ""))
+    script = proj.get("script") or {}
+    scenes = sorted(proj.get("scenes") or [], key=lambda s: int(s.get("scene_index") or 0))
+    errors: list[str] = []
+    warnings: list[str] = []
+
+    if not scenes:
+        return {
+            "ok": False,
+            "voice_style": active_key,
+            "speaker_id": voice_cfg["speaker_id"],
+            "errors": ["Dự án chưa có kịch bản hoặc cảnh nào. Hãy bấm 'Tạo Kịch Bản' trước khi copy/export."],
+            "warnings": [],
+            "prompt_flow": "",
+            "copy_all_text": "",
+            "scenes": [],
+        }
+
+    plan_voice = str(script.get("voice_style") or "").strip()
+    if script.get("voice_plan_stale") or (plan_voice and plan_voice != active_key):
+        errors.append(
+            f"Kịch bản & prompt hiện đang lệch hồ sơ giọng đã chọn ('{voice_cfg['label']}' / {voice_cfg['speaker_id']}). "
+            f"Hãy bấm 'Tạo Kịch Bản' (offline 0đ) hoặc cập nhật đầy đủ prompt các cảnh trước khi copy/export."
+        )
+
+    target_scenes = scenes
+    target_prompt = ""
+    if scene_id is not None:
+        matched = [s for s in scenes if str(s.get("id")) == str(scene_id)]
+        if not matched:
+            errors.append("Không tìm thấy cảnh cần kiểm tra.")
+            target_scenes = []
+        else:
+            target_scenes = matched
+
+    validated_scenes: list[dict[str, Any]] = []
+    scene_dialogues: list[str] = []
+    for sc in target_scenes:
+        chk = validate_flow_prompt_against_voice(
+            prompt_flow=str(sc.get("prompt_flow") or ""),
+            voice_style=active_key,
+            scene_label=f"Cảnh {sc.get('scene_index')}",
+            expected_layout_lock=layout_lock_en,
+            product_name=str(proj.get("name") or ""),
+        )
+        if not chk["ok"]:
+            errors.extend(chk["errors"])
+        if chk["dialogue_line"]:
+            scene_dialogues.append(chk["dialogue_line"])
+        validated_scenes.append(
+            {
+                "id": sc.get("id", ""),
+                "scene_index": sc.get("scene_index"),
+                "role": sc.get("role", ""),
+                "prompt_flow": str(sc.get("prompt_flow") or ""),
+                "speaker_id": chk["speaker_id"],
+            }
+        )
+    if scene_id is not None and validated_scenes:
+        target_prompt = validated_scenes[0]["prompt_flow"]
+
+    if not errors:
+        vo_vi = str(script.get("voiceover_vi") or "").strip()
+        if not has_speech and vo_vi:
+            errors.append("Chế độ không lời (no_speech) nhưng lời thoại tổng hợp vẫn còn nội dung cũ; hãy tạo lại kịch bản offline (0đ).")
+        elif has_speech and scene_id is None and vo_vi:
+            vo_conflict = audit_voice_lock_conflicts(vo_vi, active_key, check_audio_cues=True, expected_layout_lock=layout_lock_en)
+            if vo_conflict:
+                errors.append(f"Lời thoại tổng hợp mâu thuẫn hồ sơ giọng hiện hành: {vo_conflict}.")
+
+    if script.get("clip_voice_mismatch_warning"):
+        warnings.append(str(script["clip_voice_mismatch_warning"]))
+    for w in script.get("speech_warnings") or []:
+        if w:
+            warnings.append(str(w))
+
+    copy_all_text = (
+        "\n\n".join(f"=== {sc['role']} ===\n{sc['prompt_flow']}" for sc in scenes)
+        if not errors and scene_id is None
+        else ""
+    )
+
+    return {
+        "ok": len(errors) == 0,
+        "voice_style": active_key,
+        "speaker_id": voice_cfg["speaker_id"],
+        "errors": errors,
+        "warnings": warnings,
+        "prompt_flow": target_prompt if (scene_id is not None and not errors) else "",
+        "copy_all_text": copy_all_text,
+        "scenes": validated_scenes if not errors else [],
+    }
 
 
 def _extract_dialogue_line(prompt_flow: str) -> str:
@@ -890,25 +1108,12 @@ def validate_and_enforce_plan_locks(
     strip_blocks = [voice_lock_en, layout_lock_en, str(voice_cfg.get("flow_prompt", ""))]
 
     def _has_contradiction(raw_text: str, check_audio_cues: bool = True) -> str | None:
-        audited = _strip_known_locks_for_audit(raw_text, strip_blocks)
-        if _DISALLOWED_VISUAL_CUES.search(audited):
-            return "lộ mặt hoặc hiệu ứng không cho phép"
-        if not check_audio_cues:
-            return None
-        if dialect == "northern_vietnamese" and _SOUTHERN_CENTRAL_CUES.search(audited):
-            return "mâu thuẫn phương ngữ (đưa giọng miền Nam/Trung vào cấu hình miền Bắc)"
-        if dialect == "southern_vietnamese" and _NORTHERN_CUES.search(audited):
-            return "mâu thuẫn phương ngữ (đưa giọng miền Bắc vào hồ sơ Nam cũ)"
-        if gender == "female" and _MALE_VOICE_CUES.search(audited):
-            return "mâu thuẫn giới tính (đưa giọng nam vào cấu hình nữ)"
-        if gender == "male" and _FEMALE_VOICE_CUES.search(audited):
-            return "mâu thuẫn giới tính (đưa giọng nữ vào cấu hình nam)"
-        if has_speech and _NO_SPEECH_CUES.search(audited):
-            return "mâu thuẫn tắt lời thoại trong cấu hình có lời"
-        if not has_speech:
-            if _extract_dialogue_line(raw_text) or re.search(r"\b(dialogue|voiceover|narrator|lời\s+thoại)\b", audited, re.IGNORECASE):
-                return "chèn lời thoại vào cấu hình không lời (no_speech)"
-        return None
+        return audit_voice_lock_conflicts(
+            raw_text,
+            voice_key,
+            check_audio_cues=check_audio_cues,
+            expected_layout_lock=layout_lock_en,
+        )
 
     # Validate top-level voiceover fields
     if not has_speech:
