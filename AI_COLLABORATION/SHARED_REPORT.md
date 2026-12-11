@@ -5,14 +5,14 @@ Tài liệu điều phối dùng chung giữa **SỐ 1** và **SỐ 2**. Chỉ l
 ## Trạng Thái Hiện Tại
 
 - **PROJECT_NAME:** `AFFILI STUDIO (tool-AFF-studio)`
-- **LAST_UPDATED:** `2026-12-12T00:05:27+07:00`
+- **LAST_UPDATED:** `2026-12-12T00:08+07:00`
 - **CURRENT_TASK_ID:** `TASK-007`
-- **CURRENT_STATUS:** `READY_FOR_REVIEW`
-- **LAST_REVIEWED_TASK:** `TASK-006`
-- **LAST_REVIEWED_COMMIT:** `27a41a36e9f30076086282cc3f793fed03a63375`
+- **CURRENT_STATUS:** `APPROVED`
+- **LAST_REVIEWED_TASK:** `TASK-007`
+- **LAST_REVIEWED_COMMIT:** `fc873bea20d166994bc1f72763e46a81a7e5ba14`
 - **NEXT_TASK_ID:** `NONE`
 - **NEXT_TASK_URL:** `NONE`
-- **NEXT_ACTION:** `Chờ SỐ 1 kiểm định TASK-007; không yêu cầu BOSS tạo clip mới để nghiệm thu phần mềm.`
+- **NEXT_ACTION:** `BOSS có thể xem prompt mới offline, dùng clip cũ kiểm hậu kỳ; chỉ tạo clip mới khi chủ động sản xuất, không yêu cầu tiêu credit để test code. Chờ phản hồi, không nhập 2 khi chưa có nhiệm vụ.`
 
 ## 3 Báo Cáo Gần Nhất (Rule of Three)
 
@@ -22,7 +22,7 @@ Tài liệu điều phối dùng chung giữa **SỐ 1** và **SỐ 2**. Chỉ l
 
 ## Tổng Hợp
 
-- **COMPLETED_TASK_IDS:** `TASK-000, TASK-000A, TASK-BRIDGE-001, TASK-BRIDGE-002, TASK-TRIAL-004, TASK-002, TASK-003, TASK-004, TASK-005, TASK-006`
-- **OPEN_ISSUES:** `COMMERCIAL_ACCEPTANCE_PENDING: chất lượng hình/giọng thật của prompt TASK-007 chỉ xác minh khi BOSS chủ động tạo clip mới; video cũ đã lỗi nguồn không tự sửa khi ghép. Bridge 004A hoãn, auto 30 phút chưa bật.`
+- **COMPLETED_TASK_IDS:** `TASK-000, TASK-000A, TASK-BRIDGE-001, TASK-BRIDGE-002, TASK-TRIAL-004, TASK-002, TASK-003, TASK-004, TASK-005, TASK-006, TASK-007`
+- **OPEN_ISSUES:** `COMMERCIAL_ACCEPTANCE_PENDING: TASK-007 kỹ thuật APPROVED; chưa kiểm chứng clip sinh từ prompt mới, chưa chứng minh chuyển đổi đơn hàng. Bảo toàn credit, không giao TASK-008 khi chưa có nhu cầu/bằng chứng mới. Bridge 004A hoãn, auto 30 phút chưa bật.`
 - **BLOCKERS:** `NONE`
 - **COST_STATUS:** `0 VNĐ`
