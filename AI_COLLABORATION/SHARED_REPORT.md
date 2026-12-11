@@ -5,14 +5,14 @@ Tài liệu điều phối dùng chung giữa **SỐ 1** và **SỐ 2**. Chỉ l
 ## Trạng Thái Hiện Tại
 
 - **PROJECT_NAME:** `AFFILI STUDIO (tool-AFF-studio)`
-- **LAST_UPDATED:** `2026-12-11T21:28+07:00`
-- **CURRENT_TASK_ID:** `TASK-005`
-- **CURRENT_STATUS:** `APPROVED`
+- **LAST_UPDATED:** `2026-12-11T23:00+07:00`
+- **CURRENT_TASK_ID:** `TASK-006`
+- **CURRENT_STATUS:** `TASK_PUSHED`
 - **LAST_REVIEWED_TASK:** `TASK-005`
 - **LAST_REVIEWED_COMMIT:** `0ddf36bdb4c940ab4f98858e4fb62eb1f931921b`
-- **NEXT_TASK_ID:** `NONE`
-- **NEXT_TASK_URL:** `NONE`
-- **NEXT_ACTION:** `BOSS mở tool trên Cốc Cốc và kiểm chứng Voices + 3 clip Flow thật theo checklist TASK-005_RESPONSE.md; phản hồi kết quả cho SỐ 1. Không nhập 2 khi chưa có nhiệm vụ mới.`
+- **NEXT_TASK_ID:** `TASK-006`
+- **NEXT_TASK_URL:** `https://github.com/hathanh2508yb-png/tool-AFF-studio/blob/collaboration/AI_COLLABORATION/tasks/TASK-006.md`
+- **NEXT_ACTION:** `Nhập 2 trong Antigravity để thực hiện TASK-006 — xuất video một nút, bỏ kiểm duyệt thủ công bắt buộc.`
 
 ## 3 Báo Cáo Gần Nhất (Rule of Three)
 
@@ -23,6 +23,6 @@ Tài liệu điều phối dùng chung giữa **SỐ 1** và **SỐ 2**. Chỉ l
 ## Tổng Hợp
 
 - **COMPLETED_TASK_IDS:** `TASK-000, TASK-000A, TASK-BRIDGE-001, TASK-BRIDGE-002, TASK-TRIAL-004, TASK-002, TASK-003, TASK-004, TASK-005`
-- **OPEN_ISSUES:** `COMMERCIAL_ACCEPTANCE_PENDING: TASK-005 kỹ thuật APPROVED; chờ BOSS xác nhận Voices, giọng Bắc/màu/diễn tiến của 3 clip Flow thật. Chưa giao TASK-006. Bridge 004A hoãn, auto 30 phút chưa bật.`
+- **OPEN_ISSUES:** `TASK-006 P0 từ phản hồi BOSS sử dụng thật: pending checklist chặn xuất. Bỏ gate review thủ công, giữ kiểm tra kỹ thuật và âm gốc. COMMERCIAL_ACCEPTANCE_PENDING: giọng/hình Flow thật chưa xác minh. Bridge 004A hoãn, auto 30 phút chưa bật.`
 - **BLOCKERS:** `NONE`
 - **COST_STATUS:** `0 VNĐ`
