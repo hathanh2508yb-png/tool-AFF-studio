@@ -5,14 +5,14 @@ Tài liệu điều phối dùng chung giữa **SỐ 1** và **SỐ 2**. Chỉ l
 ## Trạng Thái Hiện Tại
 
 - **PROJECT_NAME:** `AFFILI STUDIO (tool-AFF-studio)`
-- **LAST_UPDATED:** `2026-12-17T20:49:42+07:00`
-- **CURRENT_TASK_ID:** `TASK-012`
-- **CURRENT_STATUS:** `APPROVED`
+- **LAST_UPDATED:** `2026-12-17T20:55:05+07:00`
+- **CURRENT_TASK_ID:** `TASK-013`
+- **CURRENT_STATUS:** `PENDING`
 - **LAST_REVIEWED_TASK:** `TASK-012`
 - **LAST_REVIEWED_COMMIT:** `e622d9d19db03a98709f2d23480ea2660345c54a`
-- **NEXT_TASK_ID:** `NONE`
-- **NEXT_TASK_URL:** `NONE`
-- **NEXT_ACTION:** `Chỉ đồng bộ collaboration khi Boss gõ 2. Không tạo video hoặc tiêu credit.`
+- **NEXT_TASK_ID:** `TASK-013`
+- **NEXT_TASK_URL:** `https://github.com/hathanh2508yb-png/tool-AFF-studio/blob/collaboration/AI_COLLABORATION/tasks/TASK-013.md`
+- **NEXT_ACTION:** `Số 2 xác nhận bản đang chạy trên máy và prompt sao chép cảnh 2 theo TASK-013. Chỉ kiểm tra offline.`
 
 ## 3 Báo Cáo Gần Nhất (Rule of Three)
 
