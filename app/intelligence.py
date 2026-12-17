@@ -332,18 +332,28 @@ POV_SETTINGS: dict[str, dict[str, str]] = {
 
 FLOW_MODELS: dict[str, dict[str, str]] = {
     "omni_flash": {
-        "label": "Omni Flash (Google Flow — tiết kiệm credit nhất, hỗ trợ Voices)",
+        "label": "Omni Flash (Google Flow — hỗ trợ Voices; ước tính ~24 cr/cảnh x1, ~48 cr/2 kq x2)",
         "prompt_note": "Omni Flash",
+        "cost_note_vi": "Omni Flash (720p, 8s): x1 ước tính ~24 credit/cảnh (~72 cr/3 cảnh), x2 ghi nhận 48 credit/2 kết quả (~144 cr/3 cảnh); hỗ trợ Voices nếu tài khoản có.",
     },
     "veo3_lite": {
-        "label": "Veo 3.1 Lite (Google Flow — ~10 credit/clip, chỉ Ingredients ảnh)",
+        "label": "Veo 3.1 Lite (Google Flow — chi phí thấp hơn theo quan sát: ~10 cr/cảnh x1; chỉ Ingredients ảnh, chưa kiểm chứng giọng/hình)",
         "prompt_note": "Veo 3.1 Lite",
+        "cost_note_vi": "Veo 3.1 Lite (720p, 9:16, 8s, x1): ghi nhận 10 credit/cảnh (~30 cr/3 cảnh) — thấp hơn Omni theo quan sát 17/12/2026 nhưng chưa kiểm chứng chất lượng giọng/hình thật; chỉ Ingredients ảnh (không @Voice).",
     },
     "veo3_fast": {
-        "label": "Veo 3.1 Fast (Google Flow — chất lượng cao có tiếng, chỉ Ingredients ảnh)",
+        "label": "Veo 3.1 Fast (Google Flow — có tiếng, chỉ Ingredients ảnh; xem credit hiển thị trên Flow)",
         "prompt_note": "Veo 3.1 Fast",
+        "cost_note_vi": "Veo 3.1 Fast: có tiếng, chỉ Ingredients ảnh (không @Voice); luôn đọc số credit hiển thị trên Flow trước khi tạo.",
     },
 }
+
+FLOW_COST_GUIDANCE_VI = (
+    "Gợi ý chạy Flow: đặt 720p, 8s, x1. Minh họa theo quan sát 17/12/2026: "
+    "Veo 3.1 Lite 10 credit/cảnh (30/3 cảnh, chi phí thấp hơn nhưng chưa kiểm chứng giọng/hình); "
+    "Omni Flash x1 ước tính 24/cảnh (72/3 cảnh), x2 48/2 kết quả (144/3 cảnh). "
+    "Hạn mức ngày không cộng dồn và giá credit có thể thay đổi — luôn đọc số credit Flow hiển thị trước khi tạo."
+)
 
 DEFAULT_FLOW_WORKFLOW_MODE = "ingredients_voice_ref"
 

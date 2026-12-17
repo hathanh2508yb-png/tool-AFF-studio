@@ -7,6 +7,7 @@ const state = {
   povSettings: {},
   voiceStyles: {},
   flowModels: {},
+  flowCostGuidance: "",
   flowWorkflowModes: {},
   referenceAssetRoles: {},
   clipReviewChecklist: [],
@@ -118,6 +119,7 @@ function populateSelects() {
     opt.textContent = v.label;
     flowSel.appendChild(opt);
   });
+  updateFlowModelCostHint();
 
   const wfSel = $("inpFlowWorkflowMode");
   if (wfSel) {
@@ -183,7 +185,7 @@ async function updateEstimates() {
   const nScenes = Number($("inpSceneCount").value || 3);
   const clipDur = Number($("inpClipDuration").value || 8);
   $("estDescText").textContent = state.selectedTier === "google_flow_135k"
-    ? `Xuất ${nScenes} Prompt POV (${clipDur}s/cảnh, tỷ lệ ${$("inpAspectRatio").value}) → chạy bằng credit gói Google AI 135k sẵn có → ghép mượt giữ nguyên tiếng nói.`
+    ? `Xuất ${nScenes} Prompt POV (${clipDur}s/cảnh, tỷ lệ ${$("inpAspectRatio").value}) → trên Flow đặt 720p, 8s, x1 và luôn đọc số credit hiển thị trước khi tạo → ghép mượt giữ nguyên tiếng nói.`
     : `${est.ai_images_count} ảnh AI + ${est.ai_video_seconds}s video AI (${est.resolution}) → xuất clip ~${est.target_duration_sec}s.`;
 
   const win = await api("/api/win-index", {
@@ -335,6 +337,16 @@ function readContinuityProfileFromUI() {
     hand_style: $("inpHandStyle") ? $("inpHandStyle").value.trim() : "",
     reference_assets: prevAssets,
   };
+}
+
+function updateFlowModelCostHint() {
+  const el = $("flowModelCostHint");
+  if (!el) return;
+  const key = ($("inpFlowModel") && $("inpFlowModel").value) || "omni_flash";
+  const cfg = state.flowModels[key] || {};
+  const modelNote = cfg.cost_note_vi || "";
+  const generalNote = state.flowCostGuidance || "";
+  el.textContent = [modelNote, generalNote].filter(Boolean).join(" • ");
 }
 
 function updateContinuityPreview() {
@@ -505,6 +517,7 @@ function hydrateProjectToUI(proj) {
   $("inpClipDuration").value = String(proj.clip_duration_sec || 8);
   $("inpAspectRatio").value = proj.aspect_ratio || "9:16";
   $("inpFlowModel").value = proj.flow_model || "omni_flash";
+  updateFlowModelCostHint();
   $("inpName").value = proj.name || "";
   $("inpBrand").value = proj.brand_name || "";
   $("inpPrice").value = proj.product_price_vnd || 129000;
@@ -991,6 +1004,7 @@ async function init() {
   state.povSettings = health.pov_settings || {};
   state.voiceStyles = health.voice_styles || {};
   state.flowModels = health.flow_models || {};
+  state.flowCostGuidance = health.flow_cost_guidance_vi || "";
   state.flowWorkflowModes = health.flow_workflow_modes || {};
   state.referenceAssetRoles = health.reference_asset_roles || {};
   state.clipReviewChecklist = health.clip_review_checklist || [];
@@ -1016,6 +1030,7 @@ async function init() {
     $(id).addEventListener("change", updateEstimates);
   });
   const syncProjectContinuityIfExists = async () => {
+    updateFlowModelCostHint();
     updateContinuityPreview();
     updatePovLockPreview();
     if (!state.project) return;
