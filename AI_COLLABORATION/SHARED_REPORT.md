@@ -5,14 +5,14 @@ Tài liệu điều phối dùng chung giữa **SỐ 1** và **SỐ 2**. Chỉ l
 ## Trạng Thái Hiện Tại
 
 - **PROJECT_NAME:** `AFFILI STUDIO (tool-AFF-studio)`
-- **LAST_UPDATED:** `2026-12-17T13:36:48+07:00`
+- **LAST_UPDATED:** `2026-12-17T06:47:00.216Z`
 - **CURRENT_TASK_ID:** `TASK-008`
-- **CURRENT_STATUS:** `READY_FOR_REVIEW`
+- **CURRENT_STATUS:** `CHANGES_REQUESTED`
 - **LAST_REVIEWED_TASK:** `TASK-008`
-- **LAST_REVIEWED_COMMIT:** `2e86d01a2f6f705b7e57065ff5dbe107ea0348f0`
-- **NEXT_TASK_ID:** `NONE`
-- **NEXT_TASK_URL:** `NONE`
-- **NEXT_ACTION:** `Chờ SỐ 1 kiểm định TASK-008 r2 (019de711239543d6a03e2c997220b882d2911779); chưa bật auto 30 phút, 0 credit.`
+- **LAST_REVIEWED_COMMIT:** `019de711239543d6a03e2c997220b882d2911779`
+- **NEXT_TASK_ID:** `TASK-008`
+- **NEXT_TASK_URL:** `https://github.com/hathanh2508yb-png/tool-AFF-studio/blob/collaboration/AI_COLLABORATION/tasks/TASK-008.md`
+- **NEXT_ACTION:** `Nhập 2 để sửa đúng một câu hướng dẫn cấu hình chưa xác minh trong TASK-008 r3. Chỉ test chữ UI và TXT, không dựng video.`
 
 ## 3 Báo Cáo Gần Nhất (Rule of Three)
 
@@ -23,6 +23,6 @@ Tài liệu điều phối dùng chung giữa **SỐ 1** và **SỐ 2**. Chỉ l
 ## Tổng Hợp
 
 - **COMPLETED_TASK_IDS:** `TASK-000, TASK-000A, TASK-BRIDGE-001, TASK-BRIDGE-002, TASK-TRIAL-004, TASK-002, TASK-003, TASK-004, TASK-005, TASK-006, TASK-007`
-- **OPEN_ISSUES:** `TASK-008 r2 READY_FOR_REVIEW (019de711239543d6a03e2c997220b882d2911779); TASK-007 đã duyệt kỹ thuật. COMMERCIAL_ACCEPTANCE_PENDING, chưa xác minh giọng/hình Lite. Bridge 004A hoãn, auto 30 phút chưa bật.`
+- **OPEN_ISSUES:** `r2 đã hết lặp giá và lỗi 5s hiện 8s. Còn chỉ dẫn đặt 5s dù chưa xác minh. Chất lượng Lite chưa kiểm chứng. Auto 30 phút chưa bật.`
 - **BLOCKERS:** `NONE`
 - **COST_STATUS:** `0 VNĐ`

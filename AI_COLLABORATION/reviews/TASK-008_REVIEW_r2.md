@@ -1,0 +1,2 @@
+# TASK-008 r2 — CHANGES_REQUESTED
+Số 1 đã đối chiếu 019de711239543d6a03e2c997220b882d2911779. Số 2 báo 3 test đạt trong 0,73s, 1 cảnh báo, không dựng video. Đã hết lặp giá và lẫn 8s khi chọn 5s. Tuy nhiên updateEstimates, buildFlowCostHintText và build_flow_cost_guidance_vi đều chỉ dẫn đặt 5s dù chưa xác minh tùy chọn này. test_4 đang buộc giữ chính dòng đó. Sửa câu chữ theo phiếu r3. Chưa đánh giá clip Lite thật.

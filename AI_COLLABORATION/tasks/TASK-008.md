@@ -7,11 +7,7 @@
 - **PRIORITY:** P0
 - **SCOPE:** Chỉnh đúng hướng dẫn chi phí chọn model Flow hiện có; không xây chức năng quản lý mới.
 
-## Lần sửa r2 theo yêu cầu của BOSS
-Thay thế danh sách công việc cũ cho lần sửa này. Bản đầu đã kiểm tra ghép, xuất và thay cảnh. Giữ nguyên các phần đó.
-
-1. Rút gọn hướng dẫn chi phí trên giao diện và file TXT. Chọn 5s thì không hướng dẫn đặt 8s. Chỉ dùng giá ví dụ cho cấu hình tương ứng, không lặp giá. Giữ model và dự án đã lưu.
-2. Kiểm tra nhẹ bằng dữ liệu giả cho 3×8s, 3×5s và 4 hoặc 5 cảnh trên giao diện và TXT, gồm đổi model và mở lại. Chỉ chạy đúng các test liên quan đến chữ và cấu hình. Không chạy cả file test_flow_cost_guidance.py vì test_3 dựng video. Không chạy toàn bộ pytest, FFmpeg, tạo MP4 hoặc gọi dịch vụ mạng để test. Không cần thử tải máy.
-3. Giữ kiểm tra bảo mật và bàn giao r2 ngắn gọn theo quy trình, ghi đúng phạm vi đã thử. Không thay đổi chất lượng video hoặc mã dựng. Không tiêu credit.
-
+## r3 — Chỉ sửa một câu hướng dẫn
+Với cấu hình chưa xác minh như 5s, ghi “Dự án 5 giây/cảnh. Kiểm tra thời lượng có sẵn và credit trên Flow trước khi tạo.” Giữ thời lượng dự án theo lựa chọn. Không khẳng định Flow có hay không có 5s. Áp dụng cho updateEstimates, buildFlowCostHintText và build_flow_cost_guidance_vi. Giữ phần đã đạt r2.
+Chỉnh test_4 để kiểm tra câu này trên giao diện và TXT, chạy đúng test này offline. Không chạy cả bộ, không FFmpeg, không tạo video, không dùng credit. Bàn giao r3 ngắn gọn.
 END OF TASK-008.
