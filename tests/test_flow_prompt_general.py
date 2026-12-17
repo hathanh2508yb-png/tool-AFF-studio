@@ -368,3 +368,120 @@ def test_4_regeneration_user_dialogue_preservation_and_gemini_lock_sync(tmp_path
     assert not fell_back
     assert _extract_dialogue_line(enforced["scenes"][1]["prompt_flow"]) == "Mình quẹt thử một nét nhé. Mọi người nhìn màu son này."
     assert "Dialogue (" not in enforced["scenes"][1]["prompt_flow"]
+
+
+def test_5_compact_copy_output_lipstick_and_shirt_offline(tmp_path: Path, monkeypatch) -> None:
+    """TASK-009 r3: copied/exported Flow prompts are compact and deduplicated while preserving internal locks, r2 logic, active @Voice tags, and Boss dialogue edits."""
+    client = _setup_client(tmp_path, monkeypatch)
+    # 1. 3CE 3x8s lipstick (Omni Flash + @GiongChinhReview)
+    proj = client.post(
+        "/api/projects",
+        json={
+            "name": "Son Kem Bùn Mịn Lì 3CE Hazy Lip Clay 4g",
+            "brand_name": "3CE",
+            "category": "makeup",
+            "pov_setting": "auto",
+            "voice_style": "female_north",
+            "scene_count": 3,
+            "clip_duration_sec": 8,
+            "aspect_ratio": "9:16",
+            "flow_model": "omni_flash",
+            "product_price_vnd": 246000,
+            "props_text": "chất son kem bùn mịn lì như nhung, tán nhẹ lên màu chuẩn, không lộ rãnh",
+        },
+    ).json()
+    pid = proj["id"]
+    client.post(f"/api/projects/{pid}/upload-products", files=[("files", ("3ce_closed.png", _png_bytes("brown"), "image/png"))])
+    planned = client.post(f"/api/projects/{pid}/generate-plan", json={"offline_only": True}).json()
+    internal_scenes = planned["scenes"]
+
+    # Internal stored prompts stay intact
+    for sc in internal_scenes:
+        assert "CONTINUITY LOCK" in sc["prompt_flow"]
+        assert "VOICE CONSISTENCY LOCK" in sc["prompt_flow"]
+
+    vp_all = client.get(f"/api/projects/{pid}/validated-flow-prompts")
+    assert vp_all.status_code == 200, vp_all.text
+    vp_data = vp_all.json()
+    copied_scenes = vp_data["scenes"]
+    assert len(copied_scenes) == 3
+    pack_text = client.get(f"/api/projects/{pid}/export-flow-pack").text
+
+    forbidden_in_copy = (
+        "FLOW WORKFLOW",
+        "CONTINUITY LOCK",
+        "FIXED LAYOUT LOCK",
+        "CONSISTENCY LOCK",
+        "VOICE CONSISTENCY LOCK",
+        "[Omni Flash",
+        "NOT a Start Frame",
+        "select @",
+        "ONLY if your Flow",
+        "Dialogue (",
+    )
+    for idx, cs in enumerate(copied_scenes):
+        raw_len = len(internal_scenes[idx]["prompt_flow"])
+        cpf = cs["prompt_flow"]
+        assert len(cpf) < 1750
+        assert len(cpf) < raw_len * 0.55
+        assert cpf == client.get(f"/api/projects/{pid}/validated-flow-prompts", params={"scene_id": cs["id"]}).json()["prompt_flow"]
+        assert cpf in vp_data["copy_all_text"]
+        assert cpf in pack_text
+        for bad in forbidden_in_copy:
+            assert bad not in cpf, f"Found {bad!r} in copied scene {idx+1}: {cpf}"
+        assert cpf.count("Start:") == 1
+        assert cpf.count("End:") == 1
+        assert cpf.count("Audio:") == 1
+        assert cpf.count("Voice (@GiongChinhReview):") == 1
+
+    c1, c2, c3 = [x["prompt_flow"] for x in copied_scenes]
+    assert c2.count("0–3s:") == 1
+    assert c2.count("Mình quẹt thử một nét nhé.") == 1
+    assert c2.count("Mọi người nhìn màu son này.") == 1
+    assert "Do not point at cart." in c3
+
+    # Boss edits dialogue on Scene 1 & Scene 2 -> preserved verbatim in copied output
+    s1_edited = internal_scenes[0]["prompt_flow"].replace(
+        f'Xem cận vỏ {proj["name"]} nhé.',
+        "Son kem 3CE vỏ mịn xinh lắm nha.",
+    )
+    s2_edited = internal_scenes[1]["prompt_flow"].replace(
+        "Mình quẹt thử một nét nhé.",
+        "Mình quẹt thử lên tay nha.",
+    )
+    assert client.put(f"/api/projects/{pid}/scenes/{internal_scenes[0]['id']}", json={"prompt_flow": s1_edited}).status_code == 200
+    assert client.put(f"/api/projects/{pid}/scenes/{internal_scenes[1]['id']}", json={"prompt_flow": s2_edited}).status_code == 200
+    vp_edited = client.get(f"/api/projects/{pid}/validated-flow-prompts").json()
+    assert "Son kem 3CE vỏ mịn xinh lắm nha." in vp_edited["scenes"][0]["prompt_flow"]
+    assert "Mình quẹt thử lên tay nha." in vp_edited["scenes"][1]["prompt_flow"]
+
+    # Veo 3.1 Lite -> zero @ in copied output
+    client.put(f"/api/projects/{pid}", json={"flow_model": "veo3_lite"})
+    client.post(f"/api/projects/{pid}/generate-plan", json={"offline_only": True})
+    vp_lite = client.get(f"/api/projects/{pid}/validated-flow-prompts").json()
+    assert "@" not in vp_lite["copy_all_text"]
+
+    # 2. Shirt without compartments (fashion_garment)
+    shirt = client.post(
+        "/api/projects",
+        json={
+            "name": "Áo Thun Cotton Form Rộng",
+            "brand_name": "LocalWear",
+            "category": "fashion",
+            "pov_setting": "auto",
+            "voice_style": "female_north",
+            "scene_count": 3,
+            "clip_duration_sec": 8,
+        },
+    ).json()
+    spid = shirt["id"]
+    client.post(f"/api/projects/{spid}/upload-products", files=[("files", ("shirt.png", _png_bytes("white"), "image/png"))])
+    client.post(f"/api/projects/{spid}/generate-plan", json={"offline_only": True})
+    vp_shirt = client.get(f"/api/projects/{spid}/validated-flow-prompts").json()
+    shirt_copy_all = vp_shirt["copy_all_text"]
+    assert "Mình cầm cận chất vải và đường may nhé." in shirt_copy_all
+    assert "Continue from Scene 1 end pose:" in vp_shirt["scenes"][1]["prompt_flow"]
+    assert "Continue from Scene 2 end pose:" in vp_shirt["scenes"][2]["prompt_flow"]
+    for bad in ("unzip", "zipper", "clasp", "compartment", "mở khóa", "ngăn", "FLOW WORKFLOW", "CONTINUITY LOCK"):
+        assert bad.lower() not in shirt_copy_all.lower()
+

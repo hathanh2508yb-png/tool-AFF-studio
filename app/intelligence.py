@@ -2272,6 +2272,118 @@ def validate_flow_prompt_against_voice(
     }
 
 
+def build_compact_flow_copy_prompt(
+    proj: dict[str, Any],
+    sc: dict[str, Any],
+    cont_profile: dict[str, Any] | None = None,
+) -> str:
+    """Format a deduplicated, concise Flow prompt for clipboard copy and TXT export without altering stored internal data."""
+    eff_cat = _detect_effective_category(
+        str(proj.get("category") or "general"),
+        str(proj.get("name") or ""),
+        str(proj.get("props_text") or ""),
+    )
+    active_key, voice_cfg = get_voice_profile(proj.get("voice_style"))
+    has_speech = bool(voice_cfg.get("has_speech", active_key != "no_speech"))
+    pov_key = str(proj.get("pov_setting") or "auto")
+    pov_cfg = POV_SETTINGS.get(pov_key, POV_SETTINGS["auto"])
+    cp = cont_profile or normalize_continuity_profile(
+        proj.get("continuity_profile"),
+        product_name=str(proj.get("name") or ""),
+        pov_setting=pov_key,
+        voice_style=active_key,
+        flow_model=str(proj.get("flow_model") or "omni_flash"),
+        product_images=list(proj.get("product_images") or []),
+    )
+    aspect_ratio = str(proj.get("aspect_ratio") or "9:16")
+    orient = "Vertical 9:16" if aspect_ratio == "9:16" else ("Horizontal 16:9" if aspect_ratio == "16:9" else "Square 1:1")
+    clip_dur = int(sc.get("duration_sec") or proj.get("clip_duration_sec") or 8)
+    sc_idx = int(sc.get("scene_index") or 1)
+
+    specs = resolve_scene_action_specs(
+        category=eff_cat,
+        product_name=str(proj.get("name") or ""),
+        props_text=str(proj.get("props_text") or ""),
+        workflow_mode=str(cp.get("effective_workflow_mode") or "prompt_only_ingredients"),
+        packaging_details=str(cp.get("packaging_details") or ""),
+        clip_duration_sec=clip_dur,
+    )
+    spec = specs[min(max(sc_idx, 1), len(specs)) - 1]
+
+    if pov_key == "auto":
+        setting_desc = pov_cfg["prompt_en"].strip().rstrip(".")
+    else:
+        setting_desc = re.sub(r"^FIXED\s+LAYOUT\s+LOCK\s*\([^)]*\):\s*", "", pov_cfg.get("layout_lock_en", ""), flags=re.IGNORECASE).strip().rstrip(".")
+        if not setting_desc:
+            setting_desc = pov_cfg["prompt_en"].strip().rstrip(".")
+
+    product_name = str(proj.get("name") or "").strip()
+    detail_bits = [
+        str(cp.get(k) or "").strip()
+        for k in ("variant_shade", "packaging_details", "label_logo_text", "dimensions_scale")
+        if str(cp.get(k) or "").strip()
+    ]
+    prod_str = product_name + (f" ({'; '.join(detail_bits)})" if detail_bits else "")
+    photo_note = str(spec.get("use_photo_reference_note") or "Use the reference photo for product packaging, color, and label.").strip()
+    hand_text = str(cp.get("hand_style") or "").strip() or "max 2 hands of same reviewer, no human face, natural short unpolished nails, same simple sleeves"
+
+    raw_pf = str(sc.get("prompt_flow") or "")
+    body_for_parse = re.sub(
+        r"CONTINUITY\s+LOCK\s*\([^)]*\):.*?(?=CONSISTENCY\s+LOCK:|$)",
+        " ",
+        raw_pf,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+    timed_lines = [
+        ln.strip()
+        for ln in raw_pf.splitlines()
+        if re.match(r"^\d+(?:\.\d+)?[–-]\d+(?:\.\d+)?s:\s*.+$", ln.strip())
+    ]
+
+    if timed_lines:
+        m_start = re.search(r"(?:^|\n)Start:\s*(.+)$", body_for_parse, flags=re.MULTILINE)
+        m_end = re.search(r"(?:^|\n)End:\s*(.+)$", body_for_parse, flags=re.MULTILINE)
+        start_text = (m_start.group(1).strip() if m_start else spec["start"]).strip()
+        end_text = (m_end.group(1).strip() if m_end else spec["end"]).strip()
+        seq_lines = [f"Start: {start_text}", *timed_lines, f"End: {end_text}"]
+    else:
+        m_start = re.search(r"\bStart:\s*(.+?)(?=\s+Move:\s*|\s+End:\s*|\n|$)", body_for_parse, flags=re.DOTALL)
+        m_move = re.search(r"\bMove:\s*(.+?)(?=\s+End:\s*|\n|$)", body_for_parse, flags=re.DOTALL)
+        m_end = re.search(r"\bEnd:\s*(.+?)(?=\s+Audio:\s*|\n|$)", body_for_parse, flags=re.DOTALL)
+        start_text = (m_start.group(1).strip() if m_start else spec["start"]).strip()
+        move_text = (m_move.group(1).strip() if m_move else spec["action"]).strip()
+        end_text = (m_end.group(1).strip() if m_end else spec["end"]).strip()
+        if sc_idx >= 3 and "point at cart" not in move_text.lower():
+            move_text = f"{move_text.rstrip('.')}." + " Do not point at cart."
+        seq_lines = [f"Start: {start_text}", f"Action: {move_text}", f"End: {end_text}"]
+
+    sfx_text = str(spec.get("sfx") or "").strip()
+    if has_speech:
+        vref_tag = (
+            f" (@{cp['voice_ref_name']})"
+            if cp.get("voice_ref_effective") and cp.get("voice_ref_name")
+            else ""
+        )
+        voice_desc = str(voice_cfg["flow_prompt"]).strip().rstrip(".")
+        if timed_lines and _extract_dialogue_line("\n".join(timed_lines)):
+            audio_line = f"Audio: {sfx_text} Voice{vref_tag}: {voice_desc}."
+        else:
+            live_dialogue = _extract_dialogue_line(raw_pf)
+            say_part = f' Say: “{live_dialogue}” (finish at least 1s before clip ends).' if live_dialogue else ""
+            audio_line = f"Audio: {sfx_text} Voice{vref_tag}: {voice_desc}.{say_part}"
+    else:
+        audio_line = f"Audio: {sfx_text} AUDIO LOCK (STRICT NO-SPEECH): No spoken dialogue."
+
+    lines = [
+        f"{orient} hands-only first-person POV: {setting_desc}. Fixed camera angle and lighting; keep packaging, color, scale, and label matched to the photo; released items rest on a solid surface with real hand contact.",
+        f"Product: {prod_str}. {photo_note}",
+        f"Hands: {hand_text}.",
+        *seq_lines,
+        audio_line,
+    ]
+    return "\n".join(ln for ln in lines if ln)
+
+
 def validate_project_flow_prompts(
     proj: dict[str, Any],
     scene_id: str | None = None,
@@ -2378,10 +2490,16 @@ def validate_project_flow_prompts(
                 "speaker_id": chk["speaker_id"],
             }
         )
-    if scene_id is not None and validated_scenes:
-        target_prompt = validated_scenes[0]["prompt_flow"]
-
     if not errors:
+        for idx_v, vs in enumerate(validated_scenes):
+            vs["prompt_flow"] = build_compact_flow_copy_prompt(
+                proj,
+                target_scenes[idx_v],
+                cont_profile=cont_profile,
+            )
+        if scene_id is not None and validated_scenes:
+            target_prompt = validated_scenes[0]["prompt_flow"]
+
         vo_vi = str(script.get("voiceover_vi") or "").strip()
         if not has_speech and vo_vi:
             errors.append("Chế độ không lời (no_speech) nhưng lời thoại tổng hợp vẫn còn nội dung cũ; hãy tạo lại kịch bản offline (0đ).")
@@ -2406,7 +2524,7 @@ def validate_project_flow_prompts(
             warnings.append(str(w))
 
     copy_all_text = (
-        "\n\n".join(f"=== {sc['role']} ===\n{sc['prompt_flow']}" for sc in scenes)
+        "\n\n".join(f"=== {vs['role']} ===\n{vs['prompt_flow']}" for vs in validated_scenes)
         if not errors and scene_id is None
         else ""
     )

@@ -967,12 +967,17 @@ def api_export_flow_pack(project_id: str):
         lines.append("- CẢNH BÁO ĐỘ DÀI LỜI THOẠI (ước tính theo số từ, chưa phải đo audio thật):")
         lines.extend([f"  * {w}" for w in speech_warnings])
         lines.append("")
+    compact_by_id = {
+        str(vs.get("id")): str(vs.get("prompt_flow") or "").strip()
+        for vs in (validation.get("scenes") or [])
+    }
     for sc in sorted_scenes:
+        copied_pf = compact_by_id.get(str(sc.get("id"))) or str(sc.get("prompt_flow") or "").strip()
         lines.extend(
             [
                 f"--- {sc['role']} ---",
                 f"Chữ hiển thị TikTok: {sc.get('caption_vi', '')}",
-                f"Prompt Google Flow:\n{str(sc.get('prompt_flow') or '').strip()}",
+                f"Prompt Google Flow:\n{copied_pf}",
                 "",
             ]
         )
