@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -110,7 +111,7 @@ def test_1_flow_model_labels_and_cost_guidance_honesty(tmp_path: Path, monkeypat
 
     client = _setup_client(tmp_path, monkeypatch)
     health = client.get("/api/health").json()
-    assert health["ui_build"] == "2.6"
+    assert health["ui_build"] == "2.7"
     assert health["flow_cost_guidance_vi"] == FLOW_COST_GUIDANCE_VI
 
     # Default model stays omni_flash; explicitly saved lite/fast selection stays untouched across reload
@@ -126,7 +127,7 @@ def test_1_flow_model_labels_and_cost_guidance_honesty(tmp_path: Path, monkeypat
     assert "flowModelCostHint" in html_src
     assert FLOW_COST_GUIDANCE_VI in html_src
     assert 'id="inpFlowBudgetLimit"' not in html_src
-    assert "app.js?v=2.6" in html_src
+    assert "app.js?v=2.7" in html_src
 
 
 def test_2_offline_fixture_3x8s_pov_9_16_north_female_omni_vs_lite(
@@ -297,7 +298,7 @@ def test_4_config_matched_cost_guidance_ui_and_txt_offline(tmp_path: Path, monke
     """Offline TXT export, saved-project reload, and UI JS cost/duration guidance match 3x8s, 3x5s, 4x8s, 5x8s, and 4x5s without repeating credit prices or leaking 8s onto 5s."""
     client = _setup_client(tmp_path, monkeypatch)
     health = client.get("/api/health").json()
-    assert health["ui_build"] == "2.6"
+    assert health["ui_build"] == "2.7"
 
     # 1. Offline TXT & saved-project reload across 3x8s, 3x5s, 4x8s, 5x8s, 4x5s + model switching
     unverified_5s_sentence = "Dự án 5 giây/cảnh. Kiểm tra thời lượng có sẵn và credit trên Flow trước khi tạo."
@@ -379,7 +380,8 @@ def test_4_config_matched_cost_guidance_ui_and_txt_offline(tmp_path: Path, monke
 
     # 2. Frontend static/app.js execution in Apple jsc (UI cost hint + estDescText + model switch & reopen)
     jsc = Path("/System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc")
-    assert jsc.is_file(), "macOS JavaScriptCore CLI not found"
+    engine = str(jsc) if jsc.is_file() else shutil.which("node")
+    assert engine, "UI test needs JavaScriptCore or Node.js"
     app_js_src = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
     flow_models_json = json.dumps(FLOW_MODELS, ensure_ascii=False)
     ui_cases = [
@@ -449,6 +451,7 @@ var document = {{
   createElement(tag) {{ return makeEl(tag); }},
 }};
 function fetch(url) {{
+  if (url === "/api/compliance-check") return Promise.resolve({{ ok: true, status: 200, json: () => Promise.resolve({{ is_clean: true, findings: [] }}) }});
   if (url === "/api/cost-estimate") {{
     return Promise.resolve({{ ok: true, status: 200, json: () => Promise.resolve({{ base_cost_vnd: 0, with_reserve_vnd: 0, under_10k_vnd: true, ai_images_count: 0, ai_video_seconds: 0, resolution: "720p/1080p", target_duration_sec: 24 }}) }});
   }}
@@ -486,6 +489,9 @@ state.flowCostGuidance = buildFlowCostHintText("omni_flash", 3, 8, "9:16");
       continuity_profile: {{}},
     }});
     await updateEstimates();
+    if (elements["inpPrice"].value !== "" || elements["winCommVnd"].textContent !== "—") {{
+      throw Error("Empty project price must stay blank and hide the commission.");
+    }}
     out.push({{
       model: m,
       scene_count: n,
@@ -498,7 +504,9 @@ state.flowCostGuidance = buildFlowCostHintText("omni_flash", 3, 8, "9:16");
   print(JSON.stringify(out));
 }})().catch((e) => {{ print("JS_ERR:" + e.message); }});
 """
-    res = subprocess.run([str(jsc), "-e", harness], capture_output=True, text=True, check=True)
+    if not jsc.is_file():
+        harness = "const print = console.log;\n" + harness
+    res = subprocess.run([engine, "-e", harness], capture_output=True, text=True, check=True)
     last_line = res.stdout.strip().splitlines()[-1]
     assert not last_line.startswith("JS_ERR:"), last_line
     ui_results = json.loads(last_line)

@@ -851,7 +851,7 @@ _STRUCTURE_SCENE_TEMPLATES: dict[str, list[dict[str, Any]]] = {
         "Sealed food item",
         "packaging and visible food appearance",
         "Quiet natural indoor room tone and light tabletop handling only.",
-        "Mình nghiêng nhẹ xem kỹ phần món bên ngoài nhé.",
+        "Để mình xoay một chút cho bạn nhìn rõ bao bì.",
     ),
     "fashion_garment": [
         {
@@ -1168,7 +1168,7 @@ def resolve_scene_action_specs(
             "The right hand holds the wand by its cap handle, showing the smooth oval doe-foot tip. "
             "The clean left hand rests palm down in the center."
         )
-        scene1["intro_vi"] = "Mình mở ra xem đầu cọ nhé." if is_ftv else "Đây là đầu cọ của thỏi son này."
+        scene1["intro_vi"] = "Mình mở ra xem đầu cọ nhé." if is_ftv else "Mình thử màu son này trên tay nhé."
         times = (0, round(dur * .375, 1), dur / 2, round(dur * .8125, 1), dur)
         ranges = tuple(f"{a:g}–{b:g}s" for a, b in zip(times, times[1:]))
         moves = (
@@ -1196,8 +1196,8 @@ def resolve_scene_action_specs(
             "timed_beats": True,
             "beat_ranges": ranges,
             "default_dialogue_s2_beats": (
-                "Mình quẹt thử một nét nhé." if dur >= 7 else "Thử một nét.",
-                "Một lớp lên màu thế này." if dur >= 7 else "Màu đây.",
+                "Mình quẹt nhẹ một nét thôi." if dur >= 7 else "Một nét thôi.",
+                "Đấy, bạn so thử xem." if dur >= 7 else "Đây này.",
             ),
         }
         scene3 = {
@@ -2438,6 +2438,7 @@ def build_compact_flow_copy_prompt(
             else ""
         )
         voice_desc = str(voice_cfg["flow_prompt"]).strip().rstrip(".")
+        voice_desc += _delivery_hint(active_key, len(proj.get("scenes") or []), sc_idx)
         if timed_lines and _extract_dialogue_line("\n".join(timed_lines)):
             audio_line = f"Audio: {sfx_text} Voice{vref_tag}: {voice_desc}."
         else:
@@ -2919,6 +2920,52 @@ def _pick_complete_line(candidates: list[str], clip_dur: int, voice_style: str) 
     return clean_cands[-1] if clean_cands else ""
 
 
+# Open on a detail the viewer can actually check in the next shot.
+# Keep the wording deterministic so copying one scene never changes its neighbours.
+def _delivery_hint(voice_key: str, count: int, index: int) -> str:
+    if voice_key != "female_north" or count != 3:
+        return ""
+    return {
+        1: ". Speak to one friend with gentle curiosity",
+        2: ". Speak to one friend and let the action set the pace",
+        3: ". Keep the same warmth and soften the invitation",
+    }.get(index, "")
+
+
+_REVIEW_LINES = {
+    "makeup_stick_lip": ("Lúc chọn son, bạn có hay thử màu trên tay trước không?", "Mình nghiêng tay cho bạn nhìn rõ màu son hơn."),
+    "makeup_compact": ("Dặm một lớp mỏng lên tay thì trông thế nào nhỉ?", "Bạn nhìn chỗ mình vừa dặm phấn này."),
+    "beauty_dispenser": ("Chất bên trong đặc hay lỏng nhỉ? Để mình thử trên tay.", "Mình nghiêng tay một chút cho bạn nhìn rõ phần vừa lấy."),
+    "food_pack": ("Bạn có tò mò bên trong gói này trông thế nào không?", "Bạn nhìn phần bên trong này."),
+    "fashion_garment": ("Xem quần áo qua màn hình, khó nhất là hình dung chất vải, nhỉ?", "Bạn nhìn kỹ đường may ở mép vải này."),
+    "fashion_bag_zipper": ("Nhìn bên ngoài thế này, bạn đoán ngăn chính rộng đến đâu?", "Mình nghiêng một chút cho bạn nhìn rõ đường may."),
+    "home_button": ("Bạn nhìn chỗ đặt nút này. Để mình thử bấm một lần.", "Nhìn nghiêng sẽ dễ hình dung kích thước hơn."),
+    "tech_button": ("Bạn nhìn chỗ đặt nút này nhé, mình sẽ bấm thử một lần.", "Mình nghiêng sang một bên cho bạn nhìn rõ hơn."),
+    "home_lid": ("Bên trong trông thế nào nhỉ? Để mình mở ra nhé.", "Nhìn từ góc này sẽ rõ lòng bên trong hơn."),
+    "tech_lid": ("Nhìn hộp đóng thế này, bạn đoán bên trong được xếp ra sao?", "Để mình nghiêng hộp cho bạn nhìn rõ bên trong."),
+}
+
+
+def _review_lines(structure: str, name: str, brand: str, shade: str) -> tuple[str, str]:
+    if structure == "makeup_liquid_wand":
+        # Ignore unrelated preset brands. Do not infer a shade from the packaging.
+        brand = brand.strip()
+        label = ""
+        if (brand and brand.casefold() in name.casefold() and re.fullmatch(r"[\w -]+", brand)
+                and _estimate_spoken_units_vi(brand) <= 4):
+            label = brand
+        if shade and _estimate_spoken_units_vi(shade) <= 4 and re.fullmatch(r"[\w -]+", shade):
+            subject = f"Màu {shade}"
+        else:
+            subject = f"Son {label} này" if label else "Son này"
+        return (f"{subject} lên tay có giống màu trên đầu cọ không nhỉ?",
+                "Để mình nghiêng tay cho dễ nhìn. Ưng màu này thì xem trong giỏ nhé.")
+    return _REVIEW_LINES.get(structure, (
+        "Bạn nhìn tổng thể trước nhé. Mình xoay một chút cho dễ xem.",
+        "Mình nghiêng nhẹ cho bạn nhìn rõ hơn.",
+    ))
+
+
 def generate_offline_plan(
     product_name: str,
     brand_name: str,
@@ -3061,6 +3108,19 @@ def generate_offline_plan(
             "Bấm giỏ góc trái nhé.",
         ]
     )
+    if n_scenes == 3 and clip_dur >= 7 and norm_cont["effective_workflow_mode"] != "frames_to_video":
+        opening, result = _review_lines(
+            structure, product_name, brand_name or "", str(norm_cont.get("variant_shade") or "").strip()
+        )
+        s1_cands.insert(0, opening)
+        if structure == "makeup_liquid_wand":
+            if price_vnd > 0:
+                s3_cands.insert(0, f"Mình nghiêng tay cho dễ nhìn. {price_spoken}, xem trong giỏ nhé.")
+            else:
+                s3_cands[:0] = [result, "Mình nghiêng tay một chút. Bạn xem màu trong giỏ nhé."]
+        else:
+            cta = f"{price_spoken}, xem trong giỏ nhé." if price_vnd > 0 else "Mình để trong giỏ nhé."
+            s3_cands.insert(0, f"{result} {cta}")
     if has_speech:
         all_lines = [
             _pick_complete_line(s1_cands, clip_dur, voice_key),
@@ -3141,7 +3201,7 @@ def generate_offline_plan(
             layout_lock_en=layout_lock_en,
             action_en=all_actions[i],
             sfx_cue=scene_sfx_cues[i],
-            voice_prompt=str(voice_cfg["flow_prompt"]),
+            voice_prompt=str(voice_cfg["flow_prompt"]) + _delivery_hint(voice_key, n_scenes, i + 1),
             spoken_line_vi=all_lines[i],
             voice_style=voice_key,
             use_ref_note=_ref_note(i + 1),

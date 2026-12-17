@@ -193,17 +193,25 @@ async function updateEstimates() {
       )
     : `${est.ai_images_count} ảnh AI + ${est.ai_video_seconds}s video AI (${est.resolution}) → xuất clip ~${est.target_duration_sec}s.`;
 
+  const price = Number($("inpPrice").value);
+  if (price < 1000) {
+    $("winBadge").textContent = price > 0 ? "Giá dưới 1.000đ" : "Chưa có giá";
+    $("winBadge").className = "badge";
+    for (const id of ["winCommVnd", "winBreakEven", "winVerdict"]) $(id).textContent = "—";
+    return;
+  }
   const win = await api("/api/win-index", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      price_vnd: Number($("inpPrice").value || 129000),
+      price_vnd: price,
       commission_pct: Number($("inpCommission").value || 12),
       pain_point_score: Number($("winPain").value || 8),
       visual_score: Number($("winVisual").value || 8),
       est_video_cost_vnd: Math.max(0, est.with_reserve_vnd),
     }),
   });
+  if (Number($("inpPrice").value) !== price) return;
   $("winBadge").textContent = `${win.score}/100`;
   $("winBadge").className = `badge ${win.badge === "win" ? "badge-green" : (win.badge === "good" ? "badge-amber" : "badge-red")}`;
   $("winCommVnd").textContent = fmtVnd(win.commission_per_order_vnd);
@@ -553,7 +561,7 @@ function hydrateProjectToUI(proj) {
   updateFlowModelCostHint();
   $("inpName").value = proj.name || "";
   $("inpBrand").value = proj.brand_name || "";
-  $("inpPrice").value = proj.product_price_vnd || 129000;
+  $("inpPrice").value = proj.product_price_vnd || "";
   $("inpCommission").value = proj.commission_pct || 12;
   $("inpProps").value = proj.props_text || "";
   $("inpDeal").value = proj.deal_text || "";
@@ -998,7 +1006,7 @@ async function ensureProjectSaved() {
     flow_model: $("inpFlowModel").value || "omni_flash",
     mode,
     cost_tier: state.selectedTier,
-    product_price_vnd: Number($("inpPrice").value || 129000),
+    product_price_vnd: Number($("inpPrice").value || 0),
     commission_pct: Number($("inpCommission").value || 12),
     theme_color: "sky",
     props_text: $("inpProps").value.trim(),
@@ -1332,6 +1340,8 @@ async function init() {
     if (!e.target.value) {
       state.project = null;
       state.pendingFiles = [];
+      $("inpPrice").value = "";
+      updateEstimates();
       if ($("inpVoiceChoice")) $("inpVoiceChoice").value = "keep_clip_audio";
       if ($("inpBgmChoice")) $("inpBgmChoice").value = "none";
       renderMultiGallery();
@@ -1345,6 +1355,8 @@ async function init() {
   $("btnNewProject").onclick = () => {
     state.project = null;
     state.pendingFiles = [];
+    $("inpPrice").value = "";
+    updateEstimates();
     if ($("inpVoiceChoice")) $("inpVoiceChoice").value = "keep_clip_audio";
     if ($("inpBgmChoice")) $("inpBgmChoice").value = "none";
     renderMultiGallery();

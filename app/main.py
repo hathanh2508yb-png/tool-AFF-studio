@@ -113,7 +113,7 @@ class SettingsUpdate(BaseModel):
 
 
 class WinIndexRequest(BaseModel):
-    price_vnd: int = Field(default=129000, ge=1000)
+    price_vnd: int = Field(ge=1000)
     commission_pct: float = Field(default=12.0, ge=0.0, le=80.0)
     pain_point_score: int = Field(default=8, ge=1, le=10)
     visual_score: int = Field(default=8, ge=1, le=10)
@@ -144,7 +144,7 @@ class ProjectCreateRequest(BaseModel):
     flow_model: str = "omni_flash"
     mode: str = "google_flow_135k"
     cost_tier: str = "google_flow_135k"
-    product_price_vnd: int = 129000
+    product_price_vnd: int = Field(default=0, ge=0)
     commission_pct: float = 12.0
     theme_color: str = "sky"
     props_text: str = ""
@@ -165,7 +165,7 @@ class ProjectUpdateRequest(BaseModel):
     flow_model: str | None = None
     mode: str | None = None
     cost_tier: str | None = None
-    product_price_vnd: int | None = None
+    product_price_vnd: int | None = Field(default=None, ge=0)
     commission_pct: float | None = None
     theme_color: str | None = None
     props_text: str | None = None
@@ -426,7 +426,7 @@ def api_health() -> dict[str, Any]:
         "ok": True,
         "app": "AffiliStudio",
         "version": "2.2.0",
-        "ui_build": "2.6",
+        "ui_build": "2.7",
         "one_click_export": True,
         "categories": CATEGORIES,
         "pov_settings": POV_SETTINGS,

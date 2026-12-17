@@ -333,7 +333,12 @@ async def generate_plan_with_gemini(
     expected_vref_name = str(cont_profile.get("voice_ref_name") or "")
     cont_locks_summary = " | ".join(str(s.get("continuity_lock_en") or "") for s in base_plan.get("scenes") or [] if s.get("continuity_lock_en"))
     theme = THEME_VISUALS.get(theme_color, THEME_VISUALS["peach"])
-    price_spoken = format_price_spoken_vi(price_vnd)
+    price_spoken = format_price_spoken_vi(price_vnd) if price_vnd > 0 else ""
+    price_rule = (
+        f"When mentioning price in Vietnamese dialogue, write the unit naturally (e.g., '{price_spoken}'). "
+        if price_spoken else
+        "Price unknown. Omit all prices and discounts in speech, captions and comments. "
+    )
 
     voice_instruction = (
         (
@@ -374,7 +379,7 @@ async def generate_plan_with_gemini(
         f"{continuity_instruction} "
         f"{voice_instruction} "
         "Avoid ALL TikTok VN banned words (trị dứt điểm, chữa khỏi, 100%, tuyệt đối, rẻ nhất, tốt nhất, số 1, Shopee, Lazada, Zalo). "
-        f"When mentioning price in Vietnamese dialogue, always write the unit naturally (e.g., '{price_spoken}', never bare numbers). "
+        f"{price_rule}"
         "Keep each scene's caption_vi concise (under 64 characters, never truncated mid-word). "
         "Given the product details and reference photos, refine the scenes with concise, clean hands-only POV prompts for BOTH Runware (prompt_image, prompt_video) "
         "AND Google Flow Omni Flash / Veo 3 (prompt_flow — preserving exact spatial layout lock, exact continuity lock, exact voice lock, clean single action, scene-matched SFX, and short dialogue). "
@@ -382,7 +387,7 @@ async def generate_plan_with_gemini(
         "scenes (list of {scene_index, prompt_image, prompt_video, prompt_flow, caption_vi})."
     )
     user_text = (
-        f"Category: {cat_cfg['label']}\nProduct: {product_name}\nBrand: {brand_name}\nPrice: {price_vnd} VND (spoken: {price_spoken})\n"
+        f"Category: {cat_cfg['label']}\nProduct: {product_name}\nBrand: {brand_name}\nPrice: {price_spoken or 'unknown'}\n"
         f"Scene count: {scene_count} | Clip duration: {clip_duration_sec}s | Ratio: {aspect_ratio} | Flow model: {flow_model}\n"
         f"POV Setting: {setting_cfg['label']} ({setting_cfg['prompt_en']})\n"
         f"Fixed Spatial Lock (preserve verbatim): {layout_lock_en}\n"

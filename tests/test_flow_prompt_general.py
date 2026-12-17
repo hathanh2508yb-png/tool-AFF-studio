@@ -146,17 +146,17 @@ def test_2_liquid_wand_lipstick_3_scenes_ingredients_ftv_nospeech_and_stick_lip(
     assert "outside the crop" not in s2.lower()
     assert "never return wand to tube neck" in s2.lower()
     assert "Loaded wand tip hovers just above the bare skin" in s2
-    i1 = s2.index("0–3s: Say “Mình quẹt thử một nét nhé.” Touch the tip to bare skin near the wrist.")
+    i1 = s2.index("0–3s: Say “Mình quẹt nhẹ một nét thôi.” Touch the tip to bare skin near the wrist.")
     i2 = s2.index("3–4s: Lift straight off the skin and move right, away from the hand.")
-    i3 = s2.index("4–6.5s: Hold the wand at frame right. With the finished swatch visible, say “Một lớp lên màu thế này.”")
+    i3 = s2.index("4–6.5s: Hold the wand at frame right. With the finished swatch visible, say “Đấy, bạn so thử xem.”")
     i4 = s2.index("6.5–8s: Hold this pose in silence.")
     assert i1 < i2 < i3 < i4
-    assert s2.count("Mình quẹt thử một nét nhé.") == 1
-    assert s2.count("Một lớp lên màu thế này.") == 1
+    assert s2.count("Mình quẹt nhẹ một nét thôi.") == 1
+    assert s2.count("Đấy, bạn so thử xem.") == 1
     assert "Dialogue (" not in s2
     assert "tán nhẹ" not in s2.lower()
     assert "no cap click" in s2.lower()
-    assert _extract_dialogue_line(s2) == "Mình quẹt thử một nét nhé. Một lớp lên màu thế này."
+    assert _extract_dialogue_line(s2) == "Mình quẹt nhẹ một nét thôi. Đấy, bạn so thử xem."
 
     # Scene 3: keeps tube and wand in exact position, gently tilts left hand to show swatch, no cart pointing
     assert "Hold the wand motionless at frame right" in s3
@@ -310,8 +310,8 @@ def test_4_regeneration_user_dialogue_preservation_and_gemini_lock_sync(tmp_path
     s2 = p2["scenes"][1]
     custom_s2 = (
         s2["prompt_flow"]
-        .replace("Mình quẹt thử một nét nhé.", "Mình thử nhẹ lên tay nhé.")
-        .replace("Một lớp lên màu thế này.", "Màu lên tay cực êm luôn.")
+        .replace("Mình quẹt nhẹ một nét thôi.", "Mình thử nhẹ lên tay nhé.")
+        .replace("Đấy, bạn so thử xem.", "Màu lên tay cực êm luôn.")
     )
     upd = client.put(f"/api/projects/{pid}/scenes/{s2['id']}", json={"prompt_flow": custom_s2})
     assert upd.status_code == 200, upd.text
@@ -345,7 +345,7 @@ def test_4_regeneration_user_dialogue_preservation_and_gemini_lock_sync(tmp_path
             {
                 "scene_index": 2,
                 "prompt_flow": base["scenes"][1]["prompt_flow"].replace(
-                    "Mình quẹt thử một nét nhé.",
+                    "Mình quẹt nhẹ một nét thôi.",
                     "Mình quẹt thử một nét rất dài rất dài khiến câu thoại vượt ngưỡng hai mươi tám tiếng để kiểm tra rút ngắn tự động nhé.",
                 ).replace("Touch the tip to bare skin near the wrist.", "Wipe the tip on the bottle rim."),
                 "prompt_image": base["scenes"][1]["prompt_image"],
@@ -371,7 +371,7 @@ def test_4_regeneration_user_dialogue_preservation_and_gemini_lock_sync(tmp_path
     )
     assert not fell_back
     assert "Wipe the tip" not in enforced["scenes"][1]["prompt_flow"]
-    assert _extract_dialogue_line(enforced["scenes"][1]["prompt_flow"]) == "Mình quẹt thử một nét nhé. Một lớp lên màu thế này."
+    assert _extract_dialogue_line(enforced["scenes"][1]["prompt_flow"]) == "Mình quẹt nhẹ một nét thôi. Đấy, bạn so thử xem."
     assert "Dialogue (" not in enforced["scenes"][1]["prompt_flow"]
 
 
@@ -441,17 +441,17 @@ def test_5_compact_copy_output_lipstick_and_shirt_offline(tmp_path: Path, monkey
 
     c1, c2, c3 = [x["prompt_flow"] for x in copied_scenes]
     assert c2.count("0–3s:") == 1
-    assert c2.count("Mình quẹt thử một nét nhé.") == 1
-    assert c2.count("Một lớp lên màu thế này.") == 1
+    assert c2.count("Mình quẹt nhẹ một nét thôi.") == 1
+    assert c2.count("Đấy, bạn so thử xem.") == 1
     assert "Do not point at cart." in c3
 
     # Boss edits dialogue on Scene 1 & Scene 2 -> preserved verbatim in copied output
     s1_edited = internal_scenes[0]["prompt_flow"].replace(
-        'Đây là đầu cọ của thỏi son này.',
+        'Son 3CE này lên tay có giống màu trên đầu cọ không nhỉ?',
         "Son kem 3CE vỏ mịn xinh lắm nha.",
     )
     s2_edited = internal_scenes[1]["prompt_flow"].replace(
-        "Mình quẹt thử một nét nhé.",
+        "Mình quẹt nhẹ một nét thôi.",
         "Mình quẹt thử lên tay nha.",
     )
     assert client.put(f"/api/projects/{pid}/scenes/{internal_scenes[0]['id']}", json={"prompt_flow": s1_edited}).status_code == 200
@@ -540,7 +540,7 @@ def test_6_ingredients_independent_start_and_ftv_unchanged(tmp_path: Path, monke
     # Both join points match cleanly: Scene 1 End -> Scene 2 Start and Scene 2 End -> Scene 3 Start
     assert s1_end == s2_start
     assert s2_end == s3_start
-    assert s2.index("Touch the tip") < s2.index("Drag it 2 cm") < s2.index("Color appears only behind") < s2.index("Lift straight off") < s2.index("Một lớp lên màu thế này.")
+    assert s2.index("Touch the tip") < s2.index("Drag it 2 cm") < s2.index("Color appears only behind") < s2.index("Lift straight off") < s2.index("Đấy, bạn so thử xem.")
     assert s2.count("“") == 2
     assert "Only room tone in gaps" in s2 and "No echo or background voices" in s2
     assert "do not return the wand to the tube neck" in s2.lower()
@@ -603,7 +603,7 @@ def test_lip_clay_with_food_default_create_edit_and_export(tmp_path: Path, monke
         assert "One uncapped lip tube stands upright and still on the upper-left tabletop throughout" in s2
         assert "slightly flattened oval doe-foot tip with a smooth, fine velvet surface" in s2
         assert "Color appears only behind the moving tip" in s2
-        assert s2.index("Mình quẹt thử một nét nhé.") < s2.index("Một lớp lên màu thế này.")
+        assert s2.index("Mình quẹt nhẹ một nét thôi.") < s2.index("Đấy, bạn so thử xem.")
         for phrase in ("Sealed food item", "visible food appearance", "phần món bên ngoài", "mochi"):
             assert phrase.casefold() not in pack.text.casefold()
 
@@ -617,3 +617,41 @@ def test_title_inference_avoids_weak_signals_and_respects_lipstick_format() -> N
     assert detect_product_structure("food", "Son thỏi lì 05") == "makeup_stick_lip"
     for name in ("Bánh hình thỏi son", "Kẹo son kem", "Lipton", "Tyson", "Đầu cọ", "Hộp đựng son kem"):
         assert _detect_effective_category("food", name, "màu như son kem") == "food"
+
+
+def test_three_shot_spoken_review_without_a_price(tmp_path: Path, monkeypatch) -> None:
+    """Omitting or clearing the price must leave no default amount in newly generated copy."""
+    client = _setup_client(tmp_path, monkeypatch)
+    product = {
+        "name": "Son Kem Bùn Mịn Lì 3CE Hazy Lip Clay 4g", "brand_name": "3CE",
+        "category": "makeup", "flow_model": "veo3_lite", "voice_style": "female_north",
+        "scene_count": 3, "clip_duration_sec": 8,
+    }
+    project = client.post("/api/projects", json=product).json()
+    assert project["product_price_vnd"] == 0
+    url = f"/api/projects/{project['id']}"
+    client.post(f"{url}/upload-products", files=[("files", ("ref.png", _png_bytes(), "image/png"))]).raise_for_status()
+
+    def generate():
+        return client.post(f"{url}/generate-plan", json={"offline_only": True}).raise_for_status().json()
+
+    def check_no_price(plan):
+        copied = client.get(f"{url}/validated-flow-prompts").raise_for_status().json()
+        prompts = [sc["prompt_flow"] for sc in copied["scenes"]]
+        assert all(hint in pf for hint, pf in zip(("curiosity", "pace", "soften"), prompts))
+        assert all(pf in copied["copy_all_text"] for pf in prompts)
+        assert "129" not in str(plan["posting_pack"]) + str([sc["caption_vi"] for sc in plan["scenes"]])
+        assert "nghìn" not in copied["copy_all_text"] and "0 đồng" not in copied["copy_all_text"]
+        lines = [_extract_dialogue_line(sc["prompt_flow"]) for sc in plan["scenes"]]
+        assert lines[0] == "Son 3CE này lên tay có giống màu trên đầu cọ không nhỉ?"
+        assert lines[1] == "Mình quẹt nhẹ một nét thôi. Đấy, bạn so thử xem."
+        assert "nghiêng tay" in lines[2] and "giỏ" in lines[2]
+        assert " ".join(lines) == plan["script"]["voiceover_vi"]
+        assert not plan["script"]["speech_warnings"]
+
+    check_no_price(generate())
+    client.put(url, json={"product_price_vnd": 129000}).raise_for_status()
+    assert "129 nghìn đồng" in generate()["script"]["voiceover_vi"]
+    client.put(url, json={"product_price_vnd": 0}).raise_for_status()
+    check_no_price(generate())
+    assert client.get(url).json()["product_price_vnd"] == 0
