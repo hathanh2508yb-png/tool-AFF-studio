@@ -44,6 +44,7 @@ from app.intelligence import (
     get_voice_profile,
     load_rules,
     normalize_continuity_profile,
+    resolve_scene_action_specs,
     validate_flow_prompt_against_voice,
     validate_project_flow_prompts,
 )
@@ -886,7 +887,14 @@ def api_export_flow_pack(project_id: str):
     clip_cont_mismatch = str(script_data.get("clip_continuity_mismatch_warning") or "").strip()
     pp = proj.get("posting_pack") or {}
     sorted_scenes = sorted(proj.get("scenes") or [], key=lambda s: int(s.get("scene_index") or 0))
-    progs = SCENE_PROGRESSIONS.get(cat_key, SCENE_PROGRESSIONS["general"])[: len(sorted_scenes)]
+    progs = resolve_scene_action_specs(
+        category=cat_key,
+        product_name=str(proj.get("name") or ""),
+        props_text=str(proj.get("props_text") or ""),
+        workflow_mode=wf_eff,
+        packaging_details=str(cont_profile.get("packaging_details") or ""),
+        clip_duration_sec=int(proj.get("clip_duration_sec") or 8),
+    )[: len(sorted_scenes)]
 
     flow_cost_note = build_flow_cost_guidance_vi(
         flow_model=flow_model_key,
@@ -1269,6 +1277,8 @@ def api_update_scene(project_id: str, scene_id: str, req: SceneUpdateRequest) ->
             voice_style=str(proj.get("voice_style") or DEFAULT_VOICE_STYLE),
             flow_model=str(proj.get("flow_model") or "omni_flash"),
             product_name=str(proj.get("name") or ""),
+            props_text=str(proj.get("props_text") or ""),
+            clip_duration_sec=int(sc.get("duration_sec") or proj.get("clip_duration_sec") or 8),
         )
         req_cont = expected_cont if ("continuity_profile" in (proj.get("script") or {}) or "CONTINUITY LOCK" in str(updates["prompt_flow"])) else ""
         chk = validate_flow_prompt_against_voice(

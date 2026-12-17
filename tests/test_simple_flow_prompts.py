@@ -133,18 +133,17 @@ def test_1_boss_makeup_fixture_concise_dialogue_and_clean_3_scene_prompts(
     s2_low = scenes[1]["prompt_flow"].lower()
     s3_low = scenes[2]["prompt_flow"].lower()
 
-    # Scene 1 closed (no cap twist/open sound)
-    assert "do not twist cap" in s1_low and "do not open" in s1_low and "do not swatch" in s1_low
-    assert "no cap click or opening sound" in s1_low
-    # Scene 2 opens once + single swatch keeping tube visible, NO fingertip blend
-    assert "open the cap once and swipe one clean swatch stroke" in s2_low
-    assert "clearly visible" in s2_low and "never vanish" in s2_low
-    assert "do not blend with fingertips" in s2_low
-    # Scene 3 unchanged swatch tilt, NO third hand, NO blend/re-swatch, NO cap sound, NO cart pointing
-    assert "exact same single unblended swatch" in s3_low
-    assert "never add a third hand" in s3_low
-    assert "do not blend/rub" in s3_low and "do not point at cart" in s3_low
-    assert "no cap click, no opening sound" in s3_low
+    # Scene 1: liquid-wand lipstick in Ingredients mode presents open tube + single-cap wand + palm down, no cap click
+    assert "one open tube stands upright" in s1_low and "no cap click" in s1_low
+    assert "open the cap" not in s1_low
+    # Scene 2: timed swatch beats on back of left hand keeping tube fixed, NO fingertip blend, NO duplicate dialogue
+    assert "0–3s: say “mình quẹt thử một nét nhé.” draw one short stroke on the back of the left hand" in s2_low
+    assert "4–6.5s: with the finished swatch visible, say “mọi người nhìn màu son này.”" in s2_low
+    assert "tán nhẹ" not in s2_low and "open the cap" not in s2_low
+    # Scene 3: keeps tube and wand fixed, gently tilts left hand to show swatch, NO blend/re-swatch, NO cap sound, NO cart pointing
+    assert "same untouched open tube" in s3_low and "same finished swatch" in s3_low
+    assert "no blending" in s3_low and "do not point at cart" in s3_low
+    assert "no cap click or second swatch sound" in s3_low
     # Exact price preserved in Scene 3 dialogue & voiceover_vi
     assert "246 nghìn đồng" in _extract_dialogue_line(scenes[2]["prompt_flow"]).lower()
     assert "246 nghìn đồng" in planned["script"]["voiceover_vi"].lower()

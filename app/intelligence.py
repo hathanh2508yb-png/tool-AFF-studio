@@ -451,232 +451,772 @@ CLIP_REVIEW_CHECKLIST: list[dict[str, str]] = [
     {"key": "motion_continuity_match", "label": "Đúng trạng thái nối tiếp (không mở/bôi/cắt lặp lại)"},
 ]
 
-SCENE_PROGRESSIONS: dict[str, list[dict[str, str]]] = {
-    "makeup": [
+LIQUID_WAND_LIPSTICK_KEYWORDS: tuple[str, ...] = (
+    "son kem",
+    "son bùn",
+    "son tint",
+    "son bóng",
+    "son nước",
+    "lip clay",
+    "lip tint",
+    "lip cream",
+    "lip gloss",
+    "lip glaze",
+    "lip mousse",
+    "liquid lip",
+    "velvet lip",
+    "có cọ",
+    "đầu cọ",
+)
+STICK_LIPSTICK_KEYWORDS: tuple[str, ...] = (
+    "son thỏi",
+    "son sáp",
+    "son dưỡng",
+    "thỏi son",
+    "lip balm",
+    "lipstick bullet",
+    "bullet lipstick",
+)
+COMPACT_MAKEUP_KEYWORDS: tuple[str, ...] = (
+    "cushion",
+    "phấn nước",
+    "phấn phủ",
+    "compact",
+    "má hồng",
+    "bảng mắt",
+    "phấn mắt",
+)
+BAG_ZIPPER_KEYWORDS: tuple[str, ...] = (
+    "túi",
+    "ví",
+    "balo",
+    "cặp",
+    "clutch",
+    "wallet",
+    "backpack",
+    "crossbody",
+    "khóa kéo",
+    "ngăn",
+    "khóa bấm",
+    "nắp gập",
+    "zipper",
+    "clasp",
+)
+GARMENT_KEYWORDS: tuple[str, ...] = (
+    "áo",
+    "váy",
+    "quần",
+    "đầm",
+    "sơ mi",
+    "hoodie",
+    "sweater",
+    "cardigan",
+    "jeans",
+    "shirt",
+    "dress",
+    "pant",
+    "jacket",
+    "coat",
+    "tee",
+    "blouse",
+    "chân váy",
+)
+BEAUTY_DISPENSER_KEYWORDS: tuple[str, ...] = (
+    "sữa rửa mặt",
+    "kem",
+    "serum",
+    "toner",
+    "gel",
+    "lotion",
+    "tuýp",
+    "vòi",
+    "pump",
+    "xịt",
+    "chống nắng",
+    "tẩy trang",
+    "dưỡng ẩm",
+    "cleanser",
+)
+FOOD_PACK_KEYWORDS: tuple[str, ...] = (
+    "gói",
+    "hộp",
+    "bánh",
+    "kẹo",
+    "snack",
+    "mochi",
+    "trà",
+    "nước",
+    "chai",
+    "lon",
+    "nhân",
+    "cắt",
+    "bóc",
+    "xé",
+)
+BUTTON_SWITCH_KEYWORDS: tuple[str, ...] = (
+    "nút",
+    "bấm",
+    "công tắc",
+    "phím",
+    "button",
+    "switch",
+    "nhấn",
+)
+LID_COVER_KEYWORDS: tuple[str, ...] = (
+    "nắp",
+    "hộp sạc",
+    "mở hộp",
+    "gập",
+    "lid",
+    "cover",
+    "case",
+)
+
+
+def detect_product_structure(
+    category: str,
+    product_name: str = "",
+    props_text: str = "",
+    packaging_details: str = "",
+) -> str:
+    """Detect concrete physical structure from known product text without guessing unverified parts."""
+    eff_cat = _detect_effective_category(category, product_name, props_text)
+    haystack = f"{product_name} {props_text} {packaging_details}".lower()
+
+    if eff_cat == "makeup":
+        if any(k in haystack for k in LIQUID_WAND_LIPSTICK_KEYWORDS):
+            return "makeup_liquid_wand"
+        if any(k in haystack for k in STICK_LIPSTICK_KEYWORDS):
+            return "makeup_stick_lip"
+        if any(k in haystack for k in COMPACT_MAKEUP_KEYWORDS):
+            return "makeup_compact"
+        return "makeup_safe"
+
+    if eff_cat == "fashion":
+        if any(k in haystack for k in BAG_ZIPPER_KEYWORDS):
+            return "fashion_bag_zipper"
+        if any(k in haystack for k in GARMENT_KEYWORDS):
+            return "fashion_garment"
+        return "fashion_safe"
+
+    if eff_cat == "beauty":
+        if any(k in haystack for k in BEAUTY_DISPENSER_KEYWORDS):
+            return "beauty_dispenser"
+        return "beauty_safe"
+
+    if eff_cat == "food":
+        if any(k in haystack for k in FOOD_PACK_KEYWORDS):
+            return "food_pack"
+        return "food_safe"
+
+    if eff_cat == "home":
+        if any(k in haystack for k in BUTTON_SWITCH_KEYWORDS):
+            return "home_button"
+        if any(k in haystack for k in LID_COVER_KEYWORDS):
+            return "home_lid"
+        return "home_safe"
+
+    if eff_cat == "tech":
+        if any(k in haystack for k in LID_COVER_KEYWORDS):
+            return "tech_lid"
+        if any(k in haystack for k in BUTTON_SWITCH_KEYWORDS):
+            return "tech_button"
+        return "tech_safe"
+
+    return "general_safe"
+
+
+def _make_safe_tilt_specs(
+    item_noun: str,
+    focus_detail: str,
+    room_tone: str = "Quiet natural indoor room tone and light tabletop handling only.",
+    dialogue_s2: str = "Mình nghiêng nhẹ xem kỹ chi tiết sản phẩm nhé.",
+) -> list[dict[str, Any]]:
+    """Safe 5-scene progression when physical structure lacks verified caps, buttons, or compartments."""
+    return [
         {
-            "start": "Product cap/case completely closed and intact in 1-2 hands",
-            "action": "Tilt and rotate closed packaging slowly under steady daylight",
-            "end": "Product still completely sealed and closed in hand/tabletop",
-            "forbidden": "Do not twist cap, do not open, do not swatch, max 2 hands",
+            "start": f"{item_noun} rests flat and steady on the tabletop, left hand touching the edge softly while right hand lifts one side lightly.",
+            "action": f"Tilt {item_noun} slowly left and right over the tabletop to show overall shape, {focus_detail}, then hold still for a beat.",
+            "end": f"{item_noun} rests squarely on the tabletop angled slightly toward the camera with both hands clear at its sides.",
+            "sfx": room_tone,
+            "forbidden": "Inspect visible exterior and real details only, max 2 hands",
         },
         {
-            "start": "Open closed packaging ONCE",
-            "action": "Open cap once and apply ONE clean swatch stroke onto clean back of left hand while keeping product tube clearly visible",
-            "end": "One crisp single swatch on left hand beside the same open product clearly visible on hand or tabletop",
-            "forbidden": "Do not vanish product body, do not blend with fingertip, do not apply on face, do not re-swatch, max 2 hands",
+            "start": f"Continue from Scene 1 end pose: {item_noun} rests on the tabletop angled toward the camera.",
+            "action": f"Lift {item_noun} slightly with the right hand while the left palm supports beneath, rotating gently once to inspect {focus_detail}, then set it back on the tabletop and hold still for a beat.",
+            "end": f"{item_noun} rests steadily on the tabletop in clean close-up showing {focus_detail} clearly.",
+            "sfx": room_tone,
+            "forbidden": "Inspect visible surface and real construction only, max 2 hands",
+            "default_dialogue_s2": dialogue_s2,
         },
         {
-            "start": "Resume with the EXACT SAME single untouched swatch on back of left hand beside the same open product",
-            "action": "Gently tilt the hand and product once under daylight to show true shade and finish",
-            "end": "Same intact swatch and product clearly visible side by side",
-            "forbidden": "Never add a third hand, do not blend/rub swatch, do not re-swatch, do not point at cart",
+            "start": f"Continue from Scene 2 end pose: {item_noun} rests cleanly in close-up on the tabletop.",
+            "action": f"Steadily tilt the camera-facing side of {item_noun} once by a small angle with fingers in gentle contact to catch natural daylight on {focus_detail}, then hold still for a beat.",
+            "end": f"{item_noun} sits still on the tabletop in clear daylight showing authentic {focus_detail}.",
+            "sfx": "Quiet natural indoor room tone only.",
+            "forbidden": "Keep same pose progression, do not point at cart, max 2 hands",
         },
         {
-            "start": "Keep the tested hand and same open product steadily in frame",
-            "action": "Hold steadily beside close-up label angle under even lighting",
-            "end": "Product and tested shade clear side by side",
-            "forbidden": "Do not swap shade or background, max 2 hands, do not point",
+            "start": f"Continue from Scene 3 end pose: {item_noun} rests still on the tabletop.",
+            "action": f"Hold {item_noun} steady at a gentle quarter-turn with light finger support on the tabletop, then hold still for a beat.",
+            "end": f"{item_noun} rests evenly on the tabletop at a clean side angle.",
+            "sfx": "Quiet natural indoor room tone only.",
+            "forbidden": "Do not shift lighting or background, do not point at cart, max 2 hands",
         },
         {
-            "start": "Hold the same product steadily beside the tested swatch on hand",
-            "action": "Gentle steady hero hold over plain tabletop",
-            "end": "Product packaging and tested swatch crisp side by side",
-            "forbidden": "Do not add a third hand, do not point at cart, do not change sleeves",
+            "start": f"Continue from Scene 4 end pose: {item_noun} rests cleanly at the center of the tabletop.",
+            "action": "Hold one steady hero tabletop frame showing exact proportions and printed details, then hold still.",
+            "end": f"{item_noun} remains completely steady on the tabletop.",
+            "sfx": "Quiet natural indoor room tone only.",
+            "forbidden": "Do not add random props or point at cart, max 2 hands",
+        },
+    ]
+
+
+_STRUCTURE_SCENE_TEMPLATES: dict[str, list[dict[str, Any]]] = {
+    "makeup_stick_lip": [
+        {
+            "start": "Closed lipstick tube rests upright on the tabletop, right hand holding the tube lightly while left hand stays relaxed beside it.",
+            "action": "Rotate the closed lipstick tube slowly left and right above the tabletop to show casing and label clearly, set it back upright, and hold still for a beat.",
+            "end": "Closed lipstick tube rests upright on the tabletop with both hands beside it.",
+            "sfx": "Quiet natural indoor room tone and subtle tube handling only (cap closed).",
+            "forbidden": "Keep cap closed in Scene 1, max 2 hands",
+        },
+        {
+            "start": "Continue from Scene 1 end pose: closed lipstick tube stands on the tabletop, left hand rests palm down with back of hand facing the camera.",
+            "action": "Left hand holds the base while right hand pulls off the cap once and places the cap cleanly on the tabletop, twists the solid lipstick bullet up slightly, draws one clean swatch stroke onto the back of the left hand, then holds still for a beat.",
+            "end": "Open solid lipstick tube and cap sit cleanly beside the left hand displaying one crisp swatch on the back of the hand.",
+            "sfx": "Soft single lipstick cap pull and gentle solid swatch glide on skin, quiet room tone.",
+            "forbidden": "Keep swatch strictly on back of left hand, leave finished stroke untouched, max 2 hands",
+            "default_dialogue_s2": "Mình thử một nét lên mu tay xem chất son nhé.",
+        },
+        {
+            "start": "Continue from Scene 2 end pose: open lipstick tube and cap rest steadily on the tabletop beside the left hand with the same swatch.",
+            "action": "Leave the tube and cap untouched on the tabletop while gently tilting the back of the left hand once under steady daylight to show the finished swatch clearly, then hold still for a beat.",
+            "end": "Same open lipstick tube and cap on the tabletop beside the clear tilted swatch on the back of the left hand.",
+            "sfx": "Quiet natural indoor room tone only (no cap click or second swatch).",
+            "forbidden": "Do not blend swatch, do not swatch again, do not point at cart, max 2 hands",
+        },
+        {
+            "start": "Continue from Scene 3 end pose: open lipstick tube, cap, and tested left hand remain steady over the tabletop.",
+            "action": "Angle the back of the tested left hand slightly toward the lipstick label side, then hold still for a beat.",
+            "end": "Open lipstick and tested swatch remain crisp side by side.",
+            "sfx": "Quiet natural indoor room tone only.",
+            "forbidden": "Do not swap shade or point at cart, max 2 hands",
+        },
+        {
+            "start": "Continue from Scene 4 end pose: open lipstick tube and tested left hand rest in frame.",
+            "action": "Hold one steady hero frame over the tabletop with the swatch clearly visible beside the tube, then hold still.",
+            "end": "Same lipstick and swatch rest cleanly in frame.",
+            "sfx": "Quiet natural indoor room tone only.",
+            "forbidden": "Do not add a third hand or point at cart, max 2 hands",
         },
     ],
-    "beauty": [
+    "makeup_compact": [
         {
-            "start": "Bottle/tube/jar clean and closed",
-            "action": "Turn closed container slowly to inspect front label",
-            "end": "Container still closed cleanly in hand",
-            "forbidden": "Do not open or squeeze out product yet, max 2 hands",
+            "start": "Closed compact case rests flat on the tabletop with the right hand steadying one edge.",
+            "action": "Tilt the closed compact slowly left and right above the tabletop to show casing and label clearly, set it back flat, and hold still for a beat.",
+            "end": "Closed compact case rests flat on the tabletop with both hands beside it.",
+            "sfx": "Quiet natural indoor room tone only (compact stays closed).",
+            "forbidden": "Keep compact closed in Scene 1, max 2 hands",
         },
         {
-            "start": "Open cap or press pump ONCE",
-            "action": "Dispense ONE small neat dab onto back of left hand while keeping bottle clearly visible",
-            "end": "Single dab resting cleanly on skin beside the same bottle",
-            "forbidden": "Do not vanish bottle, do not squeeze repeatedly, max 2 hands",
+            "start": "Continue from Scene 1 end pose: closed compact rests flat on the tabletop, left hand rests palm down beside it.",
+            "action": "Open the compact lid once cleanly on the tabletop, tap the puff lightly once on the product and dab one clean swatch onto the back of the left hand, rest the puff inside the open compact, and hold still for a beat.",
+            "end": "Open compact with puff rests on the tabletop beside the left hand showing one neat swatch on the back of the hand.",
+            "sfx": "Soft single compact clasp open click and gentle dab on skin, quiet room tone.",
+            "forbidden": "Do not vanish compact, do not scrub/blend repeatedly, max 2 hands",
+            "default_dialogue_s2": "Mình chấm nhẹ một lớp lên tay xem chất nhé.",
         },
         {
-            "start": "Resume with the EXACT SAME dab on back of left hand beside the same bottle",
-            "action": "Tilt hand gently once under daylight to show texture clearly",
-            "end": "Same bottle and product texture on skin visible side by side",
-            "forbidden": "Never add a third hand, do not re-dispense, do not scrub/repeat, do not point",
+            "start": "Continue from Scene 2 end pose: open compact rests steadily on the tabletop beside the tested back of the left hand.",
+            "action": "Keep the open compact still on the tabletop while gently tilting the back of the left hand once under daylight to show the finish clearly, then hold still for a beat.",
+            "end": "Same open compact on the tabletop beside the clear swatch on the back of the left hand.",
+            "sfx": "Quiet natural indoor room tone only.",
+            "forbidden": "Do not re-dab or re-open lid, do not point at cart, max 2 hands",
         },
         {
-            "start": "Keep tested hand and same container visible in frame",
-            "action": "Tilt bottle side slightly to keep label readable",
-            "end": "Bottle and skin texture clear under steady light",
-            "forbidden": "Do not change cap color, bottle shape, or background, max 2 hands",
+            "start": "Continue from Scene 3 end pose: open compact and tested left hand remain steady.",
+            "action": "Hold a gentle quarter-turn beside the open compact label, then hold still for a beat.",
+            "end": "Open compact and tested swatch remain clearly aligned.",
+            "sfx": "Quiet natural indoor room tone only.",
+            "forbidden": "Do not point at cart, max 2 hands",
         },
         {
-            "start": "Hold same skincare item cleanly at steady POV angle",
-            "action": "Frame steadily with max 2 hands for hero close-up",
-            "end": "Crisp bottle label next to tested hand",
-            "forbidden": "Do not alter texture or invent claims not on label, do not point",
-        },
-    ],
-    "food": [
-        {
-            "start": "Package/bag/box completely sealed and intact",
-            "action": "Tilt sealed pack slowly to show packaging clearly",
-            "end": "Pack still completely sealed on hand/tabletop",
-            "forbidden": "Do not tear, cut, or spill in Scene 1, max 2 hands",
-        },
-        {
-            "start": "Open or cut ONCE cleanly",
-            "action": "Open pack or cut once to reveal one clean inside portion beside original pack",
-            "end": "Pack opened ONCE with real interior clearly visible beside packaging",
-            "forbidden": "Do not re-tear/re-cut, keep strictly hands-only max 2 hands",
-        },
-        {
-            "start": "Resume with the EXACT SAME opened pack and portion side by side",
-            "action": "Tilt portion gently once under daylight to show texture closely",
-            "end": "Open pack + close-up texture clear side by side",
-            "forbidden": "Never add a third hand, do not re-open/re-cut, do not point",
-        },
-        {
-            "start": "Keep opened pack and real interior portion steadily in frame",
-            "action": "Slow steady tilt to highlight authentic filling",
-            "end": "Clear real texture next to original pouch/box",
-            "forbidden": "Do not swap color or add extra props, max 2 hands",
-        },
-        {
-            "start": "Same opened pack cleanly upright beside sample bite",
-            "action": "Steady POV hero hold near tabletop",
-            "end": "Clean framing matching Scene 1 packaging",
-            "forbidden": "Do not reset props or add a third hand, do not point",
+            "start": "Continue from Scene 4 end pose: open compact and tested hand rest in frame.",
+            "action": "Hold a steady hero frame over the tabletop, then hold still.",
+            "end": "Compact and tested swatch stay crisp in frame.",
+            "sfx": "Quiet natural indoor room tone only.",
+            "forbidden": "Do not add a third hand or point at cart, max 2 hands",
         },
     ],
-    "fashion": [
+    "makeup_safe": _make_safe_tilt_specs(
+        "Closed cosmetic item",
+        "true shade label and finish",
+        "Quiet natural indoor room tone and light tabletop handling only.",
+        "Mình nghiêng nhẹ xem kỹ chất liệu và chi tiết nhé.",
+    ),
+    "beauty_dispenser": [
         {
-            "start": "Item zipped/closed cleanly on hand or tabletop",
-            "action": "Tilt slowly to inspect shape, true color, and stitching",
-            "end": "Item intact with stitching & hardware sharp",
-            "forbidden": "Do not unzip/open clasp in Scene 1, max 2 hands",
+            "start": "Closed skincare bottle or tube rests upright on the tabletop between calm hands.",
+            "action": "Tilt the closed bottle or tube slowly left and right above the tabletop to show the front label clearly, set it back upright, and hold still for a beat.",
+            "end": "Closed skincare container rests upright on the tabletop with left hand ready palm down beside it.",
+            "sfx": "Quiet natural indoor room tone and subtle palm handling only (cap closed).",
+            "forbidden": "Keep cap closed in Scene 1, max 2 hands",
         },
         {
-            "start": "Unzip/unclasp ONCE cleanly",
-            "action": "Open compartment once while keeping full item clearly visible",
-            "end": "Open compartment/material close-up clearly visible in hands",
-            "forbidden": "Do not repeat zipping/unzipping, max 2 hands",
+            "start": "Continue from Scene 1 end pose: container stands on the tabletop, left hand rests palm down with back of hand facing the camera.",
+            "action": "Open the cap or press the pump once to dispense one small neat drop onto the back of the left hand, set the container visibly beside the hand on the tabletop, and hold still for a beat.",
+            "end": "Skincare container rests visibly on the tabletop beside the left hand holding one clean drop on the back of the hand.",
+            "sfx": "Soft single cap open or pump press once and gentle cream dab sound, quiet room tone.",
+            "forbidden": "Do not squeeze repeatedly, do not scrub, do not swatch in palm, max 2 hands",
         },
         {
-            "start": "Keep same inspected item open at steady angle in hand",
-            "action": "Tilt gently once under daylight to show fabric texture and clasp",
-            "end": "Natural drape and hardware matching Scene 1 color",
-            "forbidden": "Never add a third hand, do not re-unzip from closed, do not point",
+            "start": "Continue from Scene 2 end pose: container rests on the tabletop beside the left hand with the same single drop on the back of the hand.",
+            "action": "Keep the container untouched on the tabletop while gently tilting the back of the left hand once under daylight to show texture clearly, then hold still for a beat.",
+            "end": "Same skincare container on the tabletop beside the clear textured drop on the back of the left hand.",
+            "sfx": "Quiet natural indoor room tone only (no cap click or second squeeze).",
+            "forbidden": "Do not re-dispense, do not point at cart, max 2 hands",
         },
         {
-            "start": "Hold item steadily at quarter-turn angle",
-            "action": "Hold steady to highlight stitching clearly",
-            "end": "Crisp shape retention visible",
-            "forbidden": "Do not change sleeves or background tabletop, max 2 hands",
+            "start": "Continue from Scene 3 end pose: skincare container and tested hand stay steady on the tabletop.",
+            "action": "Tilt the container slightly to show label clarity next to the tested hand, then hold still for a beat.",
+            "end": "Container label and skin texture clear side by side.",
+            "sfx": "Quiet natural indoor room tone only.",
+            "forbidden": "Do not swap cap or background, max 2 hands",
         },
         {
-            "start": "Steady hero POV hold over plain tabletop",
-            "action": "Rest cleanly on palm for clear packaging/silhouette view",
-            "end": "Original silhouette intact matching Anchor Image #1",
-            "forbidden": "Do not invent extra pockets or add extra hands, do not point",
-        },
-    ],
-    "home": [
-        {
-            "start": "Device clean, assembled, powered off",
-            "action": "Turn device slowly in hand to show size and button clearly",
-            "end": "Device ready on POV surface",
-            "forbidden": "Do not power on or demo full action yet, max 2 hands",
-        },
-        {
-            "start": "Press button / switch ON ONCE",
-            "action": "Demonstrate its single core function once cleanly while device stays fully visible",
-            "end": "Device showing clear working result on hand/tabletop",
-            "forbidden": "Do not repeatedly toggle off/on, max 2 hands",
-        },
-        {
-            "start": "Resume immediately after Scene 2 action result with same device",
-            "action": "Hold steadily close-up to show result and sturdy build",
-            "end": "Result + device chassis visible in same lighting",
-            "forbidden": "Never add a third hand, do not reset to unused state, do not point",
-        },
-        {
-            "start": "Keep device steadily on same plain tabletop",
-            "action": "Tilt slightly once to highlight clean finish",
-            "end": "Build detail clear without background shift",
-            "forbidden": "Do not change color finish or add random accessories, max 2 hands",
-        },
-        {
-            "start": "Device resting cleanly in hero palm/tabletop pose",
-            "action": "Steady hero hold matching Anchor Image #1",
-            "end": "Exact match to Anchor Image #1 shape & proportions",
-            "forbidden": "Do not swap props, sleeve style, or add extra hands",
+            "start": "Continue from Scene 4 end pose: container and tested hand sit cleanly in frame.",
+            "action": "Hold one steady POV close-up frame over the tabletop, then hold still.",
+            "end": "Crisp bottle label next to tested hand.",
+            "sfx": "Quiet natural indoor room tone only.",
+            "forbidden": "Do not add random props or point at cart, max 2 hands",
         },
     ],
-    "tech": [
+    "beauty_safe": _make_safe_tilt_specs(
+        "Closed skincare item",
+        "front label and packaging texture",
+        "Quiet natural indoor room tone and light tabletop handling only.",
+        "Mình nghiêng nhẹ xem kỹ bao bì và nhãn nhé.",
+    ),
+    "food_pack": [
         {
-            "start": "Tech accessory/device clean and closed over desk",
-            "action": "Tilt slowly to inspect matte finish, ports, and compact size",
-            "end": "Device closed cleanly over desk",
-            "forbidden": "Do not open, plug in, or switch on in Scene 1, max 2 hands",
+            "start": "Sealed food pack rests cleanly on the tabletop with light finger contact at its sides.",
+            "action": "Tilt the sealed food pack slowly left and right above the tabletop to show front packaging clearly, set it back down, and hold still for a beat.",
+            "end": "Sealed food pack rests intact on the tabletop with both hands beside it.",
+            "sfx": "Quiet natural indoor room tone and gentle intact package rustle only.",
+            "forbidden": "Keep pack completely sealed in Scene 1, max 2 hands",
         },
         {
-            "start": "Open magnetic lid / press button ONCE cleanly",
-            "action": "Demonstrate single lid open or power indicator once with full unit visible",
-            "end": "Open/active state clearly visible beside unit",
-            "forbidden": "Do not repeatedly open/close, max 2 hands",
+            "start": "Continue from Scene 1 end pose: sealed food pack rests flat on the tabletop.",
+            "action": "Open or cut the food pack once cleanly over the tabletop to reveal one clear inside portion resting beside the original pack, and hold still for a beat.",
+            "end": "Food pack opened once resting on the tabletop beside one clean visible portion.",
+            "sfx": "Soft crisp single pack open or clean food cut sound once above tabletop, quiet room tone.",
+            "forbidden": "Do not tear or cut repeatedly, max 2 hands",
         },
         {
-            "start": "Resume with open/active tech unit steadily on desk",
-            "action": "Hold steadily close-up under identical desk lighting",
-            "end": "Consistent active finish matching Scene 1 unit",
-            "forbidden": "Never add a third hand, do not re-open from closed, do not point",
+            "start": "Continue from Scene 2 end pose: opened food pack and revealed portion rest side by side on the tabletop.",
+            "action": "Pick up and tilt the already-opened portion gently once beside the untouched original pack under daylight to show texture clearly, then rest it back and hold still for a beat.",
+            "end": "Same opened pack and close-up food texture resting side by side on the tabletop.",
+            "sfx": "Quiet natural indoor room tone only (no tearing or re-opening sound).",
+            "forbidden": "Do not re-open or re-cut, do not point at cart, max 2 hands",
         },
         {
-            "start": "Same tech device held from quarter-turn angle",
-            "action": "Tilt gently once to keep ports or logo sharp",
-            "end": "Consistent color and scale matching Anchor Image #1",
-            "forbidden": "Do not invent unverified specs, max 2 hands",
+            "start": "Continue from Scene 3 end pose: opened food pack and portion rest steadily on the tabletop.",
+            "action": "Hold a slow steady tilt once to highlight real filling texture beside the pouch, then hold still for a beat.",
+            "end": "Clear authentic filling next to original pack.",
+            "sfx": "Quiet natural indoor room tone only.",
+            "forbidden": "Do not swap props or point at cart, max 2 hands",
         },
         {
-            "start": "Hold product cleanly near POV center over plain desk",
-            "action": "Steady hero frame matching Anchor Image #1",
-            "end": "True-to-life finish matching Anchor Image #1",
-            "forbidden": "Do not alter sleeve style, desk background, or hand count",
-        },
-    ],
-    "general": [
-        {
-            "start": "Product packaging completely intact and closed",
-            "action": "Rotate and tilt product slowly on hand in POV view",
-            "end": "Closed exterior still clean and unblemished",
-            "forbidden": "Do not open, unbox, or alter state in Scene 1, max 2 hands",
-        },
-        {
-            "start": "Open or demonstrate core feature ONCE",
-            "action": "Reveal real interior detail once cleanly while keeping product visible",
-            "end": "Opened/tested state clearly visible beside packaging",
-            "forbidden": "Do not repeat opening twice, max 2 hands",
-        },
-        {
-            "start": "Resume directly from Scene 2 opened/tested state",
-            "action": "Tilt steadily under natural light to show close-up detail",
-            "end": "Consistent tested product state in same POV framing",
-            "forbidden": "Never add a third hand, do not reset to closed, do not point",
-        },
-        {
-            "start": "Keep same tested product steadily in hand",
-            "action": "Show secondary clean angle under matching lighting",
-            "end": "Sharp label and finish matching Anchor #1",
-            "forbidden": "Do not switch background surface or sleeve style, max 2 hands",
-        },
-        {
-            "start": "Hero angle holding same product clearly",
-            "action": "Steady POV tabletop hold matching Anchor Image #1",
-            "end": "Faithful shape, color, and label matching Anchor Image #1",
-            "forbidden": "Keep max 2 hands only without extra random props or pointing",
+            "start": "Continue from Scene 4 end pose: opened pack and sample sit neatly on the tabletop.",
+            "action": "Hold one steady POV tabletop frame cleanly, then hold still.",
+            "end": "Clean hero framing matching Scene 1 packaging.",
+            "sfx": "Quiet natural indoor room tone only.",
+            "forbidden": "Do not reset pack or point at cart, max 2 hands",
         },
     ],
+    "food_safe": _make_safe_tilt_specs(
+        "Sealed food item",
+        "packaging and visible food appearance",
+        "Quiet natural indoor room tone and light tabletop handling only.",
+        "Mình nghiêng nhẹ xem kỹ phần món bên ngoài nhé.",
+    ),
+    "fashion_garment": [
+        {
+            "start": "Neatly folded garment rests flat on the tabletop with both hands touching its upper edges gently.",
+            "action": "Lift the front edge slightly with both hands to tilt and show the overall silhouette, collar, and true fabric color over the tabletop, then lay it neatly and hold still for a beat.",
+            "end": "Garment rests smoothly on the tabletop facing the camera with hands holding the edges lightly.",
+            "sfx": "Quiet natural indoor room tone and very soft natural cloth movement only.",
+            "forbidden": "Inspect garment silhouette and surface only, max 2 hands",
+        },
+        {
+            "start": "Continue from Scene 1 end pose: garment rests smoothly on the tabletop.",
+            "action": "Hold one section of the garment softly with both hands just above the tabletop to show real fabric weave, stretch/drape, and neat stitching cleanly, rest it gently back on the tabletop, and hold still for a beat.",
+            "end": "Garment rests smoothly on the tabletop in close-up showing crisp fabric weave and clean seams.",
+            "sfx": "Soft natural fabric brush once over tabletop, quiet room tone.",
+            "forbidden": "Show fabric weave and clean seams only, max 2 hands",
+            "default_dialogue_s2": "Mình cầm cận chất vải và đường may nhé.",
+        },
+        {
+            "start": "Continue from Scene 2 end pose: garment rests in close-up on the tabletop showing fabric weave and seams.",
+            "action": "Gently tilt one edge of the fabric once under steady daylight with light fingertip contact to highlight seam finish and natural drape, rest it back down, and hold still for a beat.",
+            "end": "Same garment resting evenly on the tabletop showing true fabric color, weave, and clean stitching.",
+            "sfx": "Quiet natural indoor room tone only.",
+            "forbidden": "Keep fabric angle steady, do not point at cart, max 2 hands",
+        },
+        {
+            "start": "Continue from Scene 3 end pose: garment rests steadily on the tabletop.",
+            "action": "Hold a smooth quarter-turn fabric edge steadily over the tabletop, then hold still for a beat.",
+            "end": "Crisp stitching and true garment color visible.",
+            "sfx": "Quiet natural indoor room tone only.",
+            "forbidden": "Do not change sleeves or background, do not point at cart, max 2 hands",
+        },
+        {
+            "start": "Continue from Scene 4 end pose: garment sits neatly centered on the tabletop.",
+            "action": "Hold one steady POV tabletop frame of the garment silhouette, then hold still.",
+            "end": "Garment matches Anchor #1 silhouette cleanly.",
+            "sfx": "Quiet natural indoor room tone only.",
+            "forbidden": "Keep garment neatly centered, do not point at cart, max 2 hands",
+        },
+    ],
+    "fashion_bag_zipper": [
+        {
+            "start": "Closed zipped bag or wallet rests upright on the tabletop with light finger contact.",
+            "action": "Tilt the closed item slowly left and right on the tabletop to show true color, shape, and stitching, set it back upright, and hold still for a beat.",
+            "end": "Closed bag or wallet rests upright on the tabletop with right hand near the zipper pull.",
+            "sfx": "Quiet natural indoor room tone and soft fabric handling only (zipper stays closed).",
+            "forbidden": "Keep zipper or clasp closed in Scene 1, max 2 hands",
+        },
+        {
+            "start": "Continue from Scene 1 end pose: bag or wallet rests upright on the tabletop.",
+            "action": "Unzip or unfasten the main closure once cleanly while steadying the base with the left hand on the tabletop to show the interior lining, then pause holding the opening clearly visible.",
+            "end": "Same bag or wallet resting upright on the tabletop opened once with interior visible.",
+            "sfx": "Single smooth zipper pull or clasp open sound once, quiet room tone.",
+            "forbidden": "Do not zip and unzip repeatedly, max 2 hands",
+        },
+        {
+            "start": "Continue from Scene 2 end pose: same opened bag or wallet rests steadily on the tabletop.",
+            "action": "Keep the item open on the tabletop and tilt it gently once under daylight to show hardware and stitching clearly, then rest it steady and hold still for a beat.",
+            "end": "Same opened item resting evenly on the tabletop matching Scene 1 color and shape.",
+            "sfx": "Quiet natural indoor room tone only (no repeated zipping/unzipping).",
+            "forbidden": "Do not re-unzip from closed, do not point at cart, max 2 hands",
+        },
+        {
+            "start": "Continue from Scene 3 end pose: item rests cleanly at a quarter-turn angle on the tabletop.",
+            "action": "Hold steady to highlight stitching and hardware detail, then hold still for a beat.",
+            "end": "Crisp shape retention and stitching clear.",
+            "sfx": "Quiet natural indoor room tone only.",
+            "forbidden": "Do not point at cart, max 2 hands",
+        },
+        {
+            "start": "Continue from Scene 4 end pose: item sits neatly at the center of the tabletop.",
+            "action": "Hold one steady hero tabletop frame matching Anchor #1 silhouette, then hold still.",
+            "end": "Original silhouette intact matching Anchor #1.",
+            "sfx": "Quiet natural indoor room tone only.",
+            "forbidden": "Do not invent extra pockets or point at cart, max 2 hands",
+        },
+    ],
+    "fashion_safe": _make_safe_tilt_specs(
+        "Fashion item",
+        "material texture, stitching, and true shape",
+        "Quiet natural indoor room tone and soft fabric handling only.",
+        "Mình nghiêng nhẹ xem kỹ chất liệu và đường may nhé.",
+    ),
+    "home_button": [
+        {
+            "start": "Assembled home device rests powered off and upright on the tabletop.",
+            "action": "Turn the unpowered device slowly on the tabletop to show build, size, and existing control button clearly, set it steady, and hold still for a beat.",
+            "end": "Powered-off device rests steadily on the tabletop with right fingertip near the button.",
+            "sfx": "Quiet natural indoor room tone and light tabletop handling only (device powered off).",
+            "forbidden": "Do not power on in Scene 1, max 2 hands",
+        },
+        {
+            "start": "Continue from Scene 1 end pose: home device rests steadily on the tabletop.",
+            "action": "Press the existing button once cleanly while steadying the base with the left hand on the tabletop to demonstrate one brief run, release, and hold still for a beat.",
+            "end": "Same home device rests steadily on the tabletop after one brief activation.",
+            "sfx": "Single crisp button click once and brief smooth device hum, quiet room tone.",
+            "forbidden": "Do not repeatedly toggle on/off, do not invent unverified accessories, max 2 hands",
+        },
+        {
+            "start": "Continue from Scene 2 end pose: same idle device rests steadily on the tabletop.",
+            "action": "Tilt the resting device slightly once under even light to show sturdy finish clearly without touching the button, then hold still for a beat.",
+            "end": "Same idle device chassis clear on the tabletop in steady lighting.",
+            "sfx": "Quiet natural indoor room tone only (device idle, no repeat switching).",
+            "forbidden": "Do not reset or press button again, do not point at cart, max 2 hands",
+        },
+        {
+            "start": "Continue from Scene 3 end pose: home device rests on the tabletop.",
+            "action": "Tilt slightly once to highlight clean finish, then hold still for a beat.",
+            "end": "Build detail clear without background shift.",
+            "sfx": "Quiet natural indoor room tone only.",
+            "forbidden": "Do not point at cart, max 2 hands",
+        },
+        {
+            "start": "Continue from Scene 4 end pose: home device rests cleanly in hero tabletop pose.",
+            "action": "Hold one steady POV tabletop frame matching Anchor #1 proportions, then hold still.",
+            "end": "Exact match to Anchor #1 shape and proportions.",
+            "sfx": "Quiet natural indoor room tone only.",
+            "forbidden": "Do not point at cart, max 2 hands",
+        },
+    ],
+    "home_lid": [
+        {
+            "start": "Closed home item rests steadily on the tabletop.",
+            "action": "Tilt the closed item gently on the tabletop to show outer build and lid seam clearly, set it back flat, and hold still for a beat.",
+            "end": "Closed home item rests flat on the tabletop.",
+            "sfx": "Quiet natural indoor room tone and light tabletop handling only.",
+            "forbidden": "Keep lid closed in Scene 1, max 2 hands",
+        },
+        {
+            "start": "Continue from Scene 1 end pose: closed home item rests flat on the tabletop.",
+            "action": "Lift or open the existing lid once cleanly while steadying the body with the left hand on the tabletop, rest the lid safely, and hold still for a beat.",
+            "end": "Same home item rests steadily on the tabletop with lid opened cleanly once.",
+            "sfx": "Soft single lid open sound once, quiet room tone.",
+            "forbidden": "Keep lid open once cleanly, max 2 hands",
+            "default_dialogue_s2": "Mình mở nắp xem kỹ bên trong nhé.",
+        },
+        {
+            "start": "Continue from Scene 2 end pose: opened home item rests steadily on the tabletop.",
+            "action": "Tilt the item gently once to show clean interior finish under even light, then hold still for a beat.",
+            "end": "Same opened item resting clearly on the tabletop.",
+            "sfx": "Quiet natural indoor room tone only.",
+            "forbidden": "Do not re-open lid, do not point at cart, max 2 hands",
+        },
+        {
+            "start": "Continue from Scene 3 end pose: home item rests on the tabletop.",
+            "action": "Hold a steady side angle for build clarity, then hold still for a beat.",
+            "end": "Build finish sharp over tabletop.",
+            "sfx": "Quiet natural indoor room tone only.",
+            "forbidden": "Do not point at cart, max 2 hands",
+        },
+        {
+            "start": "Continue from Scene 4 end pose: home item rests at center of tabletop.",
+            "action": "Hold one steady hero tabletop frame matching Anchor #1, then hold still.",
+            "end": "Item rests steadily on tabletop.",
+            "sfx": "Quiet natural indoor room tone only.",
+            "forbidden": "Do not point at cart, max 2 hands",
+        },
+    ],
+    "home_safe": _make_safe_tilt_specs(
+        "Home item",
+        "surface finish, thickness, and sturdy joints",
+        "Quiet natural indoor room tone and light tabletop handling only.",
+        "Mình nghiêng nhẹ xem kỹ chất liệu và chi tiết nhé.",
+    ),
+    "tech_lid": [
+        {
+            "start": "Closed tech case or accessory rests steadily on the desk.",
+            "action": "Tilt the closed case slowly over the desk to show matte finish and compact shape clearly, set it back flat, and hold still for a beat.",
+            "end": "Closed tech case rests flat on the desk.",
+            "sfx": "Quiet natural indoor room tone only (keep case closed, no snap sound).",
+            "forbidden": "Keep case closed in Scene 1, max 2 hands",
+        },
+        {
+            "start": "Continue from Scene 1 end pose: closed tech case rests flat on the desk.",
+            "action": "Steadying the case base with the left hand on the desk, open the existing lid once cleanly with the right thumb, then hold still for a beat.",
+            "end": "Same tech case rests steadily on the desk with its lid opened once.",
+            "sfx": "Single clean lid open sound once, quiet desk room tone.",
+            "forbidden": "Keep lid open cleanly without unverified light effects, max 2 hands",
+        },
+        {
+            "start": "Continue from Scene 2 end pose: opened tech case rests steadily on the desk.",
+            "action": "Keep the lid open on the desk and tilt the case slightly once under identical desk lighting for close-up clarity, then hold still for a beat.",
+            "end": "Same opened tech case resting steadily on the desk.",
+            "sfx": "Quiet natural indoor room tone only (no repeated lid snaps).",
+            "forbidden": "Do not re-open from closed, do not point at cart, max 2 hands",
+        },
+        {
+            "start": "Continue from Scene 3 end pose: opened tech case rests steadily on the desk.",
+            "action": "Hold a gentle quarter-turn over the desk to show edge details cleanly, then hold still for a beat.",
+            "end": "Consistent color and scale matching Anchor #1.",
+            "sfx": "Quiet natural indoor room tone only.",
+            "forbidden": "Do not point at cart, max 2 hands",
+        },
+        {
+            "start": "Continue from Scene 4 end pose: tech item rests cleanly at center of desk.",
+            "action": "Hold one steady POV desk frame matching Anchor #1, then hold still.",
+            "end": "True-to-life finish matching Anchor #1.",
+            "sfx": "Quiet natural indoor room tone only.",
+            "forbidden": "Do not point at cart, max 2 hands",
+        },
+    ],
+    "tech_button": [
+        {
+            "start": "Unpowered tech accessory rests steadily on the desk.",
+            "action": "Tilt the accessory slowly over the desk to show finish, ports, and existing button clearly, set it back flat, and hold still for a beat.",
+            "end": "Tech accessory rests flat on the desk with right fingertip near the existing button.",
+            "sfx": "Quiet natural indoor room tone and subtle desk handling only.",
+            "forbidden": "Do not press or power on in Scene 1, max 2 hands",
+        },
+        {
+            "start": "Continue from Scene 1 end pose: tech accessory rests steadily on the desk.",
+            "action": "Steadying the unit with the left hand on the desk, press the existing button once cleanly, release, and hold still for a beat.",
+            "end": "Same tech accessory rests cleanly on the desk after one single button press.",
+            "sfx": "Single crisp tactile button click once, quiet desk room tone.",
+            "forbidden": "Show single button click cleanly, max 2 hands",
+        },
+        {
+            "start": "Continue from Scene 2 end pose: same tech accessory rests steadily on the desk.",
+            "action": "Tilt the resting unit gently once under identical desk lighting to show build detail closely, then hold still for a beat.",
+            "end": "Consistent finish matching Scene 1 unit on desk.",
+            "sfx": "Quiet natural indoor room tone only.",
+            "forbidden": "Do not press repeatedly or point at cart, max 2 hands",
+        },
+        {
+            "start": "Continue from Scene 3 end pose: tech accessory rests on the desk.",
+            "action": "Hold a gentle quarter-turn to keep ports or logo crisp, then hold still for a beat.",
+            "end": "Consistent color and scale matching Anchor #1.",
+            "sfx": "Quiet natural indoor room tone only.",
+            "forbidden": "Do not point at cart, max 2 hands",
+        },
+        {
+            "start": "Continue from Scene 4 end pose: tech accessory sits cleanly on the desk.",
+            "action": "Hold one steady hero desk frame matching Anchor #1, then hold still.",
+            "end": "True-to-life finish matching Anchor #1.",
+            "sfx": "Quiet natural indoor room tone only.",
+            "forbidden": "Do not point at cart, max 2 hands",
+        },
+    ],
+    "tech_safe": _make_safe_tilt_specs(
+        "Tech accessory",
+        "surface finish, frame edges, and physical details",
+        "Quiet natural indoor room tone and subtle desk handling only.",
+        "Mình nghiêng nhẹ xem kỹ chất liệu và chi tiết nhé.",
+    ),
+    "general_safe": _make_safe_tilt_specs(
+        "Product",
+        "packaging, surface texture, and printed label",
+        "Quiet natural indoor room tone and light tabletop handling only.",
+        "Mình nghiêng nhẹ xem kỹ chi tiết sản phẩm nhé.",
+    ),
 }
+
+
+def resolve_scene_action_specs(
+    category: str,
+    product_name: str = "",
+    props_text: str = "",
+    workflow_mode: str = "ingredients_voice_ref",
+    packaging_details: str = "",
+    clip_duration_sec: int = 8,
+) -> list[dict[str, Any]]:
+    """Single source of truth returning synchronized 5-scene specs (Start, Move, End, SFX, Keep) matched to physical structure."""
+    structure = detect_product_structure(category, product_name, props_text, packaging_details)
+    dur = max(4, min(10, int(clip_duration_sec or 8)))
+
+    if structure == "makeup_liquid_wand":
+        is_ftv = workflow_mode == "frames_to_video"
+        if is_ftv:
+            scene1 = {
+                "start": "Closed tube stands upright on the tabletop matching the first-frame photo, left hand steadying the tube base and right hand gripping its single matching cap.",
+                "action": "Unscrew and lift the single cap-wand smoothly from the tube while keeping the open tube standing upright on the tabletop, then rest the left hand palm down beside the tube with nails visible and back of hand facing the camera; hold still for a beat.",
+                "end": "The open tube stands upright and fixed on the tabletop, the right hand holds the single-cap wand ready beside it, and the left hand rests palm down beside the tube with nails visible and back of hand facing the camera.",
+                "sfx": "Soft single cap unscrew and smooth wand pull once, quiet natural room tone.",
+                "forbidden": "No second cap, no logo on wand, max 2 hands",
+                "use_photo_reference_note": "Only the tube carries the logo from the photo.",
+            }
+        else:
+            scene1 = {
+                "start": "From the first frame, one open tube stands upright and fixed on the tabletop, its only cap matching the photo is the handle of the wand held steadily in the right hand, and the left hand rests palm down beside the tube with nails visible and back of hand facing the camera.",
+                "action": "Keep the open tube fixed and untouched on the tabletop while gently angling the right-hand wand slightly to present the product, then hold still for a beat.",
+                "end": "The same untouched open tube stands upright on the tabletop, the right hand holds the single-cap wand ready beside it, and the left hand rests palm down beside the tube with nails visible and back of hand facing the camera.",
+                "sfx": "Quiet natural indoor room tone only (tube already open, no cap click or opening sound).",
+                "forbidden": "No second cap, no opening cap motion, no logo on wand, max 2 hands",
+                "use_photo_reference_note": "Use the photo for packaging, color, and logo details only. Only the tube carries the logo from the photo.",
+            }
+
+        if dur == 8:
+            t1, t2, t3, t4 = "0–3s", "3–4s", "4–6.5s", "6.5–8s"
+        else:
+            p1 = round(dur * 0.38, 1)
+            p2 = round(dur * 0.50, 1)
+            p3 = round(dur * 0.81, 1)
+            fmt_t = lambda v: str(int(v)) if float(v).is_integer() else str(v)
+            t1 = f"0–{fmt_t(p1)}s"
+            t2 = f"{fmt_t(p1)}–{fmt_t(p2)}s"
+            t3 = f"{fmt_t(p2)}–{fmt_t(p3)}s"
+            t4 = f"{fmt_t(p3)}–{dur}s"
+
+        scene2 = {
+            "start": "Continue directly from Scene 1 end pose: the same untouched open tube stands upright on the tabletop, the right hand holds the single-cap wand, and the left hand rests palm down beside the tube with nails visible and back of hand facing the camera.",
+            "action": f"{t1} draw one short stroke on the back of the left hand, {t2} lift the wand clear to the side and pause, {t3} keep the finished swatch clearly visible, {t4} hold still in silence.",
+            "end": "The same untouched open tube stands upright on the tabletop, the right hand holds the wand clear to the side, and one finished swatch sits cleanly on the back of the left hand held still.",
+            "sfx": "Quiet natural indoor room tone and soft single wand glide on skin only (no cap click or opening sound).",
+            "forbidden": "No second cap, no opening cap motion, no logo on wand, no palm swatch, no blending with fingertip, max 2 hands",
+            "timed_beats": True,
+            "beat_ranges": (t1, t2, t3, t4),
+            "default_dialogue_s2_beats": (
+                "Mình quẹt thử một nét nhé.",
+                "Mọi người nhìn màu son này." if dur >= 6 else "Nhìn màu son này.",
+            ),
+        }
+        if not is_ftv:
+            scene2["use_photo_reference_note"] = "Use the photo for packaging, color, and logo details only. Only the tube carries the logo from the photo."
+        else:
+            scene2["use_photo_reference_note"] = "Only the tube carries the logo from the photo."
+
+        scene3 = {
+            "start": "Continue directly from Scene 2 end pose: the same untouched open tube stands on the tabletop, the right hand holds the wand steady at the same side position, and the left hand shows the exact same finished swatch on the back of the hand.",
+            "action": "Keep the tube and wand fixed in their exact positions while gently tilting the left hand once under steady light to show the same finished swatch clearly, then hold still for a beat.",
+            "end": "The same untouched open tube on the tabletop, the right-hand wand steady to the side, and the same clear swatch on the back of the left hand resting still.",
+            "sfx": "Quiet natural indoor room tone only (no cap click or second swatch sound).",
+            "forbidden": "No second swatch, no blending, do not point at cart, max 2 hands",
+            "use_photo_reference_note": (
+                "Only the tube carries the logo from the photo."
+                if is_ftv
+                else "Use the photo for packaging, color, and logo details only. Only the tube carries the logo from the photo."
+            ),
+        }
+
+        scene4 = {
+            "start": "Continue directly from Scene 3 end pose: untouched open tube, side-held wand, and tested left hand stay steady over the tabletop.",
+            "action": "Hold a clean slightly closer angle on the back of the tested hand beside the open tube label, then hold still for a beat.",
+            "end": "Tube label and finished swatch stay aligned and crisp.",
+            "sfx": "Quiet natural indoor room tone only.",
+            "forbidden": "No second cap, no pointing at cart, max 2 hands",
+        }
+        scene5 = {
+            "start": "Continue directly from Scene 4 end pose: open tube, steady side wand, and tested left hand sit in frame.",
+            "action": "Hold one steady POV tabletop hero frame showing the tube packaging and finished swatch side by side, then hold still.",
+            "end": "Open tube, side wand, and tested swatch remain completely steady.",
+            "sfx": "Quiet natural indoor room tone only.",
+            "forbidden": "No third hand, no pointing at cart, max 2 hands",
+        }
+        return [dict(s) for s in (scene1, scene2, scene3, scene4, scene5)]
+
+    template = _STRUCTURE_SCENE_TEMPLATES.get(structure, _STRUCTURE_SCENE_TEMPLATES["general_safe"])
+    return [dict(s) for s in template]
+
+
+_CATEGORY_DEFAULT_FIXTURES: dict[str, tuple[str, str]] = {
+    "makeup": ("Son Kem Bùn", "son kem"),
+    "beauty": ("Sữa Rửa Mặt", "tuýp kem"),
+    "food": ("Bánh Trung Thu", "gói bánh"),
+    "fashion": ("Túi Đeo Chéo", "khóa kéo"),
+    "home": ("Máy Xay Mini", "bấm nút"),
+    "tech": ("Tai Nghe Bluetooth", "hộp sạc mở nắp"),
+    "general": ("Sản Phẩm Mẫu", ""),
+}
+
+SCENE_PROGRESSIONS: dict[str, list[dict[str, str]]] = {}
+for _cat_key, (_def_name, _def_props) in _CATEGORY_DEFAULT_FIXTURES.items():
+    _specs = resolve_scene_action_specs(_cat_key, _def_name, _def_props)
+    SCENE_PROGRESSIONS[_cat_key] = [
+        {
+            "start": s["start"],
+            "action": s["action"],
+            "end": s["end"],
+            "forbidden": s["forbidden"],
+        }
+        for s in _specs
+    ]
+    if _cat_key in CATEGORIES:
+        CATEGORIES[_cat_key]["actions"] = [
+            f"Hands-only POV (two hands only): Start={s['start']} Move={s['action']} End={s['end']}"
+            for s in _specs
+        ]
+        CATEGORIES[_cat_key]["sfx_cues"] = [s["sfx"] for s in _specs]
 
 
 def _sanitize_single_line(text: Any, max_len: int = 240) -> str:
@@ -848,6 +1388,8 @@ def build_continuity_lock_block(
     voice_style: str,
     flow_model: str,
     product_name: str,
+    props_text: str = "",
+    clip_duration_sec: int = 8,
 ) -> str:
     """Build deterministic single-line English CONTINUITY LOCK block for a scene without fabricating unverified facts."""
     p = normalize_continuity_profile(
@@ -858,8 +1400,15 @@ def build_continuity_lock_block(
         flow_model=flow_model,
         product_images=[a["path"] for a in (profile.get("reference_assets") or []) if isinstance(a, dict) and a.get("path")],
     )
-    prog_list = SCENE_PROGRESSIONS.get(category, SCENE_PROGRESSIONS["general"])
-    prog = prog_list[min(max(scene_index, 1), len(prog_list)) - 1]
+    specs = resolve_scene_action_specs(
+        category=category,
+        product_name=product_name,
+        props_text=props_text,
+        workflow_mode=p["effective_workflow_mode"],
+        packaging_details=p["packaging_details"],
+        clip_duration_sec=clip_duration_sec,
+    )
+    prog = specs[min(max(scene_index, 1), len(specs)) - 1]
     primary_file = p["primary_anchor_filename"] or "UPLOADED_PRODUCT_IMAGE_1"
 
     spec_parts = [f"Anchor={primary_file}"]
@@ -882,7 +1431,7 @@ def build_continuity_lock_block(
         f"[{'; '.join(spec_parts)}] "
         f"[Hands: {hand_str}] "
         f"[{wf_str}] "
-        f"[State: START={prog['start']} -> ONCE={prog['action']} -> END={prog['end']} | FORBIDDEN: {prog['forbidden']}]"
+        f"[State: START={prog['start']} -> ONCE={prog['action']} -> END={prog['end']} | KEEP: {prog['forbidden']}]"
     )
 
 DEFAULT_VOICE_STYLE = "female_north"
@@ -1450,33 +1999,75 @@ def _build_flow_pov_prompt(
     flow_model_label: str = "Omni Flash",
     voice_lock_en: str = "",
     continuity_lock_en: str = "",
+    scene_spec: dict[str, Any] | None = None,
+    scene2_beat_lines: tuple[str, str] | None = None,
 ) -> str:
     voice_key, voice_cfg = get_voice_profile(voice_style)
     effective_voice_lock = voice_lock_en or str(voice_cfg["voice_lock_en"])
     has_speech = bool(voice_cfg.get("has_speech", voice_key != "no_speech"))
+    orient = "Vertical 9:16" if aspect_ratio == "9:16" else ("Horizontal 16:9" if aspect_ratio == "16:9" else "Square 1:1")
+    spec = scene_spec or {}
+    effective_sfx = str(spec.get("sfx") or sfx_cue)
+    photo_note = f" {spec['use_photo_reference_note']}" if spec.get("use_photo_reference_note") else ""
+    subject_line = f"Subject: {product_name}.{photo_note}"
+    continuity_part = f"{continuity_lock_en} " if continuity_lock_en else ""
+    consistency_line = (
+        "CONSISTENCY LOCK: Keep camera angle, lighting, background, sleeves, colors, scale, and label placement fixed; "
+        "every released item rests on a solid surface with real hand contact."
+    )
+
+    if spec.get("timed_beats"):
+        t1, t2, t3, t4 = spec.get("beat_ranges") or ("0–3s", "3–4s", "4–6.5s", "6.5–8s")
+        b1, b2 = scene2_beat_lines or spec.get("default_dialogue_s2_beats") or (
+            "Mình quẹt thử một nét nhé.",
+            "Mọi người nhìn màu son này.",
+        )
+        if has_speech:
+            timeline_block = (
+                f"{t1}: Say “{b1}” Draw one short stroke on the back of the left hand as you speak.\n"
+                f"{t2}: Lift the wand clear to the side. Pause.\n"
+                f"{t3}: With the finished swatch visible, say “{b2}”\n"
+                f"{t4}: Hold still in silence."
+            )
+            audio_tail = f"{effective_voice_lock} Voice delivery: {voice_prompt}."
+        else:
+            timeline_block = (
+                f"{t1}: Draw one short stroke on the back of the left hand in silence.\n"
+                f"{t2}: Lift the wand clear to the side. Pause.\n"
+                f"{t3}: Keep the finished swatch clearly visible in silence.\n"
+                f"{t4}: Hold still in silence."
+            )
+            audio_tail = f"{effective_voice_lock} No spoken dialogue."
+        return (
+            f"[{flow_model_label} | {aspect_ratio} | {clip_duration_sec}s] "
+            f"{orient} strictly hands-only first-person POV video (max 2 hands total of same reviewer, simple sleeves, no human face) in {setting_prompt}. "
+            f"{layout_lock_en} {continuity_part}"
+            f"{consistency_line} "
+            f"{subject_line} {use_ref_note}\n"
+            f"Start: {spec['start']}\n"
+            f"{timeline_block}\n"
+            f"End: {spec['end']}\n"
+            f"Audio: {effective_sfx} {audio_tail}"
+        )
+
     if has_speech and spoken_line_vi:
         speech_part = f'{effective_voice_lock} Dialogue ({voice_prompt}, finish at least 1s before clip ends): "{spoken_line_vi}"'
     else:
         speech_part = f"{effective_voice_lock} No spoken dialogue."
-    orient = "Vertical 9:16" if aspect_ratio == "9:16" else ("Horizontal 16:9" if aspect_ratio == "16:9" else "Square 1:1")
-    clean_props = _sanitize_single_line(props, 80) if (props or "").strip() else ""
-    if scene_index == 1:
-        subject_line = f"Subject: {product_name} (keep product completely closed and intact — do NOT swatch, cut, or open)."
-    elif scene_index == 2:
-        detail_part = f" Verified highlight: {clean_props}." if clean_props else ""
-        subject_line = f"Subject: {product_name} (keep product body visible throughout).{detail_part}"
-    else:
-        subject_line = f"Subject: {product_name} (direct continuity from Scene 2: keep the exact same tested state beside the same product; never reset or add a third hand)."
 
-    continuity_part = f"{continuity_lock_en} " if continuity_lock_en else ""
+    action_block = (
+        f"Start: {spec['start']} Move: {spec['action']} End: {spec['end']}"
+        if spec
+        else f"Action: {action_en}."
+    )
     return (
         f"[{flow_model_label} | {aspect_ratio} | {clip_duration_sec}s] "
         f"{orient} strictly hands-only first-person POV video (max 2 hands total of same reviewer, simple sleeves, no human face) in {setting_prompt}. "
         f"{layout_lock_en} {continuity_part}"
-        f"CONSISTENCY LOCK: Identical camera angle, fixed lighting, same max 2 hands and sleeves, faithful Anchor #1 packaging and color. "
+        f"{consistency_line} "
         f"{subject_line} {use_ref_note} "
-        f"Action: {action_en}. "
-        f"Audio: {sfx_cue} {speech_part}"
+        f"{action_block} "
+        f"Audio: {effective_sfx} {speech_part}"
     )
 
 
@@ -1758,6 +2349,8 @@ def validate_project_flow_prompts(
             voice_style=active_key,
             flow_model=str(proj.get("flow_model") or "omni_flash"),
             product_name=str(proj.get("name") or ""),
+            props_text=str(proj.get("props_text") or ""),
+            clip_duration_sec=int(sc.get("duration_sec") or proj.get("clip_duration_sec") or 8),
         )
         # Require continuity lock when project/script has continuity profile or lock already present
         req_cont = expected_cont_lock if ("continuity_profile" in script or "CONTINUITY LOCK" in str(sc.get("prompt_flow") or "")) else ""
@@ -1832,11 +2425,15 @@ def validate_project_flow_prompts(
 
 
 def _extract_dialogue_line(prompt_flow: str) -> str:
-    m = re.search(r'Dialogue\b[^"\n]*:\s*"([^"]+)"', prompt_flow or "", flags=re.IGNORECASE)
+    text = prompt_flow or ""
+    m = re.search(r'Dialogue\b[^"\n]*:\s*"([^"]+)"', text, flags=re.IGNORECASE)
     if m:
         return m.group(1).strip()
-    m2 = re.search(r'Dialogue\b[^“\n]*:\s*“([^”]+)”', prompt_flow or "", flags=re.IGNORECASE)
-    return m2.group(1).strip() if m2 else ""
+    m2 = re.search(r'Dialogue\b[^“\n]*:\s*“([^”]+)”', text, flags=re.IGNORECASE)
+    if m2:
+        return m2.group(1).strip()
+    say_matches = re.findall(r'\bSay\s+[“"]([^”"]+)[”"]', text, flags=re.IGNORECASE)
+    return " ".join(x.strip() for x in say_matches if x.strip())
 
 
 def _build_plan_speech_metrics(
@@ -1861,14 +2458,43 @@ def _build_plan_speech_metrics(
 
 
 def _replace_dialogue_in_prompt_flow(prompt_flow: str, new_line: str, voice_prompt: str) -> str:
-    """Replace the Dialogue quoted text inside a prompt_flow string cleanly."""
+    """Replace Dialogue or timed Say quoted text inside prompt_flow cleanly without duplication."""
+    text = prompt_flow or ""
     pat = re.compile(r'(Dialogue\b[^"\n]*:\s*)"([^"]+)"', flags=re.IGNORECASE)
-    if pat.search(prompt_flow or ""):
-        return pat.sub(rf'\1"{new_line}"', prompt_flow, count=1)
+    if pat.search(text):
+        return pat.sub(rf'\1"{new_line}"', text, count=1)
     pat2 = re.compile(r'(Dialogue\b[^“\n]*:\s*)“([^”]+)”', flags=re.IGNORECASE)
-    if pat2.search(prompt_flow or ""):
-        return pat2.sub(rf'\1"{new_line}"', prompt_flow, count=1)
-    return f'{(prompt_flow or "").rstrip()} Dialogue ({voice_prompt}, finish at least 1s before clip ends): "{new_line}"'
+    if pat2.search(text):
+        return pat2.sub(rf'\1"{new_line}"', text, count=1)
+    say_pat = re.compile(r'(\bSay\s+)([“"])([^”"]+)([”"])', flags=re.IGNORECASE)
+    matches = list(say_pat.finditer(text))
+    if matches:
+        parts = [p.strip() for p in re.split(r'(?<=[.!?])\s+', (new_line or "").strip()) if p.strip()]
+        b1 = parts[0] if parts else (new_line or "").strip()
+        b2 = " ".join(parts[1:]).strip() if len(parts) > 1 else ""
+        idx_counter = [0]
+
+        def _sub_say(m: re.Match[str]) -> str:
+            cur = idx_counter[0]
+            idx_counter[0] += 1
+            if cur == 0:
+                return f"{m.group(1)}{m.group(2)}{b1}{m.group(4)}"
+            if b2:
+                return f"{m.group(1)}{m.group(2)}{b2}{m.group(4)}"
+            return f"{m.group(1)}{m.group(2)}{b1}{m.group(4)}"
+
+        if len(matches) >= 2 and not b2:
+            out = say_pat.sub(_sub_say, text, count=1)
+            out = re.sub(
+                r'With the finished swatch visible,\s*say\s+[“"][^”"]+[”"]',
+                "Keep the finished swatch clearly visible in silence.",
+                out,
+                count=1,
+                flags=re.IGNORECASE,
+            )
+            return out
+        return say_pat.sub(_sub_say, text)
+    return f'{text.rstrip()} Dialogue ({voice_prompt}, finish at least 1s before clip ends): "{new_line}"'
 
 
 def validate_and_enforce_plan_locks(
@@ -2002,8 +2628,8 @@ def validate_and_enforce_plan_locks(
             reinjected.append("continuity_lock")
         if "CONSISTENCY LOCK:" not in cand_flow:
             cand_flow = (
-                f"{cand_flow.rstrip()} CONSISTENCY LOCK: Keep identical camera height/angle, "
-                f"identical background prop positions, and identical product shade across scenes."
+                f"{cand_flow.rstrip()} CONSISTENCY LOCK: Keep camera angle, lighting, background, sleeves, colors, scale, and label placement fixed; "
+                f"every released item rests on a solid surface with real hand contact."
             )
             reinjected.append("consistency_lock")
         if voice_lock_en not in cand_flow:
@@ -2145,6 +2771,23 @@ def generate_offline_plan(
         "price_spoken": price_spoken,
         "brand": brand,
     }
+    resolved_specs = resolve_scene_action_specs(
+        category=effective_category,
+        product_name=product_name,
+        props_text=raw_props,
+        workflow_mode=norm_cont["effective_workflow_mode"],
+        packaging_details=norm_cont.get("packaging_details", ""),
+        clip_duration_sec=clip_dur,
+    )
+    structure = detect_product_structure(
+        effective_category,
+        product_name,
+        raw_props,
+        norm_cont.get("packaging_details", ""),
+    )
+    spec2 = resolved_specs[1]
+    s2_beats = spec2.get("default_dialogue_s2_beats")
+
     s1_cands = [
         cat_cfg["voice_lines"][0].format(**fmt_vars),
         cat_cfg["voice_lines_short"][0].format(**fmt_vars),
@@ -2154,20 +2797,24 @@ def generate_offline_plan(
         "Xem cận trên tay nhé.",
     ]
     s2_cands: list[str] = []
-    if short_prop:
-        if effective_category == "makeup":
-            s2_cands.append(f"Mở nắp quệt một nét thấy {short_prop} nhé.")
-        else:
-            s2_cands.append(f"{cat_cfg['voice_lines_short'][1].rstrip('.?!')} — {short_prop}.")
-    s2_cands.extend(
-        [
-            cat_cfg["voice_lines"][1].format(**fmt_vars),
-            cat_cfg["voice_lines_short"][1].format(**fmt_vars),
-            "Mở quệt một nét lên tay nhé." if effective_category == "makeup" else "Mở xem thử chi tiết này nhé.",
-            "Quệt một nét lên tay nhé." if effective_category == "makeup" else "Mở xem bên trong nhé.",
-            "Xem thử trên tay nhé.",
+    if structure == "makeup_liquid_wand" and s2_beats:
+        s2_cands = [f"{s2_beats[0]} {s2_beats[1]}"]
+    elif spec2.get("default_dialogue_s2"):
+        s2_cands = [
+            str(spec2["default_dialogue_s2"]),
+            "Mình nghiêng nhẹ xem kỹ chi tiết này nhé.",
         ]
-    )
+    else:
+        if short_prop:
+            s2_cands.append(f"{cat_cfg['voice_lines_short'][1].rstrip('.?!')} — {short_prop}.")
+        s2_cands.extend(
+            [
+                cat_cfg["voice_lines"][1].format(**fmt_vars),
+                cat_cfg["voice_lines_short"][1].format(**fmt_vars),
+                "Mở xem thử chi tiết này nhé.",
+                "Xem thử trên tay nhé.",
+            ]
+        )
     s3_cands: list[str] = []
     if price_vnd > 0:
         s3_cands.extend(
@@ -2208,7 +2855,7 @@ def generate_offline_plan(
     if has_speech:
         all_lines = [
             _pick_complete_line(s1_cands, clip_dur, voice_key),
-            _pick_complete_line(s2_cands, clip_dur, voice_key),
+            (f"{s2_beats[0]} {s2_beats[1]}" if (structure == "makeup_liquid_wand" and s2_beats) else _pick_complete_line(s2_cands, clip_dur, voice_key)),
             _pick_complete_line(s3_cands, clip_dur, voice_key),
             _pick_complete_line(s4_cands, clip_dur, voice_key),
             _pick_complete_line(s5_cands, clip_dur, voice_key),
@@ -2216,16 +2863,11 @@ def generate_offline_plan(
     else:
         all_lines = ["", "", "", "", ""]
 
-    extra_actions = [
-        "Hands-only continuity POV (no face visible, strictly max 2 hands total of same person in same simple sleeves): Hold the tested product steadily at a clean side angle beside its tested state (do NOT reset, do NOT add a third hand, do NOT point at cart)",
-        "Hands-only hero POV (no face visible, strictly max 2 hands total of same person in same simple sleeves): Steady upright tabletop hold showing Anchor #1 product packaging cleanly beside tested state (do NOT add a third hand, do NOT point at cart)",
+    all_actions = [
+        f"Hands-only POV (two hands only): Start={s['start']} Move={s['action']} End={s['end']}"
+        for s in resolved_specs
     ]
-    all_actions = [*cat_cfg["actions"], *extra_actions]
-    cat_sfx_list = cat_cfg.get("sfx_cues") or []
-    scene_sfx_cues = [
-        cat_sfx_list[i] if i < len(cat_sfx_list) else cat_cfg["sfx_cue"]
-        for i in range(5)
-    ]
+    scene_sfx_cues = [s["sfx"] for s in resolved_specs]
 
     tier_cfg = COST_TIERS.get(cost_tier, COST_TIERS["google_flow_135k"])
     is_flow = cost_tier == "google_flow_135k"
@@ -2276,6 +2918,8 @@ def generate_offline_plan(
             voice_style=voice_key,
             flow_model=flow_model_key,
             product_name=product_name,
+            props_text=raw_props,
+            clip_duration_sec=clip_dur,
         )
         for i in range(n_scenes)
     ]
@@ -2298,14 +2942,16 @@ def generate_offline_plan(
             flow_model_label=flow_cfg["prompt_note"],
             voice_lock_en=voice_lock_en,
             continuity_lock_en=cont_locks[i],
+            scene_spec=resolved_specs[i],
+            scene2_beat_lines=(s2_beats if (i == 1 and structure == "makeup_liquid_wand" and has_speech and s2_beats) else None),
         )
         for i in range(n_scenes)
     ]
 
     roles = [
-        f"Cảnh 1 ({clip_dur}s POV): Xoay cận bao bì đóng kín (không mở)",
-        f"Cảnh 2 ({clip_dur}s POV): Thao tác mở / thử 1 lần duy nhất (giữ nguyên sản phẩm trong khung)",
-        f"Cảnh 3 ({clip_dur}s POV): Soi cận nối tiếp giữ nguyên trạng thái & dẫn giỏ hàng",
+        f"Cảnh 1 ({clip_dur}s POV): Giới thiệu sản phẩm & bố cục đầu",
+        f"Cảnh 2 ({clip_dur}s POV): Thao tác thử chính nối tiếp (1 lần duy nhất)",
+        f"Cảnh 3 ({clip_dur}s POV): Soi cận kết quả nối tiếp & dẫn giỏ hàng",
         f"Cảnh 4 ({clip_dur}s POV): Soi thêm góc cạnh rõ nét trên tay",
         f"Cảnh 5 ({clip_dur}s POV): Khung chốt cận sản phẩm & giỏ hàng góc trái",
     ]
@@ -2406,7 +3052,15 @@ def generate_offline_plan(
         "is_legacy": bool(voice_cfg.get("is_legacy", False)),
     }
 
-    prog_list = SCENE_PROGRESSIONS.get(effective_category, SCENE_PROGRESSIONS["general"])[:n_scenes]
+    prog_list = [
+        {
+            "start": s["start"],
+            "action": s["action"],
+            "end": s["end"],
+            "forbidden": s["forbidden"],
+        }
+        for s in resolved_specs[:n_scenes]
+    ]
     wf_info = FLOW_WORKFLOW_MODES.get(norm_cont["effective_workflow_mode"], FLOW_WORKFLOW_MODES["prompt_only_ingredients"])
 
     return {

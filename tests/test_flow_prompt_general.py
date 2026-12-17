@@ -1,0 +1,370 @@
+"""Offline regression tests for TASK-009 r2: unified structure-aware 3-scene Flow prompt generation, continuity, and SFX sync."""
+
+from __future__ import annotations
+
+import io
+import re
+import sys
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from app import db, main  # noqa: E402
+from app.intelligence import (  # noqa: E402
+    CATEGORIES,
+    SCENE_PROGRESSIONS,
+    _extract_dialogue_line,
+    detect_product_structure,
+    generate_offline_plan,
+    resolve_scene_action_specs,
+    validate_and_enforce_plan_locks,
+    validate_project_flow_prompts,
+)
+
+
+def _setup_client(tmp_path: Path, monkeypatch) -> TestClient:
+    temp_data = tmp_path / "data"
+    temp_data.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(db, "DATA_DIR", temp_data)
+    monkeypatch.setattr(db, "DB_PATH", temp_data / "affili_studio.db")
+    db.init_db()
+    return TestClient(main.app)
+
+
+def _png_bytes(color: str = "crimson") -> bytes:
+    img = Image.new("RGB", (64, 64), color=color)
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def test_1_all_7_categories_3_scene_continuity_and_sync(tmp_path: Path, monkeypatch) -> None:
+    """Every product group generates valid 3x8s prompts synchronized across SCENE_PROGRESSIONS, actions, sfx_cues, join points 1->2 & 2->3, and speech timing."""
+    client = _setup_client(tmp_path, monkeypatch)
+    for cat_key, cat_cfg in CATEGORIES.items():
+        # Verify module-level sync between SCENE_PROGRESSIONS and CATEGORIES[actions/sfx_cues]
+        assert len(SCENE_PROGRESSIONS[cat_key]) == 5
+        assert len(cat_cfg["actions"]) == 5
+        assert len(cat_cfg["sfx_cues"]) == 5
+        for idx in range(5):
+            assert SCENE_PROGRESSIONS[cat_key][idx]["start"] in cat_cfg["actions"][idx]
+            assert SCENE_PROGRESSIONS[cat_key][idx]["end"] in cat_cfg["actions"][idx]
+
+        proj = client.post(
+            "/api/projects",
+            json={
+                "name": cat_cfg["example_name"],
+                "brand_name": "TestBrand",
+                "category": cat_key,
+                "pov_setting": "auto",
+                "voice_style": "female_north",
+                "scene_count": 3,
+                "clip_duration_sec": 8,
+                "aspect_ratio": "9:16",
+                "flow_model": "omni_flash",
+                "product_price_vnd": 199000,
+                "props_text": cat_cfg["example_props"],
+            },
+        ).json()
+        pid = proj["id"]
+        assert (
+            client.post(
+                f"/api/projects/{pid}/upload-products",
+                files=[("files", ("anchor_1.png", _png_bytes(), "image/png"))],
+            ).status_code
+            == 200
+        )
+        planned = client.post(f"/api/projects/{pid}/generate-plan", json={"offline_only": True}).json()
+        assert planned["script"]["speech_warnings"] == [], (cat_key, planned["script"]["speech_warnings"])
+
+        scenes = planned["scenes"]
+        assert len(scenes) == 3
+        for sc in scenes:
+            pf = sc["prompt_flow"]
+            assert pf.count("CONTINUITY LOCK") == 1
+            assert pf.count("CONSISTENCY LOCK:") == 1
+            assert pf.count("VOICE CONSISTENCY LOCK") == 1
+            assert "Start:" in pf and "End:" in pf and "Audio:" in pf
+            assert "max 2 hands" in pf.lower()
+
+        # Both join points (Scene 1 -> 2 and Scene 2 -> 3) explicitly continue from previous scene end
+        assert "continue" in scenes[1]["prompt_flow"].lower()
+        assert "continue" in scenes[2]["prompt_flow"].lower()
+        assert "do not point at cart" in scenes[2]["prompt_flow"].lower()
+
+        vp = client.get(f"/api/projects/{pid}/validated-flow-prompts")
+        assert vp.status_code == 200, (cat_key, vp.text)
+        pack = client.get(f"/api/projects/{pid}/export-flow-pack")
+        assert pack.status_code == 200, (cat_key, pack.text)
+
+
+def test_2_liquid_wand_lipstick_3_scenes_ingredients_ftv_nospeech_and_stick_lip(tmp_path: Path, monkeypatch) -> None:
+    """Liquid-wand lipstick fixes 2-cap/palm/premature-color bugs across Ingredients and Frames-to-Video, keeps solid stick lip separate, and preserves dynamic names/settings."""
+    client = _setup_client(tmp_path, monkeypatch)
+    # A. 3CE 3x8s Ingredients
+    proj = client.post(
+        "/api/projects",
+        json={
+            "name": "Son Kem Bùn Mịn Lì 3CE Hazy Lip Clay 4g",
+            "brand_name": "3CE",
+            "category": "makeup",
+            "pov_setting": "auto",
+            "voice_style": "female_north",
+            "scene_count": 3,
+            "clip_duration_sec": 8,
+            "aspect_ratio": "9:16",
+            "flow_model": "omni_flash",
+            "product_price_vnd": 246000,
+            "props_text": "chất son kem bùn mịn lì như nhung, tán nhẹ lên màu chuẩn, không lộ rãnh",
+        },
+    ).json()
+    pid = proj["id"]
+    client.post(
+        f"/api/projects/{pid}/upload-products",
+        files=[("files", ("3ce_closed.png", _png_bytes("brown"), "image/png"))],
+    )
+    planned = client.post(f"/api/projects/{pid}/generate-plan", json={"offline_only": True}).json()
+    s1, s2, s3 = [sc["prompt_flow"] for sc in planned["scenes"]]
+
+    # Scene 1: closed photo used as visual reference only; open tube on table + single-cap wand in right hand + palm down
+    assert "Use the photo for packaging, color, and logo details only." in s1
+    assert "Only the tube carries the logo from the photo." in s1
+    assert "one open tube stands upright and fixed on the tabletop" in s1
+    assert "single-cap wand" in s1
+    assert "left hand rests palm down" in s1 and "back of hand facing the camera" in s1
+    assert "no cap click or opening sound" in s1.lower()
+    assert "open the cap" not in s1.lower()
+
+    # Scene 2: keeps exact layout, timed beats in strict order, no blending/palm/open cap/duplicate speech
+    assert "Use the photo for packaging, color, and logo details only." in s2
+    assert "Only the tube carries the logo from the photo." in s2
+    i1 = s2.index("0–3s: Say “Mình quẹt thử một nét nhé.” Draw one short stroke on the back of the left hand as you speak.")
+    i2 = s2.index("3–4s: Lift the wand clear to the side. Pause.")
+    i3 = s2.index("4–6.5s: With the finished swatch visible, say “Mọi người nhìn màu son này.”")
+    i4 = s2.index("6.5–8s: Hold still in silence.")
+    assert i1 < i2 < i3 < i4
+    assert s2.count("Mình quẹt thử một nét nhé.") == 1
+    assert s2.count("Mọi người nhìn màu son này.") == 1
+    assert "Dialogue (" not in s2
+    assert "tán nhẹ" not in s2.lower()
+    assert "no cap click" in s2.lower()
+    assert _extract_dialogue_line(s2) == "Mình quẹt thử một nét nhé. Mọi người nhìn màu son này."
+
+    # Scene 3: keeps tube and wand in exact position, gently tilts left hand to show swatch, no cart pointing
+    assert "Keep the tube and wand fixed in their exact positions" in s3
+    assert "gently tilting the left hand once" in s3
+    assert "do not point at cart" in s3.lower()
+    assert "no cap click or second swatch sound" in s3.lower()
+
+    # B. Dynamic liquid-wand lipstick (non-3CE, non-auto, Lite, no_speech)
+    lite_plan = generate_offline_plan(
+        product_name="Romand Blur Fudge Lip Tint 04",
+        brand_name="Romand",
+        price_vnd=189000,
+        props_text="",
+        deal_text="",
+        theme_color="sky",
+        mode="google_flow_135k",
+        cost_tier="google_flow_135k",
+        category="makeup",
+        pov_setting="desk",
+        voice_style="no_speech",
+        flow_model="veo3_lite",
+        product_images=["romand.png"],
+    )
+    assert lite_plan["voiceover_vi"] == ""
+    for sc in lite_plan["scenes"]:
+        pf = sc["prompt_flow"]
+        assert "3CE" not in pf
+        assert "silver" not in pf.lower()
+        assert "Say" not in pf
+        assert "STRICT NO-SPEECH" in pf
+
+    # C. Frames-to-Video starting from closed photo: Scene 1 opens and lifts wand once, ending in Scene 2 pose
+    ftv_plan = generate_offline_plan(
+        product_name="Son Kem Bùn Mịn Lì 3CE Hazy Lip Clay 4g",
+        brand_name="3CE",
+        price_vnd=246000,
+        props_text="",
+        deal_text="",
+        theme_color="sky",
+        mode="google_flow_135k",
+        cost_tier="google_flow_135k",
+        category="makeup",
+        flow_model="omni_flash",
+        continuity_profile={"workflow_mode": "frames_to_video"},
+        product_images=["3ce_closed.png"],
+    )
+    ftv_s1 = ftv_plan["scenes"][0]["prompt_flow"]
+    assert "Closed tube stands upright on the tabletop matching the first-frame photo" in ftv_s1
+    assert "Unscrew and lift the single cap-wand smoothly from the tube" in ftv_s1
+    assert "Soft single cap unscrew and smooth wand pull once" in ftv_s1
+    assert "From the first frame, one open tube" not in ftv_s1
+
+    # D. Solid stick lipstick NEVER receives liquid-wand cues
+    assert detect_product_structure("makeup", "Son Thỏi Lì Matte 05", "") == "makeup_stick_lip"
+    stick_plan = generate_offline_plan(
+        product_name="Son Thỏi Lì Matte 05",
+        brand_name="Luxe",
+        price_vnd=210000,
+        props_text="",
+        deal_text="",
+        theme_color="rose",
+        mode="google_flow_135k",
+        cost_tier="google_flow_135k",
+        category="makeup",
+        product_images=["stick.png"],
+    )
+    stick_all = "\n".join(sc["prompt_flow"] for sc in stick_plan["scenes"]).lower()
+    assert "wand" not in stick_all
+    assert "0–3s:" not in stick_all
+    assert "solid lipstick bullet" in stick_all
+
+
+def test_3_structure_safety_shirt_without_compartments_and_unverified_devices(tmp_path: Path, monkeypatch) -> None:
+    """Shirts without compartments never invent zippers/pockets; unverified home/tech items never invent buttons, lids, or lights."""
+    client = _setup_client(tmp_path, monkeypatch)
+    # Shirt without compartments
+    assert detect_product_structure("fashion", "Áo Thun Cotton Form Rộng", "") == "fashion_garment"
+    shirt_proj = client.post(
+        "/api/projects",
+        json={
+            "name": "Áo Thun Cotton Form Rộng",
+            "brand_name": "LocalWear",
+            "category": "fashion",
+            "pov_setting": "auto",
+            "voice_style": "female_north",
+            "scene_count": 3,
+            "clip_duration_sec": 8,
+        },
+    ).json()
+    spid = shirt_proj["id"]
+    client.post(f"/api/projects/{spid}/upload-products", files=[("files", ("shirt.png", _png_bytes("white"), "image/png"))])
+    shirt_plan = client.post(f"/api/projects/{spid}/generate-plan", json={"offline_only": True}).json()
+    assert shirt_plan["script"]["speech_warnings"] == []
+    shirt_pack = client.get(f"/api/projects/{spid}/export-flow-pack").text.lower()
+    shirt_prompts = "\n".join(sc["prompt_flow"] for sc in shirt_plan["scenes"]).lower()
+    for bad in ("unzip", "zipper", "clasp", "compartment", "mở khóa", "ngăn"):
+        assert bad not in shirt_pack, f"Unexpected bag term {bad!r} in shirt pack"
+        assert bad not in shirt_prompts, f"Unexpected bag term {bad!r} in shirt prompts"
+    assert "fabric" in shirt_prompts and "tabletop" in shirt_prompts
+    assert "mình cầm cận chất vải và đường may nhé." in shirt_plan["script"]["voiceover_vi"].lower()
+
+    # Devices without known buttons/lids/lights
+    for cat_k, name in (("home", "Kệ Inox Nhà Bếp Đa Năng"), ("tech", "Giá Đỡ Nhôm Điện Thoại")):
+        plan = generate_offline_plan(
+            product_name=name,
+            brand_name="Basic",
+            price_vnd=120000,
+            props_text="",
+            deal_text="",
+            theme_color="sky",
+            mode="google_flow_135k",
+            cost_tier="google_flow_135k",
+            category=cat_k,
+            product_images=["item.png"],
+        )
+        # Positive action text (before 'Do not' guidance) must not claim buttons, lids, or LEDs
+        pos_blocks = [sc["prompt_flow"].split("KEEP:")[1].lower() for sc in plan["scenes"]]
+        joined_actions = "\n".join(pos_blocks)
+        assert "press button" not in joined_actions
+        assert "open the existing lid" not in joined_actions
+        assert not re.search(r"\bled\b", joined_actions) and "indicator" not in joined_actions
+        assert "bấm chạy thử" not in plan["voiceover_vi"].lower()
+        assert "mở nắp" not in plan["voiceover_vi"].lower()
+
+
+def test_4_regeneration_user_dialogue_preservation_and_gemini_lock_sync(tmp_path: Path, monkeypatch) -> None:
+    """Regenerating plans, saving user-edited dialogue on Scene 2, and validating Gemini candidates stay synchronized cleanly."""
+    client = _setup_client(tmp_path, monkeypatch)
+    proj = client.post(
+        "/api/projects",
+        json={
+            "name": "Son Kem Lì Regen Test",
+            "brand_name": "3CE",
+            "category": "makeup",
+            "pov_setting": "auto",
+            "voice_style": "female_north",
+            "scene_count": 3,
+            "clip_duration_sec": 8,
+            "flow_model": "omni_flash",
+            "props_text": "son kem lì",
+        },
+    ).json()
+    pid = proj["id"]
+    client.post(f"/api/projects/{pid}/upload-products", files=[("files", ("lip.png", _png_bytes(), "image/png"))])
+
+    p1 = client.post(f"/api/projects/{pid}/generate-plan", json={"offline_only": True}).json()
+    p2 = client.post(f"/api/projects/{pid}/generate-plan", json={"offline_only": True}).json()
+    assert [s["prompt_flow"] for s in p1["scenes"]] == [s["prompt_flow"] for s in p2["scenes"]]
+
+    # User customizes the two timed dialogue quotes on Scene 2 via PUT scene
+    s2 = p2["scenes"][1]
+    custom_s2 = (
+        s2["prompt_flow"]
+        .replace("Mình quẹt thử một nét nhé.", "Mình thử nhẹ lên tay nhé.")
+        .replace("Mọi người nhìn màu son này.", "Màu lên tay cực êm luôn.")
+    )
+    upd = client.put(f"/api/projects/{pid}/scenes/{s2['id']}", json={"prompt_flow": custom_s2})
+    assert upd.status_code == 200, upd.text
+    reloaded = client.get(f"/api/projects/{pid}").json()
+    assert "Mình thử nhẹ lên tay nhé. Màu lên tay cực êm luôn." in reloaded["script"]["voiceover_vi"]
+    assert client.get(f"/api/projects/{pid}/validated-flow-prompts").status_code == 200
+
+    # Gemini candidate refinement preserving timed Say beats & clean fallback when dialogue too long
+    base = generate_offline_plan(
+        product_name="Son Kem Bùn Mịn Lì 3CE Hazy Lip Clay 4g",
+        brand_name="3CE",
+        price_vnd=246000,
+        props_text="son kem",
+        deal_text="",
+        theme_color="sky",
+        mode="google_flow_135k",
+        cost_tier="google_flow_135k",
+        category="makeup",
+        product_images=["lip.png"],
+    )
+    cand = {
+        "voiceover_vi": base["voiceover_vi"],
+        "scenes": [
+            {
+                "scene_index": 1,
+                "prompt_flow": base["scenes"][0]["prompt_flow"],
+                "prompt_image": base["scenes"][0]["prompt_image"],
+                "prompt_video": base["scenes"][0]["prompt_video"],
+                "caption_vi": base["scenes"][0]["caption_vi"],
+            },
+            {
+                "scene_index": 2,
+                "prompt_flow": base["scenes"][1]["prompt_flow"].replace(
+                    "Mình quẹt thử một nét nhé.",
+                    "Mình quẹt thử một nét rất dài rất dài khiến câu thoại vượt ngưỡng hai mươi tám tiếng để kiểm tra rút ngắn tự động nhé.",
+                ),
+                "prompt_image": base["scenes"][1]["prompt_image"],
+                "prompt_video": base["scenes"][1]["prompt_video"],
+                "caption_vi": base["scenes"][1]["caption_vi"],
+            },
+            {
+                "scene_index": 3,
+                "prompt_flow": base["scenes"][2]["prompt_flow"],
+                "prompt_image": base["scenes"][2]["prompt_image"],
+                "prompt_video": base["scenes"][2]["prompt_video"],
+                "caption_vi": base["scenes"][2]["caption_vi"],
+            },
+        ],
+    }
+    enforced, notes, fell_back = validate_and_enforce_plan_locks(
+        candidate_parsed=cand,
+        base_plan=base,
+        voice_style="female_north",
+        pov_setting="auto",
+        product_name="Son Kem Bùn Mịn Lì 3CE Hazy Lip Clay 4g",
+        clip_duration_sec=8,
+    )
+    assert not fell_back
+    assert _extract_dialogue_line(enforced["scenes"][1]["prompt_flow"]) == "Mình quẹt thử một nét nhé. Mọi người nhìn màu son này."
+    assert "Dialogue (" not in enforced["scenes"][1]["prompt_flow"]

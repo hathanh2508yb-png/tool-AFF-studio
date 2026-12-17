@@ -155,10 +155,12 @@ def test_multiniche_pov_plans_and_cost_estimator() -> None:
         assert "đổ dầu" not in vo_lower
         assert "lên bọt" not in vo_lower
         s1_flow = lip_plan["scenes"][0]["prompt_flow"].lower()
+        s2_flow = lip_plan["scenes"][1]["prompt_flow"].lower()
         s3_flow = lip_plan["scenes"][2]["prompt_flow"].lower()
-        assert "do not swatch" in s1_flow and "closed" in s1_flow
-        assert "tán nhẹ" not in s1_flow
-        assert "continuity" in s3_flow and "do not" in s3_flow
+        assert "one open tube stands upright" in s1_flow and "no cap click" in s1_flow
+        assert "tán nhẹ" not in s1_flow and "tán nhẹ" not in s2_flow
+        assert "0–3s:" in s2_flow and "6.5–8s:" in s2_flow
+        assert "same finished swatch" in s3_flow and "do not point at cart" in s3_flow
         assert "upper-left" in s1_flow and "upper-right" in s1_flow
 
     assert "321 nghìn" in _clean_tts_text("Giá tầm 321k thôi ạ")
