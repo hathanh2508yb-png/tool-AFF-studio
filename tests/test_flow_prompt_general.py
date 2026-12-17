@@ -552,3 +552,53 @@ def test_6_ingredients_independent_start_and_ftv_unchanged(tmp_path: Path, monke
     assert "beyond the wand path" in ftv_scenes[1]["prompt_flow"]
     assert "Color appears only behind the moving tip" in ftv_scenes[1]["prompt_flow"]
 
+
+
+def test_lip_clay_with_food_default_create_edit_and_export(tmp_path: Path, monkeypatch) -> None:
+    """Reproduce the actual title without preselecting makeup, then reuse a food project."""
+    client = _setup_client(tmp_path, monkeypatch)
+    name = "Son kem bùn mịn lì 3CE Hazy Lip Clay 4g"
+    for reuse in (False, True):
+        payload = {"name": CATEGORIES["food"]["example_name"] if reuse else name,
+                   "flow_model": "veo3_lite", "voice_style": "female_north"}
+        proj = client.post("/api/projects", json=payload).json()
+        url = f"/api/projects/{proj['id']}"
+        client.post(url + "/upload-products", files=[
+            ("files", ("reference.png", _png_bytes(), "image/png"))
+        ]).raise_for_status()
+        if reuse:
+            old = client.post(url + "/generate-plan", json={"offline_only": True}).json()
+            assert old["script"]["effective_category"] == "food"
+            proj = client.put(url, json={
+                "name": name, "category": "food", "props_text": "Vỏ nhám",
+                "deal_text": CATEGORIES["food"]["example_deal"],
+            }).json()
+            assert proj["props_text"] == "Vỏ nhám" and proj["deal_text"] == ""
+        assert proj["category"] == "makeup"
+        plan = client.post(url + "/generate-plan", json={"offline_only": True}).json()
+        assert plan["script"]["effective_category"] == "makeup"
+        assert client.get(url).json()["category"] == "makeup"
+        copied = client.get(url + "/validated-flow-prompts", params={
+            "scene_id": plan["scenes"][1]["id"]
+        })
+        copied.raise_for_status()
+        s2 = copied.json()["prompt_flow"]
+        pack = client.get(url + "/export-flow-pack")
+        pack.raise_for_status()
+        assert name in s2 and s2 in pack.text
+        assert "The tube stays outside the crop." in s2
+        assert "Color appears only behind the moving tip" in s2
+        assert s2.index("Mình quẹt thử một nét nhé.") < s2.index("Một lớp lên màu thế này.")
+        for phrase in ("Sealed food item", "visible food appearance", "phần món bên ngoài", "mochi"):
+            assert phrase.casefold() not in pack.text.casefold()
+
+
+def test_title_inference_avoids_weak_signals_and_respects_lipstick_format() -> None:
+    import unicodedata
+    from app.intelligence import _detect_effective_category
+
+    for name in ("SON KEM", "Son   kem lì", "Matte Lip-Clay", unicodedata.normalize("NFD", "Son bùn")):
+        assert detect_product_structure("food", name) == "makeup_liquid_wand"
+    assert detect_product_structure("food", "Son thỏi lì 05") == "makeup_stick_lip"
+    for name in ("Bánh hình thỏi son", "Kẹo son kem", "Lipton", "Tyson", "Đầu cọ", "Hộp đựng son kem"):
+        assert _detect_effective_category("food", name, "màu như son kem") == "food"

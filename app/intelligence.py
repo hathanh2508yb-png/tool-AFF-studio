@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -229,11 +230,22 @@ MAKEUP_KEYWORDS: tuple[str, ...] = (
 )
 
 
+def _product_text(value: str) -> str:
+    # Normalize decomposed Vietnamese accents, punctuation and repeated spaces.
+    return " ".join(re.findall(r"\w+", unicodedata.normalize("NFC", value or "").casefold()))
+
+
 def _detect_effective_category(category: str, product_name: str, props_text: str) -> str:
-    """Auto-route lipstick/makeup items from 'beauty' to 'makeup' so skincare lines never leak."""
+    """A clear lipstick title beats the default food selection, even on a saved project."""
+    name = _product_text(product_name)
+    if category in ("food", "general", "beauty", ""):
+        # Never infer lipstick from a generic substring ("son", "lip"), a tool
+        # ("đầu cọ"), or a passing mention in a food description.
+        if _LIP_PRODUCT_RE.search(name) and not _OTHER_PRODUCT_RE.search(name):
+            return "makeup"
     if category == "beauty":
-        haystack = f"{product_name} {props_text}".lower()
-        if any(kw in haystack for kw in MAKEUP_KEYWORDS):
+        haystack = f" {name} {_product_text(props_text)} "
+        if any(f" {kw} " in haystack for kw in MAKEUP_KEYWORDS):
             return "makeup"
     return category if category in CATEGORIES else "general"
 
@@ -466,6 +478,15 @@ STICK_LIPSTICK_KEYWORDS: tuple[str, ...] = (
     "lipstick bullet",
     "bullet lipstick",
 )
+_LIP_PRODUCT_RE = re.compile(
+    r"\b(?:" + "|".join(re.escape(k) for k in (
+        *LIQUID_WAND_LIPSTICK_KEYWORDS, *STICK_LIPSTICK_KEYWORDS,
+        "son môi", "son lì", "lipstick",
+    ) if k not in {"có cọ", "đầu cọ"}) + r")\b"
+)
+_OTHER_PRODUCT_RE = re.compile(
+    r"^(?:bánh|kẹo|socola|sô cô la|chocolate|túi đựng|hộp đựng|kệ đựng|khay đựng|cọ đánh|cọ tô|móc khóa)\b"
+)
 COMPACT_MAKEUP_KEYWORDS: tuple[str, ...] = (
     "cushion",
     "phấn nước",
@@ -573,6 +594,7 @@ def detect_product_structure(
     haystack = f"{product_name} {props_text} {packaging_details}".lower()
 
     if eff_cat == "makeup":
+        haystack = _product_text(haystack)
         if any(k in haystack for k in LIQUID_WAND_LIPSTICK_KEYWORDS):
             return "makeup_liquid_wand"
         if any(k in haystack for k in STICK_LIPSTICK_KEYWORDS):

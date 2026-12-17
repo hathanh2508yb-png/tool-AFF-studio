@@ -480,11 +480,27 @@ def api_list_projects() -> list[dict[str, Any]]:
     return [_serialize_project(p) for p in db.list_projects()]
 
 
+def _correct_default_category(data: dict[str, Any], previous: dict[str, Any]) -> None:
+    """Return the detected category to the form without applying another sample preset."""
+    category = data.get("category", previous.get("category", "general"))
+    if category not in ("food", "general"):
+        return
+    name = data.get("name", previous.get("name", ""))
+    if _detect_effective_category(category, name, "") != "makeup":
+        return
+    data["category"] = "makeup"
+    # Only discard unchanged example copy, never a custom description or deal.
+    for field, key in (("props_text", "example_props"), ("deal_text", "example_deal")):
+        if data.get(field, previous.get(field)) == CATEGORIES[category][key]:
+            data[field] = ""
+
+
 @app.post("/api/projects")
 def api_create_project(req: ProjectCreateRequest) -> dict[str, Any]:
     settings = db.get_settings()
     est = build_cost_estimate(req.mode, req.cost_tier, int(settings.get("usd_vnd_rate", 25500)))
     data = req.model_dump()
+    _correct_default_category(data, {})
     data["continuity_profile"] = normalize_continuity_profile(
         data.get("continuity_profile"),
         product_name=data["name"],
@@ -512,6 +528,8 @@ def api_update_project(project_id: str, req: ProjectUpdateRequest) -> dict[str, 
     if not proj:
         raise HTTPException(status_code=404, detail="Không tìm thấy dự án.")
     updates = req.model_dump(exclude_none=True)
+    if "name" in updates or "category" in updates:
+        _correct_default_category(updates, proj)
     existing_scenes = proj.get("scenes") or []
     has_existing_clips = any(
         s.get("video_path") and Path(str(s["video_path"])).is_file()
