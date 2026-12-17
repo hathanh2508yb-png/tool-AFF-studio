@@ -1111,6 +1111,7 @@ def resolve_scene_action_specs(
     workflow_mode: str = "ingredients_voice_ref",
     packaging_details: str = "",
     clip_duration_sec: int = 8,
+    reference_assets: list[dict[str, str]] | None = None,
 ) -> list[dict[str, Any]]:
     """Single source of truth returning synchronized 5-scene specs (Start, Move, End, SFX, Keep) matched to physical structure."""
     structure = detect_product_structure(category, product_name, props_text, packaging_details)
@@ -1128,6 +1129,22 @@ def resolve_scene_action_specs(
             "and a soft rounded edge. Its shape stays constant as it turns, free of ridges, teeth or spiral bristles."
         )
         ing_ref_note = f"{ing_tube_setup} {ing_wand_tip}"
+        # This role can also be a swatch. Only borrow geometry that is visible.
+        use_wand_detail = (
+            not is_ftv and reference_assets is not None and len(reference_assets) == 2
+            and reference_assets[1].get("role") == "texture_inside"
+        )
+        tip = "smooth oval doe-foot tip"
+        if use_wand_detail:
+            tip = "velvet lip tip"
+            ing_ref_note = (
+                "Two views of ONE product. Image #1 (closed) alone sets packaging color, finish, scale, cap and logo. "
+                "Use Image #2 only for visible details of the hollow threaded neck, wand and tip. "
+                "Ignore its colors and both photos' hands, poses, clothing and backgrounds. "
+                "One open tube stands fixed at upper left, label facing camera, clear of the wand. "
+                "The right hand holds the only cap, permanently attached to the wand. "
+                "Match the tip in #2 where visible: elongated, slightly flat, tapering to a soft point. Fine velvet, no spiral bristles."
+            )
         scene1: dict[str, Any] = {
             "sfx": ("Soft single cap unscrew and smooth wand pull once, quiet natural room tone."
                     if is_ftv else "Quiet room tone only. No cap click or opening sound."),
@@ -1158,14 +1175,14 @@ def resolve_scene_action_specs(
             "Unscrew and lift the single cap-wand smoothly from the tube. Leave the tube standing, "
             "rest the left hand palm down and bring the tip just above the bare skin."
             if is_ftv else
-            "Show the smooth oval doe-foot tip loaded with product, then move it directly over the bare left hand without touching it. "
+            f"Show the {tip} loaded with product, then move it directly over the bare left hand without touching it. "
             "Keep the wand clear of the open tube neck and leave the tube still at upper left."
         )
         scene1["start"] = (
             "Closed tube stands upright on the tabletop matching the first-frame photo at upper left, left hand steadying the base and right hand gripping its cap."
             if is_ftv else
             "From the first frame, the uncapped lip tube stands upright and still at upper left, clear of both hands and the wand path. "
-            "The right hand holds the wand by its cap handle, showing the smooth oval doe-foot tip. "
+            f"The right hand holds the wand by its cap handle, showing the {tip}. "
             "The clean left hand rests palm down in the center."
         )
         scene1["intro_vi"] = "Mình mở ra xem đầu cọ nhé." if is_ftv else "Mình thử màu son này trên tay nhé."
@@ -1212,6 +1229,9 @@ def resolve_scene_action_specs(
             "sfx": "Quiet room tone only. No cap click or second swatch sound.",
             "forbidden": "No blending, do not point at cart, max 2 hands",
         }
+        if use_wand_detail:
+            for shot in (scene1, scene2, scene3):
+                shot["use_wand_detail"] = True
         for shot in (scene2, scene3):
             shot["use_photo_reference_note"] = (
                 "Only the tube carries the logo from the photo." if is_ftv else ing_ref_note
@@ -1467,9 +1487,20 @@ def build_continuity_lock_block(
         props_text=props_text,
         workflow_mode=p["effective_workflow_mode"],
         packaging_details=p["packaging_details"],
+        reference_assets=p.get("reference_assets"),
         clip_duration_sec=clip_duration_sec,
     )
     prog = specs[min(max(scene_index, 1), len(specs)) - 1]
+    # Validate the saved opening against its original lock after a change of photos.
+    if (scene_index == 1 and specs[1].get("timed_beats") and p["effective_workflow_mode"] != "frames_to_video"
+            and isinstance(saved_progressions, list) and saved_progressions
+            and isinstance(saved_progressions[0], dict)):
+        current_tip, prior_tip = "velvet lip tip", "smooth oval doe-foot tip"
+        if not specs[0].get("use_wand_detail"):
+            current_tip, prior_tip = prior_tip, current_tip
+        previous = {k: prog[k].replace(current_tip, prior_tip) for k in ("start", "action", "end", "forbidden")}
+        if all(saved_progressions[0].get(k) == v for k, v in previous.items()):
+            prog = previous
     # Older saved wand plans must still be editable and exportable. Check
     # their original state verbatim, while rebuilding all identity/voice locks.
     if (specs[1].get("timed_beats") and isinstance(saved_progressions, list)
@@ -2364,6 +2395,7 @@ def build_compact_flow_copy_prompt(
         props_text=str(proj.get("props_text") or ""),
         workflow_mode=str(cp.get("effective_workflow_mode") or "prompt_only_ingredients"),
         packaging_details=str(cp.get("packaging_details") or ""),
+        reference_assets=cp.get("reference_assets"),
         clip_duration_sec=clip_dur,
     )
     spec = specs[min(max(sc_idx, 1), len(specs)) - 1]
@@ -2454,7 +2486,15 @@ def build_compact_flow_copy_prompt(
             audio_line += " Only room tone in gaps."
 
     visual = "Keep packaging, color, scale, and label matched to the photo."
-    if spec.get("detail_crop"):
+    if spec.get("use_wand_detail"):
+        visual = "Use the same hands and sleeves throughout."
+        # Only adapt the old default text. Keep custom directions verbatim.
+        if sc_idx == 1:
+            for idx, key in enumerate(("start", "action")):
+                old_default = spec[key].replace("velvet lip tip", "smooth oval doe-foot tip")
+                if seq_lines[idx].partition(": ")[2] == old_default:
+                    seq_lines[idx] = seq_lines[idx].partition(": ")[0] + ": " + spec[key]
+    elif spec.get("detail_crop"):
         visual = "Match skin tone and sleeves."
     lines = [
         f"{orient} hands-only first-person POV: {setting_desc}. Fixed camera angle and lighting. {visual}",
@@ -3029,6 +3069,7 @@ def generate_offline_plan(
         props_text=raw_props,
         workflow_mode=norm_cont["effective_workflow_mode"],
         packaging_details=norm_cont.get("packaging_details", ""),
+        reference_assets=norm_cont.get("reference_assets"),
         clip_duration_sec=clip_dur,
     )
     structure = detect_product_structure(
@@ -3172,6 +3213,11 @@ def generate_offline_plan(
             if norm_cont["voice_ref_effective"]
             else " (Prompt-Only voice lock — Voice Reference OFF)"
         )
+        if resolved_specs[scene_idx_1based - 1].get("use_wand_detail"):
+            return (
+                f"FLOW WORKFLOW (Ingredients): Attach both images in order: "
+                f"#1 {primary_anchor_name}, #2 {detail_assets[0]['filename']}{voice_clause}."
+            )
         matched_assets = _scene_detail_assets(scene_idx_1based)
         extra_d = (
             f" + optional same-product detail [{', '.join('#' + a['index'] + ' ' + a['filename'] + ' (' + a['role'] + ')' for a in matched_assets[:2])}]"

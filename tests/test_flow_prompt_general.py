@@ -671,3 +671,55 @@ def test_three_shot_spoken_review_without_a_price(tmp_path: Path, monkeypatch) -
     client.put(url, json={"product_price_vnd": 0}).raise_for_status()
     check_no_price(generate())
     assert client.get(url).json()["product_price_vnd"] == 0
+
+
+def test_two_lip_photos_keep_roles_in_each_copy(tmp_path: Path, monkeypatch) -> None:
+    client = _setup_client(tmp_path, monkeypatch)
+    proj = client.post("/api/projects", json={
+        "name": "Son kem 3CE Hazy Lip Clay 4g", "brand_name": "3CE", "category": "makeup",
+        "flow_model": "veo3_lite", "product_price_vnd": 129000, "scene_count": 3, "clip_duration_sec": 8,
+    }).raise_for_status().json()
+    url = f"/api/projects/{proj['id']}"
+
+    def upload(name):
+        return client.post(f"{url}/upload-products", files=[
+            ("files", (name, _png_bytes(), "image/png"))
+        ]).raise_for_status().json()
+
+    def generate():
+        return client.post(f"{url}/generate-plan", json={"offline_only": True}).raise_for_status().json()
+
+    def copy_all():
+        return client.get(f"{url}/validated-flow-prompts").raise_for_status().json()["scenes"]
+
+    upload("closed.png")
+    before = generate()
+    assert "Image #2" not in copy_all()[0]["prompt_flow"]
+    cp = upload("open.png")["continuity_profile"]
+    assert cp["reference_assets"][1]["role"] == "texture_inside"
+    assert "oval doe-foot" not in copy_all()[0]["prompt_flow"]
+    plan = generate()
+    assert plan["script"]["voiceover_vi"] == before["script"]["voiceover_vi"]
+    pack = client.get(f"{url}/export-flow-pack").raise_for_status().text
+    copies = copy_all()
+    assert len(copies) == 3
+    for source, row in zip(plan["scenes"], copies):
+        prompt = row["prompt_flow"]
+        for text in (source["prompt_flow"], prompt):
+            assert "Image #1 (closed)" in text and "Image #2 only" in text
+            assert "hollow threaded neck" in text and "tapering to a soft point" in text
+            assert "only cap" in text and "Ignore its colors" in text
+            assert "oval doe-foot" not in text and "soft rounded edge" not in text
+        assert cp["reference_assets"][1]["filename"] in source["prompt_flow"]
+        single = client.get(f"{url}/validated-flow-prompts", params={"scene_id": row["id"]})
+        assert single.raise_for_status().json()["prompt_flow"] == prompt
+        assert prompt in pack
+    for left, right in zip(copies, copies[1:]):
+        assert left["prompt_flow"].split("End: ")[1].splitlines()[0] == right["prompt_flow"].split("Start: ")[1].splitlines()[0]
+    client.delete(f"{url}/product-images/1").raise_for_status()
+    assert all("Image #2" not in row["prompt_flow"] for row in copy_all())
+    cp = upload("label.png")["continuity_profile"]
+    cp["reference_assets"][1]["role"] = "back_label"
+    client.put(url, json={"continuity_profile": cp}).raise_for_status()
+    assert all("Image #2 only" not in row["prompt_flow"] for row in generate()["scenes"])
+    assert all("Image #2 only" not in row["prompt_flow"] for row in copy_all())
