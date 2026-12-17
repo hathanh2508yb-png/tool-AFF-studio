@@ -5,14 +5,14 @@ Tài liệu điều phối dùng chung giữa **SỐ 1** và **SỐ 2**. Chỉ l
 ## Trạng Thái Hiện Tại
 
 - **PROJECT_NAME:** `AFFILI STUDIO (tool-AFF-studio)`
-- **LAST_UPDATED:** `2026-12-12T00:08+07:00`
-- **CURRENT_TASK_ID:** `TASK-007`
-- **CURRENT_STATUS:** `APPROVED`
+- **LAST_UPDATED:** `2026-12-17T13:06+07:00`
+- **CURRENT_TASK_ID:** `TASK-008`
+- **CURRENT_STATUS:** `TASK_PUSHED`
 - **LAST_REVIEWED_TASK:** `TASK-007`
 - **LAST_REVIEWED_COMMIT:** `fc873bea20d166994bc1f72763e46a81a7e5ba14`
-- **NEXT_TASK_ID:** `NONE`
-- **NEXT_TASK_URL:** `NONE`
-- **NEXT_ACTION:** `BOSS có thể xem prompt mới offline, dùng clip cũ kiểm hậu kỳ; chỉ tạo clip mới khi chủ động sản xuất, không yêu cầu tiêu credit để test code. Chờ phản hồi, không nhập 2 khi chưa có nhiệm vụ.`
+- **NEXT_TASK_ID:** `TASK-008`
+- **NEXT_TASK_URL:** `https://github.com/hathanh2508yb-png/tool-AFF-studio/blob/collaboration/AI_COLLABORATION/tasks/TASK-008.md`
+- **NEXT_ACTION:** `Nhập 2 để SỐ 2 chỉnh hướng dẫn chọn model/chi phí hiện có và test offline TASK-008; tuyệt đối không chạy Flow, không tạo clip mới, giữ tiến độ/clip cũ.`
 
 ## 3 Báo Cáo Gần Nhất (Rule of Three)
 
@@ -23,6 +23,6 @@ Tài liệu điều phối dùng chung giữa **SỐ 1** và **SỐ 2**. Chỉ l
 ## Tổng Hợp
 
 - **COMPLETED_TASK_IDS:** `TASK-000, TASK-000A, TASK-BRIDGE-001, TASK-BRIDGE-002, TASK-TRIAL-004, TASK-002, TASK-003, TASK-004, TASK-005, TASK-006, TASK-007`
-- **OPEN_ISSUES:** `COMMERCIAL_ACCEPTANCE_PENDING: TASK-007 kỹ thuật APPROVED; chưa kiểm chứng clip sinh từ prompt mới, chưa chứng minh chuyển đổi đơn hàng. Bảo toàn credit, không giao TASK-008 khi chưa có nhu cầu/bằng chứng mới. Bridge 004A hoãn, auto 30 phút chưa bật.`
+- **OPEN_ISSUES:** `COMMERCIAL_ACCEPTANCE_PENDING: TASK-007 kỹ thuật APPROVED; chất lượng clip mới chưa kiểm chứng. Bằng chứng 17/12: Lite x1 10 credit/8s, Omni x2 48/2 kết quả; label Omni rẻ nhất sai, cần TASK-008 chỉnh hướng dẫn và kiểm offline. Hạn mức ngày không cộng dồn, chưa xác minh cách khấu trừ tài khoản. Bridge 004A hoãn, auto 30 phút chưa bật.`
 - **BLOCKERS:** `NONE`
 - **COST_STATUS:** `0 VNĐ`
