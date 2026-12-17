@@ -2340,17 +2340,44 @@ def build_compact_flow_copy_prompt(
         if re.match(r"^\d+(?:\.\d+)?[–-]\d+(?:\.\d+)?s:\s*.+$", ln.strip())
     ]
 
+    is_ftv = str(cp.get("effective_workflow_mode") or "") == "frames_to_video"
+    structure = detect_product_structure(
+        eff_cat,
+        product_name,
+        str(proj.get("props_text") or ""),
+        str(cp.get("packaging_details") or ""),
+    )
+
+    def _clean_ingredients_start(raw_s: str) -> str:
+        if is_ftv:
+            return raw_s
+        if structure == "makeup_liquid_wand" and sc_idx == 2:
+            return (
+                "One open tube stands upright on the tabletop throughout. "
+                "Its only cap is attached to the wand and held in the right hand. "
+                "The left hand rests palm down beside the tube, nails visible and back of hand facing the camera."
+            )
+        cleaned = re.sub(
+            r"^Continue(?:\s+directly)?\s+from\s+Scene\s+\d+\s+end\s+pose:\s*",
+            "",
+            raw_s.strip(),
+            flags=re.IGNORECASE,
+        ).strip()
+        if cleaned:
+            cleaned = cleaned[0].upper() + cleaned[1:]
+        return cleaned or raw_s
+
     if timed_lines:
         m_start = re.search(r"(?:^|\n)Start:\s*(.+)$", body_for_parse, flags=re.MULTILINE)
         m_end = re.search(r"(?:^|\n)End:\s*(.+)$", body_for_parse, flags=re.MULTILINE)
-        start_text = (m_start.group(1).strip() if m_start else spec["start"]).strip()
+        start_text = _clean_ingredients_start((m_start.group(1).strip() if m_start else spec["start"]).strip())
         end_text = (m_end.group(1).strip() if m_end else spec["end"]).strip()
         seq_lines = [f"Start: {start_text}", *timed_lines, f"End: {end_text}"]
     else:
         m_start = re.search(r"\bStart:\s*(.+?)(?=\s+Move:\s*|\s+End:\s*|\n|$)", body_for_parse, flags=re.DOTALL)
         m_move = re.search(r"\bMove:\s*(.+?)(?=\s+End:\s*|\n|$)", body_for_parse, flags=re.DOTALL)
         m_end = re.search(r"\bEnd:\s*(.+?)(?=\s+Audio:\s*|\n|$)", body_for_parse, flags=re.DOTALL)
-        start_text = (m_start.group(1).strip() if m_start else spec["start"]).strip()
+        start_text = _clean_ingredients_start((m_start.group(1).strip() if m_start else spec["start"]).strip())
         move_text = (m_move.group(1).strip() if m_move else spec["action"]).strip()
         end_text = (m_end.group(1).strip() if m_end else spec["end"]).strip()
         if sc_idx >= 3 and "point at cart" not in move_text.lower():

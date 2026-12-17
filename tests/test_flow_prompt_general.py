@@ -480,8 +480,49 @@ def test_5_compact_copy_output_lipstick_and_shirt_offline(tmp_path: Path, monkey
     vp_shirt = client.get(f"/api/projects/{spid}/validated-flow-prompts").json()
     shirt_copy_all = vp_shirt["copy_all_text"]
     assert "Mình cầm cận chất vải và đường may nhé." in shirt_copy_all
-    assert "Continue from Scene 1 end pose:" in vp_shirt["scenes"][1]["prompt_flow"]
-    assert "Continue from Scene 2 end pose:" in vp_shirt["scenes"][2]["prompt_flow"]
+    assert "Garment rests smoothly on the tabletop." in vp_shirt["scenes"][1]["prompt_flow"]
+    assert "Garment rests in close-up on the tabletop showing fabric weave and seams." in vp_shirt["scenes"][2]["prompt_flow"]
     for bad in ("unzip", "zipper", "clasp", "compartment", "mở khóa", "ngăn", "FLOW WORKFLOW", "CONTINUITY LOCK"):
         assert bad.lower() not in shirt_copy_all.lower()
+
+
+def test_6_ingredients_independent_start_and_ftv_unchanged(tmp_path: Path, monkeypatch) -> None:
+    """TASK-011: Ingredients copied Start omits 'Continue from Scene N' prefixes and clarifies liquid-wand Scene 2 cap-wand relation, while Frames-to-Video stays untouched."""
+    client = _setup_client(tmp_path, monkeypatch)
+    # 1. Lite 8s Ingredients
+    proj = client.post(
+        "/api/projects",
+        json={
+            "name": "Son Kem Bùn Mịn Lì 3CE Hazy Lip Clay 4g",
+            "brand_name": "3CE",
+            "category": "makeup",
+            "pov_setting": "auto",
+            "voice_style": "female_north",
+            "scene_count": 3,
+            "clip_duration_sec": 8,
+            "aspect_ratio": "9:16",
+            "flow_model": "veo3_lite",
+            "product_price_vnd": 246000,
+        },
+    ).json()
+    pid = proj["id"]
+    client.post(f"/api/projects/{pid}/upload-products", files=[("files", ("3ce_closed.png", _png_bytes("brown"), "image/png"))])
+    client.post(f"/api/projects/{pid}/generate-plan", json={"offline_only": True})
+    ing_scenes = client.get(f"/api/projects/{pid}/validated-flow-prompts").json()["scenes"]
+
+    s1, s2, s3 = [x["prompt_flow"] for x in ing_scenes]
+    for pf in (s1, s2, s3):
+        assert "Continue directly from Scene" not in pf
+        assert "Continue from Scene" not in pf
+        assert "@" not in pf
+
+    assert "One open tube stands upright on the tabletop throughout. Its only cap is attached to the wand and held in the right hand. The left hand rests palm down beside the tube, nails visible and back of hand facing the camera." in s2
+    assert "single-cap wand" not in s2
+
+    # 2. Frames-to-Video keeps cross-scene join phrasing untouched
+    client.put(f"/api/projects/{pid}", json={"continuity_profile": {"workflow_mode": "frames_to_video"}})
+    client.post(f"/api/projects/{pid}/generate-plan", json={"offline_only": True})
+    ftv_scenes = client.get(f"/api/projects/{pid}/validated-flow-prompts").json()["scenes"]
+    assert "Continue directly from Scene 1 end pose:" in ftv_scenes[1]["prompt_flow"]
+    assert "Continue directly from Scene 2 end pose:" in ftv_scenes[2]["prompt_flow"]
 
