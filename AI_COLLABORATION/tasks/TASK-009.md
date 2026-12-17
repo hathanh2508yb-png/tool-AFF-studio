@@ -1,17 +1,11 @@
-# TASK-009 — Số 2 chỉ sửa prompt cảnh 2 thử son kem có cọ
+# TASK-009 r2 — Số 2 sửa bộ tạo prompt Flow chung cho mọi sản phẩm
+Thay toàn bộ phạm vi r1. Một việc duy nhất trên collaboration. Giữ dự án cũ, ảnh gốc, 3 × 8 giây, giọng đã chọn và xuất một lần. Không thêm giao diện hay bước duyệt.
 
-Giữ ảnh gốc son đóng nắp làm mẫu bao bì. Clip thử có hai nắp, quẹt vào lòng bàn tay và nói về màu trước khi quẹt. Chỉ sửa prompt đầu ra hiện có, loại chỉ dẫn mâu thuẫn. Giữ thông tin sản phẩm động, thoại người dùng, bối cảnh, giọng và 3 × 8 giây.
+Trong app/intelligence.py, đồng bộ SCENE_PROGRESSIONS, actions, sfx_cues và _build_flow_pov_prompt từ cùng một mô tả hành động. Kiểm tra cả đường tạo lại prompt. Bỏ lệnh lặp hoặc mâu thuẫn thay vì nối thêm danh sách cấm.
 
-## Mẫu cảnh 2 cho ca 3CE, 8 giây
+- Mỗi cảnh ghi rõ trạng thái đầu, một động tác chính khả thi, trạng thái cuối. Giữ tư thế cuối một nhịp. Cảnh sau mô tả cụ thể kết quả vừa có, kể cả vị trí, hướng và tay đang giữ từng vật. Không tự đặt lại sản phẩm. Giữ góc máy, ánh sáng, nền, tay áo, màu, tỉ lệ và nhãn đúng vị trí. Chỉ tối đa hai tay của cùng người. Vật được buông phải có chỗ đỡ, vật di chuyển có tiếp xúc thật.
+- Chọn động tác theo cấu tạo đã biết, không suy từ ngành hàng đơn thuần. Áo không mở ngăn, thiết bị không tự có nút, nắp hay đèn. Nếu thiếu dữ liệu, nghiêng nhẹ cho thấy chi tiết có thật. Không bịa kết quả sử dụng.
+- Thoại ngắn tự nhiên, giữ lời người dùng, nhận xét kết quả khi đã thấy kết quả. Đồng bộ tiếng động với thao tác thật. Không ép đọc hay thêm tiếng mở nắp ngoài hình. Giữ chế độ không thoại.
+- Ví dụ son kem có cọ, dùng ảnh đóng nắp làm mẫu nhận diện trong Ingredients. Cảnh 1 giới thiệu thân son đã mở đứng cố định trên bàn, tay phải cầm cọ gắn nắp duy nhất, tay trái úp cạnh lọ. Cảnh 2 giữ bố cục, 0–3s quẹt một nét lên mu tay trái cùng câu “Mình quẹt thử một nét nhé.” 3–4s nhấc cọ sang bên. 4–6,5s “Mọi người nhìn màu son này.” Giữ yên đến hết. Cảnh 3 giữ cọ và lọ đúng vị trí, nghiêng nhẹ mu tay để xem lại cùng vệt son, không chỉ giỏ hàng. Nếu Frames-to-Video bắt đầu từ lọ đóng, cảnh 1 chỉ mở và rút cọ, kết thúc đúng tư thế cần cho cảnh 2. Không ép khung đầu khác ảnh. Không áp cách dùng cọ cho son thỏi.
 
-Use the photo for packaging details only. From the first frame, one open tube stands still on the table. Its only silver cap is the handle of the wand already held in the right hand. The tube stays open and untouched throughout. Only the tube carries the logo. The left hand rests palm down, nails visible, back of hand facing the camera. One continuous shot, two hands only.
-
-0–3s: Say “Mình quẹt thử một nét nhé.” Draw one short stroke on the back of the left hand as you speak.
-3–4s: Lift the wand clear. Pause.
-4–6.5s: With the finished swatch visible, say “Mọi người nhìn màu son này.”
-6.5–8s: Hold still in silence.
-
-Giữ màu và logo theo ảnh từng sản phẩm. Không thêm thoại trùng, thao tác mở nắp, tán son hoặc chỉ tay. Không sửa cảnh khác, giao diện hay bước xuất.
-
-## Kiểm tra
-Chỉ tạo prompt offline bằng dữ liệu mẫu, kiểm tra thứ tự hành động và lời thoại, so sánh cảnh 1 và 3 trước/sau. Không gọi API, Flow, render hay tiêu credit. Đẩy báo cáo ngắn kèm prompt thực tế lên collaboration và cập nhật SHARED_REPORT. Chưa kết luận chất lượng video từ kiểm tra chữ.
+Kiểm tra nhẹ offline bằng prompt đầu ra 3 cảnh cho mỗi nhóm hiện có, gồm ca son kem và áo không ngăn. Kiểm tra hai điểm nối, hành động và âm thanh. Không chạy Flow, API trả phí, render hay build nặng. Đẩy thay đổi, báo cáo ngắn kèm 3 prompt son thực tế và cập nhật SHARED_REPORT. Phân biệt kiểm tra văn bản với chất lượng video chưa xác minh.
