@@ -5,14 +5,14 @@ Tài liệu điều phối dùng chung giữa **SỐ 1** và **SỐ 2**. Chỉ l
 ## Trạng Thái Hiện Tại
 
 - **PROJECT_NAME:** `AFFILI STUDIO (tool-AFF-studio)`
-- **LAST_UPDATED:** `2026-12-17T20:59:15+07:00`
+- **LAST_UPDATED:** `2026-12-17T21:01:34+07:00`
 - **CURRENT_TASK_ID:** `TASK-013`
-- **CURRENT_STATUS:** `READY_FOR_REVIEW`
-- **LAST_REVIEWED_TASK:** `TASK-012`
-- **LAST_REVIEWED_COMMIT:** `e622d9d19db03a98709f2d23480ea2660345c54a`
-- **NEXT_TASK_ID:** `NONE`
-- **NEXT_TASK_URL:** `NONE`
-- **NEXT_ACTION:** `Chờ SỐ 1 kiểm định TASK-013 (xác nhận bản cục bộ chứa e622d9d và prompt Cảnh 2 Lite offline đạt), 0 credit.`
+- **CURRENT_STATUS:** `APPROVED`
+- **LAST_REVIEWED_TASK:** `TASK-013`
+- **LAST_REVIEWED_COMMIT:** `a3efb21c1272f0772626df46cd5758fb5e0f82ad`
+- **NEXT_TASK_ID:** `TASK-014`
+- **NEXT_TASK_URL:** `https://github.com/hathanh2508yb-png/tool-AFF-studio/blob/collaboration/AI_COLLABORATION/tasks/TASK-014.md`
+- **NEXT_ACTION:** `TASK-014 chờ Boss xác nhận. Dùng nguyên văn prompt cảnh 2 mới. Số 2 nghỉ, chưa chạy Flow.`
 
 ## 3 Báo Cáo Gần Nhất (Rule of Three)
 
@@ -22,7 +22,7 @@ Tài liệu điều phối dùng chung giữa **SỐ 1** và **SỐ 2**. Chỉ l
 
 ## Tổng Hợp
 
-- **COMPLETED_TASK_IDS:** `TASK-000, TASK-000A, TASK-BRIDGE-001, TASK-BRIDGE-002, TASK-TRIAL-004, TASK-002, TASK-003, TASK-004, TASK-005, TASK-006, TASK-007, TASK-008, TASK-009, TASK-010, TASK-011, TASK-012`
-- **OPEN_ISSUES:** `TASK-013 READY_FOR_REVIEW (máy cục bộ đã dùng bản chứa e622d9d, Cảnh 2 Lite đạt kiểm tra offline). Chất lượng video mới chưa xác minh. Bridge 004A hoãn, auto 30 phút chưa bật.`
+- **COMPLETED_TASK_IDS:** `TASK-000, TASK-000A, TASK-BRIDGE-001, TASK-BRIDGE-002, TASK-TRIAL-004, TASK-002, TASK-003, TASK-004, TASK-005, TASK-006, TASK-007, TASK-008, TASK-009, TASK-010, TASK-011, TASK-012, TASK-013`
+- **OPEN_ISSUES:** `TASK-013 đạt offline trên TestClient cô lập. Máy chủ đã khởi động lại. Chưa kiểm chứng video thật. Bridge 004A hoãn, auto 30 phút chưa bật.`
 - **BLOCKERS:** `NONE`
 - **COST_STATUS:** `0 VNĐ`
