@@ -1,0 +1,2 @@
+# TASK-012 — Chờ Boss duyệt thử riêng cảnh 2
+Số 2 không chạy tác vụ, không gọi Flow. Số 1 đã duyệt TASK-011 r2 offline. Chỉ khi Boss xác nhận chi phí và đồng ý mới thử một clip 8 giây, 9:16, x1, Veo Lite Ingredients với ảnh gốc đúng sản phẩm và prompt cảnh 2 mới. Không tạo lại hai cảnh khác. Số 1 xem clip thật để kiểm tra một nắp gắn cọ, lọ đứng yên, một nét trên mu tay trái, giọng nữ Bắc nói về màu sau khi quẹt. Chưa thể đánh giá hai điểm nối bằng một clip.
