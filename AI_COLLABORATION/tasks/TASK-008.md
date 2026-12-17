@@ -23,4 +23,12 @@
 - Giữ nguyên tính năng và tiến độ TASK-005/006/007; không phá clip/output/project.
 - Kiểm thử offline, chi phí 0 VNĐ và 0 credit; mọi hạn chế được nêu trung thực.
 
+
+
+## SỐ 1 — CHANGES_REQUESTED ngày 17/12/2026, cùng TASK-008
+Áp dụng phần này cho lần sửa tiếp theo. Đọc AI_COLLABORATION/reviews/TASK-008_REVIEW.md. Giữ nguyên kết quả đúng trước đó.
+- Sửa hướng dẫn trong updateEstimates, flowModelCostHint, nội dung HTML mặc định và export-flow-pack để không chỉ dẫn đặt 8s khi dự án chọn 5s. Không suy diễn Flow hỗ trợ 5s. Với cấu hình ngoài ví dụ đã quan sát, nhắc kiểm tra thời lượng và credit trực tiếp trên Flow. Không áp giá 8s cho cấu hình khác hoặc đưa tổng 3 cảnh thành dự toán của dự án 4–5 cảnh.
+- Rút gọn ghi chú cạnh model, chỉ nêu giá liên quan một lần. Giữ ví dụ so sánh đầy đủ có ghi điều kiện ở phần tham khảo nếu cần. Không thêm giao diện hay bước duyệt.
+- Test offline hành vi hiển thị thực tế và file TXT cho 3×8s, 3×5s, 4 hoặc 5 cảnh, đổi model và mở lại dự án. Kiểm tra sau đổi cấu hình không còn hướng dẫn sai. Giữ chế độ offline, không gọi dịch vụ hoặc tạo clip Flow. Gửi báo cáo và test _r2, giữ bản gốc, cập nhật bàn giao trên collaboration.
+
 END OF TASK-008.
