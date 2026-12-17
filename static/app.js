@@ -184,8 +184,9 @@ async function updateEstimates() {
   }
   const nScenes = Number($("inpSceneCount").value || 3);
   const clipDur = Number($("inpClipDuration").value || 8);
+  const aspectRatio = ($("inpAspectRatio") && $("inpAspectRatio").value) || "9:16";
   $("estDescText").textContent = state.selectedTier === "google_flow_135k"
-    ? `Xuất ${nScenes} Prompt POV (${clipDur}s/cảnh, tỷ lệ ${$("inpAspectRatio").value}) → trên Flow đặt 720p, 8s, x1 và luôn đọc số credit hiển thị trước khi tạo → ghép mượt giữ nguyên tiếng nói.`
+    ? `Xuất ${nScenes} Prompt POV (${clipDur}s/cảnh, tỷ lệ ${aspectRatio}) → trên Flow đặt 720p, ${clipDur}s, x1 và đọc số credit trước khi tạo → ghép mượt giữ nguyên tiếng nói.`
     : `${est.ai_images_count} ảnh AI + ${est.ai_video_seconds}s video AI (${est.resolution}) → xuất clip ~${est.target_duration_sec}s.`;
 
   const win = await api("/api/win-index", {
@@ -339,14 +340,37 @@ function readContinuityProfileFromUI() {
   };
 }
 
+function buildFlowCostHintText(flowModel, sceneCount, clipDur, aspectRatio) {
+  const key = state.flowModels[flowModel] ? flowModel : "omni_flash";
+  const n = Math.max(1, Number(sceneCount || 3));
+  const dur = Math.max(1, Number(clipDur || 8));
+  const ar = String(aspectRatio || "9:16").trim() || "9:16";
+  const tail = "Hạn mức ngày không cộng dồn, giá có thể thay đổi — đọc số credit trên Flow trước khi tạo.";
+  const isObserved8s = dur === 8 && ar === "9:16";
+
+  if (key === "omni_flash") {
+    if (isObserved8s) {
+      return `Gợi ý Flow (${n}×8s, 9:16): đặt 720p, 8s, x1. Omni Flash ước tính ~24 cr/cảnh (~${24 * n} cr/${n} cảnh), x2 ~48 cr/2 kq (~${48 * n} cr/${n} cảnh); hỗ trợ Voices nếu tài khoản có. ${tail}`;
+    }
+    return `Gợi ý Flow (${n}×${dur}s, ${ar}): đặt 720p, ${dur}s, x1. Omni Flash hỗ trợ Voices nếu tài khoản có (chưa có mốc credit cho cấu hình ${dur}s ${ar}). ${tail}`;
+  }
+  if (key === "veo3_lite") {
+    if (isObserved8s) {
+      return `Gợi ý Flow (${n}×8s, 9:16): đặt 720p, 8s, x1. Veo 3.1 Lite tham khảo 10 cr/cảnh (~${10 * n} cr/${n} cảnh, thấp hơn Omni theo quan sát 17/12/2026, chưa kiểm chứng giọng/hình); chỉ Ingredients ảnh. ${tail}`;
+    }
+    return `Gợi ý Flow (${n}×${dur}s, ${ar}): đặt 720p, ${dur}s, x1. Veo 3.1 Lite chỉ Ingredients ảnh, chưa kiểm chứng giọng/hình (chưa có mốc credit cho cấu hình ${dur}s ${ar}). ${tail}`;
+  }
+  return `Gợi ý Flow (${n}×${dur}s, ${ar}): đặt 720p, ${dur}s, x1. Veo 3.1 Fast có tiếng, chỉ Ingredients ảnh (chưa có mốc credit cố định). ${tail}`;
+}
+
 function updateFlowModelCostHint() {
   const el = $("flowModelCostHint");
   if (!el) return;
   const key = ($("inpFlowModel") && $("inpFlowModel").value) || "omni_flash";
-  const cfg = state.flowModels[key] || {};
-  const modelNote = cfg.cost_note_vi || "";
-  const generalNote = state.flowCostGuidance || "";
-  el.textContent = [modelNote, generalNote].filter(Boolean).join(" • ");
+  const nScenes = ($("inpSceneCount") && $("inpSceneCount").value) || 3;
+  const clipDur = ($("inpClipDuration") && $("inpClipDuration").value) || 8;
+  const aspectRatio = ($("inpAspectRatio") && $("inpAspectRatio").value) || "9:16";
+  el.textContent = buildFlowCostHintText(key, nScenes, clipDur, aspectRatio);
 }
 
 function updateContinuityPreview() {
@@ -1027,7 +1051,10 @@ async function init() {
   };
 
   ["inpSceneCount", "inpClipDuration", "inpAspectRatio"].forEach((id) => {
-    $(id).addEventListener("change", updateEstimates);
+    $(id).addEventListener("change", () => {
+      updateFlowModelCostHint();
+      updateEstimates();
+    });
   });
   const syncProjectContinuityIfExists = async () => {
     updateFlowModelCostHint();

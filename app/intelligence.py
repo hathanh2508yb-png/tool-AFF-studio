@@ -332,28 +332,70 @@ POV_SETTINGS: dict[str, dict[str, str]] = {
 
 FLOW_MODELS: dict[str, dict[str, str]] = {
     "omni_flash": {
-        "label": "Omni Flash (Google Flow — hỗ trợ Voices; ước tính ~24 cr/cảnh x1, ~48 cr/2 kq x2)",
+        "label": "Omni Flash (Google Flow — hỗ trợ Voices; mặc định)",
         "prompt_note": "Omni Flash",
-        "cost_note_vi": "Omni Flash (720p, 8s): x1 ước tính ~24 credit/cảnh (~72 cr/3 cảnh), x2 ghi nhận 48 credit/2 kết quả (~144 cr/3 cảnh); hỗ trợ Voices nếu tài khoản có.",
+        "cost_note_vi": "Omni Flash (720p, 9:16, 8s, x1): ước tính ~24 cr/cảnh (~72 cr/3 cảnh), x2 ~48 cr/2 kq (~144 cr/3 cảnh); hỗ trợ Voices nếu tài khoản có.",
     },
     "veo3_lite": {
-        "label": "Veo 3.1 Lite (Google Flow — chi phí thấp hơn theo quan sát: ~10 cr/cảnh x1; chỉ Ingredients ảnh, chưa kiểm chứng giọng/hình)",
+        "label": "Veo 3.1 Lite (Google Flow — chi phí thấp hơn theo quan sát; chỉ Ingredients ảnh, chưa kiểm chứng giọng/hình)",
         "prompt_note": "Veo 3.1 Lite",
-        "cost_note_vi": "Veo 3.1 Lite (720p, 9:16, 8s, x1): ghi nhận 10 credit/cảnh (~30 cr/3 cảnh) — thấp hơn Omni theo quan sát 17/12/2026 nhưng chưa kiểm chứng chất lượng giọng/hình thật; chỉ Ingredients ảnh (không @Voice).",
+        "cost_note_vi": "Veo 3.1 Lite (720p, 9:16, 8s, x1): tham khảo 10 cr/cảnh (~30 cr/3 cảnh, thấp hơn Omni theo quan sát 17/12/2026, chưa kiểm chứng giọng/hình); chỉ Ingredients ảnh.",
     },
     "veo3_fast": {
-        "label": "Veo 3.1 Fast (Google Flow — có tiếng, chỉ Ingredients ảnh; xem credit hiển thị trên Flow)",
+        "label": "Veo 3.1 Fast (Google Flow — có tiếng, chỉ Ingredients ảnh)",
         "prompt_note": "Veo 3.1 Fast",
-        "cost_note_vi": "Veo 3.1 Fast: có tiếng, chỉ Ingredients ảnh (không @Voice); luôn đọc số credit hiển thị trên Flow trước khi tạo.",
+        "cost_note_vi": "Veo 3.1 Fast: có tiếng, chỉ Ingredients ảnh (chưa có mốc credit cố định).",
     },
 }
 
-FLOW_COST_GUIDANCE_VI = (
-    "Gợi ý chạy Flow: đặt 720p, 8s, x1. Minh họa theo quan sát 17/12/2026: "
-    "Veo 3.1 Lite 10 credit/cảnh (30/3 cảnh, chi phí thấp hơn nhưng chưa kiểm chứng giọng/hình); "
-    "Omni Flash x1 ước tính 24/cảnh (72/3 cảnh), x2 48/2 kết quả (144/3 cảnh). "
-    "Hạn mức ngày không cộng dồn và giá credit có thể thay đổi — luôn đọc số credit Flow hiển thị trước khi tạo."
-)
+
+def build_flow_cost_guidance_vi(
+    flow_model: str = "omni_flash",
+    scene_count: int = 3,
+    clip_duration_sec: int = 8,
+    aspect_ratio: str = "9:16",
+) -> str:
+    """Return concise Flow cost & settings guidance matching the exact selected configuration."""
+    key = flow_model if flow_model in FLOW_MODELS else "omni_flash"
+    n = max(1, int(scene_count or 3))
+    dur = max(1, int(clip_duration_sec or 8))
+    ar = str(aspect_ratio or "9:16").strip() or "9:16"
+    tail = "Hạn mức ngày không cộng dồn, giá có thể thay đổi — đọc số credit trên Flow trước khi tạo."
+    is_observed_8s = dur == 8 and ar == "9:16"
+
+    if key == "omni_flash":
+        if is_observed_8s:
+            return (
+                f"Gợi ý Flow ({n}×8s, 9:16): đặt 720p, 8s, x1. "
+                f"Omni Flash ước tính ~24 cr/cảnh (~{24 * n} cr/{n} cảnh), "
+                f"x2 ~48 cr/2 kq (~{48 * n} cr/{n} cảnh); "
+                f"hỗ trợ Voices nếu tài khoản có. {tail}"
+            )
+        return (
+            f"Gợi ý Flow ({n}×{dur}s, {ar}): đặt 720p, {dur}s, x1. "
+            f"Omni Flash hỗ trợ Voices nếu tài khoản có "
+            f"(chưa có mốc credit cho cấu hình {dur}s {ar}). {tail}"
+        )
+    if key == "veo3_lite":
+        if is_observed_8s:
+            return (
+                f"Gợi ý Flow ({n}×8s, 9:16): đặt 720p, 8s, x1. "
+                f"Veo 3.1 Lite tham khảo 10 cr/cảnh (~{10 * n} cr/{n} cảnh, "
+                f"thấp hơn Omni theo quan sát 17/12/2026, chưa kiểm chứng giọng/hình); "
+                f"chỉ Ingredients ảnh. {tail}"
+            )
+        return (
+            f"Gợi ý Flow ({n}×{dur}s, {ar}): đặt 720p, {dur}s, x1. "
+            f"Veo 3.1 Lite chỉ Ingredients ảnh, chưa kiểm chứng giọng/hình "
+            f"(chưa có mốc credit cho cấu hình {dur}s {ar}). {tail}"
+        )
+    return (
+        f"Gợi ý Flow ({n}×{dur}s, {ar}): đặt 720p, {dur}s, x1. "
+        f"Veo 3.1 Fast có tiếng, chỉ Ingredients ảnh (chưa có mốc credit cố định). {tail}"
+    )
+
+
+FLOW_COST_GUIDANCE_VI = build_flow_cost_guidance_vi("omni_flash", 3, 8, "9:16")
 
 DEFAULT_FLOW_WORKFLOW_MODE = "ingredients_voice_ref"
 

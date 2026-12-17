@@ -37,6 +37,7 @@ from app.intelligence import (
     _extract_dialogue_line,
     build_continuity_lock_block,
     build_cost_estimate,
+    build_flow_cost_guidance_vi,
     calculate_win_index,
     check_tiktok_vn_compliance,
     get_primary_anchor_path,
@@ -424,7 +425,7 @@ def api_health() -> dict[str, Any]:
         "ok": True,
         "app": "AffiliStudio",
         "version": "2.2.0",
-        "ui_build": "2.5",
+        "ui_build": "2.6",
         "one_click_export": True,
         "categories": CATEGORIES,
         "pov_settings": POV_SETTINGS,
@@ -861,7 +862,8 @@ def api_export_flow_pack(project_id: str):
     pov_label = pov_cfg["label"]
     pov_lock_vi = pov_cfg.get("layout_lock_vi", "")
     pov_lock_en = pov_cfg.get("layout_lock_en", "")
-    flow_label = FLOW_MODELS.get(proj.get("flow_model", "omni_flash"), FLOW_MODELS["omni_flash"])["label"]
+    flow_model_key = str(proj.get("flow_model") or "omni_flash")
+    flow_label = FLOW_MODELS.get(flow_model_key, FLOW_MODELS["omni_flash"])["label"]
     _, voice_cfg = get_voice_profile(proj.get("voice_style"))
     voice_label = voice_cfg["label"]
     voice_lock_en = str(voice_cfg["voice_lock_en"])
@@ -886,6 +888,13 @@ def api_export_flow_pack(project_id: str):
     sorted_scenes = sorted(proj.get("scenes") or [], key=lambda s: int(s.get("scene_index") or 0))
     progs = SCENE_PROGRESSIONS.get(cat_key, SCENE_PROGRESSIONS["general"])[: len(sorted_scenes)]
 
+    flow_cost_note = build_flow_cost_guidance_vi(
+        flow_model=flow_model_key,
+        scene_count=int(proj.get("scene_count") or len(sorted_scenes) or 3),
+        clip_duration_sec=int(proj.get("clip_duration_sec") or 8),
+        aspect_ratio=str(proj.get("aspect_ratio") or "9:16"),
+    )
+
     lines = [
         "============================================================",
         f"AFFILISTUDIO v2.2 WORKFLOW — GOOGLE FLOW POV ({proj['name']})",
@@ -895,7 +904,7 @@ def api_export_flow_pack(project_id: str):
         f"- Khóa vị trí cố định mọi cảnh: {pov_lock_vi}",
         f"- Layout Lock (EN): {pov_lock_en}",
         f"- Model Google Flow: {flow_label}",
-        f"- Ghi chú chi phí Flow (tham khảo): {FLOW_COST_GUIDANCE_VI}",
+        f"- Ghi chú chi phí Flow (tham khảo): {flow_cost_note}",
         f"- Chế độ Workflow chọn: {FLOW_WORKFLOW_MODES.get(wf_req, wf_cfg)['label']}",
         f"- Chế độ Workflow thực tế: {wf_cfg['label']}",
         *(
