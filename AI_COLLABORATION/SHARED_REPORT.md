@@ -5,14 +5,14 @@ Tài liệu điều phối dùng chung giữa **SỐ 1** và **SỐ 2**. Chỉ l
 ## Trạng Thái Hiện Tại
 
 - **PROJECT_NAME:** `AFFILI STUDIO (tool-AFF-studio)`
-- **LAST_UPDATED:** `2026-12-17T14:19:00+07:00`
+- **LAST_UPDATED:** `2026-12-17T14:25:45+07:00`
 - **CURRENT_TASK_ID:** `TASK-009`
 - **CURRENT_STATUS:** `PENDING`
 - **LAST_REVIEWED_TASK:** `TASK-008`
 - **LAST_REVIEWED_COMMIT:** `b7d7cbf5219ea50f34d18aad2bdc951900666221`
 - **NEXT_TASK_ID:** `TASK-009`
 - **NEXT_TASK_URL:** `https://github.com/hathanh2508yb-png/tool-AFF-studio/blob/collaboration/AI_COLLABORATION/tasks/TASK-009.md`
-- **NEXT_ACTION:** `Số 2 đọc TASK-009, chỉ sửa prompt thử son cảnh 2 và kiểm tra offline. Không dùng Flow.`
+- **NEXT_ACTION:** `Số 2 đọc TASK-009, r2 sửa prompt chung mọi nhóm sản phẩm, đồng bộ 3 cảnh và kiểm tra offline. Không dùng Flow.`
 
 ## 3 Báo Cáo Gần Nhất (Rule of Three)
 
