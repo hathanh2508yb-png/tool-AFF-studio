@@ -1,0 +1,6 @@
+# TASK-011 — Số 2 chỉnh câu mở đầu prompt Ingredients khi tạo từng clip riêng
+TASK-010 đạt kiểm tra offline. Chỉ sửa phần Start trong đầu ra sao chép Ingredients dùng chung. Khi đã có mô tả tư thế đầy đủ, bỏ tiền tố phụ thuộc cảnh trước như “Continue directly from Scene 1 end pose:”. Giữ trạng thái khớp cảnh trước, không xóa mô tả hoặc chỉ dẫn nối khung thật của Frames-to-Video.
+
+Với son kem có cọ ở cảnh 2, thay “single-cap wand” bằng mô tả rõ quan hệ vật lý, ví dụ “One open tube stands upright on the table throughout. Its only cap is attached to the wand and held in the right hand. The left hand rests palm down beside the tube, nails visible.” Giữ đúng tay, lời thoại, thời điểm, thông tin sản phẩm và nội dung tùy chỉnh. Không gắn cứng nhãn hiệu hoặc màu.
+
+Kiểm tra nhẹ offline đầu ra 3 cảnh Lite 8s với dữ liệu mẫu. Đối chiếu hai điểm nối và bảo đảm Frames-to-Video không thay đổi. Báo cáo ngắn các dòng Start/End và kết quả, cập nhật SHARED_REPORT. Không sửa UI, không chạy Flow, API trả phí, render hay đụng dự án thật.
