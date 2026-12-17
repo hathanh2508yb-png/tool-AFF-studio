@@ -519,6 +519,15 @@ def test_6_ingredients_independent_start_and_ftv_unchanged(tmp_path: Path, monke
     assert "One open tube stands upright on the tabletop throughout. Its only cap is attached to the wand and held in the right hand. The left hand rests palm down beside the tube, nails visible and back of hand facing the camera." in s2
     assert "single-cap wand" not in s2
 
+    # 1b. Boss customizes Scene 2 Start with specific position/direction -> preserved verbatim in copy output
+    s2_id = ing_scenes[1]["id"]
+    raw_s2 = client.get(f"/api/projects/{pid}").json()["scenes"][1]["prompt_flow"]
+    custom_start_line = "One open tube stands upright on the right side of the tabletop facing slightly left, wand held in right hand."
+    raw_s2_custom = re.sub(r"(?m)^Start:\s*.+$", f"Start: {custom_start_line}", raw_s2, count=1)
+    assert client.put(f"/api/projects/{pid}/scenes/{s2_id}", json={"prompt_flow": raw_s2_custom}).status_code == 200
+    s2_custom_copy = client.get(f"/api/projects/{pid}/validated-flow-prompts", params={"scene_id": s2_id}).json()["prompt_flow"]
+    assert f"Start: {custom_start_line}" in s2_custom_copy
+
     # 2. Frames-to-Video keeps cross-scene join phrasing untouched
     client.put(f"/api/projects/{pid}", json={"continuity_profile": {"workflow_mode": "frames_to_video"}})
     client.post(f"/api/projects/{pid}/generate-plan", json={"offline_only": True})

@@ -2351,12 +2351,6 @@ def build_compact_flow_copy_prompt(
     def _clean_ingredients_start(raw_s: str) -> str:
         if is_ftv:
             return raw_s
-        if structure == "makeup_liquid_wand" and sc_idx == 2:
-            return (
-                "One open tube stands upright on the tabletop throughout. "
-                "Its only cap is attached to the wand and held in the right hand. "
-                "The left hand rests palm down beside the tube, nails visible and back of hand facing the camera."
-            )
         cleaned = re.sub(
             r"^Continue(?:\s+directly)?\s+from\s+Scene\s+\d+\s+end\s+pose:\s*",
             "",
@@ -2365,6 +2359,22 @@ def build_compact_flow_copy_prompt(
         ).strip()
         if cleaned:
             cleaned = cleaned[0].upper() + cleaned[1:]
+        default_s2_stripped = re.sub(
+            r"^Continue(?:\s+directly)?\s+from\s+Scene\s+\d+\s+end\s+pose:\s*",
+            "",
+            str(spec.get("start") or "").strip(),
+            flags=re.IGNORECASE,
+        ).strip()
+        if (
+            structure == "makeup_liquid_wand"
+            and sc_idx == 2
+            and cleaned.lower() == default_s2_stripped.lower()
+        ):
+            return (
+                "One open tube stands upright on the tabletop throughout. "
+                "Its only cap is attached to the wand and held in the right hand. "
+                "The left hand rests palm down beside the tube, nails visible and back of hand facing the camera."
+            )
         return cleaned or raw_s
 
     if timed_lines:
