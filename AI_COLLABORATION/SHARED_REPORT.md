@@ -5,14 +5,14 @@ Tài liệu điều phối dùng chung giữa **SỐ 1** và **SỐ 2**. Chỉ l
 ## Trạng Thái Hiện Tại
 
 - **PROJECT_NAME:** `AFFILI STUDIO (tool-AFF-studio)`
-- **LAST_UPDATED:** `2026-12-17T19:53:28+07:00`
-- **CURRENT_TASK_ID:** `TASK-009`
-- **CURRENT_STATUS:** `READY_FOR_REVIEW`
+- **LAST_UPDATED:** `2026-12-17T20:06:46+07:00`
+- **CURRENT_TASK_ID:** `TASK-010`
+- **CURRENT_STATUS:** `PENDING`
 - **LAST_REVIEWED_TASK:** `TASK-009`
-- **LAST_REVIEWED_COMMIT:** `3b23c4e76b8c9973adf9a23d6077faec1fa605ca`
-- **NEXT_TASK_ID:** `NONE`
-- **NEXT_TASK_URL:** `NONE`
-- **NEXT_ACTION:** `Chờ SỐ 1 kiểm định TASK-009 r3 (4ad4d9642925f032ebaa7a53663b3f80d1f6f45d); chưa bật auto 30 phút, 0 credit.`
+- **LAST_REVIEWED_COMMIT:** `4ad4d9642925f032ebaa7a53663b3f80d1f6f45d`
+- **NEXT_TASK_ID:** `TASK-010`
+- **NEXT_TASK_URL:** `https://github.com/hathanh2508yb-png/tool-AFF-studio/blob/collaboration/AI_COLLABORATION/tasks/TASK-010.md`
+- **NEXT_ACTION:** `Số 2 chỉ kiểm tra offline bản sao chép cảnh 2 Lite theo TASK-010. Không tạo video.`
 
 ## 3 Báo Cáo Gần Nhất (Rule of Three)
 
@@ -22,7 +22,7 @@ Tài liệu điều phối dùng chung giữa **SỐ 1** và **SỐ 2**. Chỉ l
 
 ## Tổng Hợp
 
-- **COMPLETED_TASK_IDS:** `TASK-000, TASK-000A, TASK-BRIDGE-001, TASK-BRIDGE-002, TASK-TRIAL-004, TASK-002, TASK-003, TASK-004, TASK-005, TASK-006, TASK-007, TASK-008`
-- **OPEN_ISSUES:** `TASK-009 r3 READY_FOR_REVIEW (4ad4d9642925f032ebaa7a53663b3f80d1f6f45d); chưa xác minh video thật trên Flow. COMMERCIAL_ACCEPTANCE_PENDING. Bridge 004A hoãn, auto 30 phút chưa bật.`
+- **COMPLETED_TASK_IDS:** `TASK-000, TASK-000A, TASK-BRIDGE-001, TASK-BRIDGE-002, TASK-TRIAL-004, TASK-002, TASK-003, TASK-004, TASK-005, TASK-006, TASK-007, TASK-008, TASK-009`
+- **OPEN_ISSUES:** `TASK-009 r3 APPROVED offline. Mẫu Omni Flash giảm 3869 xuống 1559 ký tự cảnh 2, giữ nhịp thoại và hai điểm nối. Chưa xác minh trên Flow. Bridge 004A hoãn, auto 30 phút chưa bật.`
 - **BLOCKERS:** `NONE`
 - **COST_STATUS:** `0 VNĐ`
