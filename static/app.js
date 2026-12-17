@@ -186,7 +186,11 @@ async function updateEstimates() {
   const clipDur = Number($("inpClipDuration").value || 8);
   const aspectRatio = ($("inpAspectRatio") && $("inpAspectRatio").value) || "9:16";
   $("estDescText").textContent = state.selectedTier === "google_flow_135k"
-    ? `Xuất ${nScenes} Prompt POV (${clipDur}s/cảnh, tỷ lệ ${aspectRatio}) → trên Flow đặt 720p, ${clipDur}s, x1 và đọc số credit trước khi tạo → ghép mượt giữ nguyên tiếng nói.`
+    ? (
+        clipDur === 8 && aspectRatio === "9:16"
+          ? `Xuất ${nScenes} Prompt POV (${clipDur}s/cảnh, tỷ lệ ${aspectRatio}) → trên Flow đặt 720p, 8s, x1 và đọc số credit trước khi tạo → ghép mượt giữ nguyên tiếng nói.`
+          : `Xuất ${nScenes} Prompt POV (${clipDur}s/cảnh, tỷ lệ ${aspectRatio}) → Dự án ${clipDur} giây/cảnh. Kiểm tra thời lượng có sẵn và credit trên Flow trước khi tạo → ghép mượt giữ nguyên tiếng nói.`
+      )
     : `${est.ai_images_count} ảnh AI + ${est.ai_video_seconds}s video AI (${est.resolution}) → xuất clip ~${est.target_duration_sec}s.`;
 
   const win = await api("/api/win-index", {
@@ -346,21 +350,26 @@ function buildFlowCostHintText(flowModel, sceneCount, clipDur, aspectRatio) {
   const dur = Math.max(1, Number(clipDur || 8));
   const ar = String(aspectRatio || "9:16").trim() || "9:16";
   const tail = "Hạn mức ngày không cộng dồn, giá có thể thay đổi — đọc số credit trên Flow trước khi tạo.";
+  const unverifiedPrefix = `Dự án ${dur} giây/cảnh. Kiểm tra thời lượng có sẵn và credit trên Flow trước khi tạo.`;
+  const unverifiedTail = "Hạn mức ngày không cộng dồn, giá có thể thay đổi.";
   const isObserved8s = dur === 8 && ar === "9:16";
 
   if (key === "omni_flash") {
     if (isObserved8s) {
       return `Gợi ý Flow (${n}×8s, 9:16): đặt 720p, 8s, x1. Omni Flash ước tính ~24 cr/cảnh (~${24 * n} cr/${n} cảnh), x2 ~48 cr/2 kq (~${48 * n} cr/${n} cảnh); hỗ trợ Voices nếu tài khoản có. ${tail}`;
     }
-    return `Gợi ý Flow (${n}×${dur}s, ${ar}): đặt 720p, ${dur}s, x1. Omni Flash hỗ trợ Voices nếu tài khoản có (chưa có mốc credit cho cấu hình ${dur}s ${ar}). ${tail}`;
+    return `${unverifiedPrefix} Omni Flash (${n} cảnh, ${ar}, gợi ý 720p, x1): hỗ trợ Voices nếu tài khoản có. ${unverifiedTail}`;
   }
   if (key === "veo3_lite") {
     if (isObserved8s) {
       return `Gợi ý Flow (${n}×8s, 9:16): đặt 720p, 8s, x1. Veo 3.1 Lite tham khảo 10 cr/cảnh (~${10 * n} cr/${n} cảnh, thấp hơn Omni theo quan sát 17/12/2026, chưa kiểm chứng giọng/hình); chỉ Ingredients ảnh. ${tail}`;
     }
-    return `Gợi ý Flow (${n}×${dur}s, ${ar}): đặt 720p, ${dur}s, x1. Veo 3.1 Lite chỉ Ingredients ảnh, chưa kiểm chứng giọng/hình (chưa có mốc credit cho cấu hình ${dur}s ${ar}). ${tail}`;
+    return `${unverifiedPrefix} Veo 3.1 Lite (${n} cảnh, ${ar}, gợi ý 720p, x1): chỉ Ingredients ảnh, chưa kiểm chứng giọng/hình. ${unverifiedTail}`;
   }
-  return `Gợi ý Flow (${n}×${dur}s, ${ar}): đặt 720p, ${dur}s, x1. Veo 3.1 Fast có tiếng, chỉ Ingredients ảnh (chưa có mốc credit cố định). ${tail}`;
+  if (isObserved8s) {
+    return `Gợi ý Flow (${n}×8s, 9:16): đặt 720p, 8s, x1. Veo 3.1 Fast có tiếng, chỉ Ingredients ảnh (chưa có mốc credit cố định). ${tail}`;
+  }
+  return `${unverifiedPrefix} Veo 3.1 Fast (${n} cảnh, ${ar}, gợi ý 720p, x1): có tiếng, chỉ Ingredients ảnh. ${unverifiedTail}`;
 }
 
 function updateFlowModelCostHint() {

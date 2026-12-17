@@ -361,6 +361,8 @@ def build_flow_cost_guidance_vi(
     dur = max(1, int(clip_duration_sec or 8))
     ar = str(aspect_ratio or "9:16").strip() or "9:16"
     tail = "Hạn mức ngày không cộng dồn, giá có thể thay đổi — đọc số credit trên Flow trước khi tạo."
+    unverified_prefix = f"Dự án {dur} giây/cảnh. Kiểm tra thời lượng có sẵn và credit trên Flow trước khi tạo."
+    unverified_tail = "Hạn mức ngày không cộng dồn, giá có thể thay đổi."
     is_observed_8s = dur == 8 and ar == "9:16"
 
     if key == "omni_flash":
@@ -372,9 +374,8 @@ def build_flow_cost_guidance_vi(
                 f"hỗ trợ Voices nếu tài khoản có. {tail}"
             )
         return (
-            f"Gợi ý Flow ({n}×{dur}s, {ar}): đặt 720p, {dur}s, x1. "
-            f"Omni Flash hỗ trợ Voices nếu tài khoản có "
-            f"(chưa có mốc credit cho cấu hình {dur}s {ar}). {tail}"
+            f"{unverified_prefix} Omni Flash ({n} cảnh, {ar}, gợi ý 720p, x1): "
+            f"hỗ trợ Voices nếu tài khoản có. {unverified_tail}"
         )
     if key == "veo3_lite":
         if is_observed_8s:
@@ -385,13 +386,17 @@ def build_flow_cost_guidance_vi(
                 f"chỉ Ingredients ảnh. {tail}"
             )
         return (
-            f"Gợi ý Flow ({n}×{dur}s, {ar}): đặt 720p, {dur}s, x1. "
-            f"Veo 3.1 Lite chỉ Ingredients ảnh, chưa kiểm chứng giọng/hình "
-            f"(chưa có mốc credit cho cấu hình {dur}s {ar}). {tail}"
+            f"{unverified_prefix} Veo 3.1 Lite ({n} cảnh, {ar}, gợi ý 720p, x1): "
+            f"chỉ Ingredients ảnh, chưa kiểm chứng giọng/hình. {unverified_tail}"
+        )
+    if is_observed_8s:
+        return (
+            f"Gợi ý Flow ({n}×8s, 9:16): đặt 720p, 8s, x1. "
+            f"Veo 3.1 Fast có tiếng, chỉ Ingredients ảnh (chưa có mốc credit cố định). {tail}"
         )
     return (
-        f"Gợi ý Flow ({n}×{dur}s, {ar}): đặt 720p, {dur}s, x1. "
-        f"Veo 3.1 Fast có tiếng, chỉ Ingredients ảnh (chưa có mốc credit cố định). {tail}"
+        f"{unverified_prefix} Veo 3.1 Fast ({n} cảnh, {ar}, gợi ý 720p, x1): "
+        f"có tiếng, chỉ Ingredients ảnh. {unverified_tail}"
     )
 
 

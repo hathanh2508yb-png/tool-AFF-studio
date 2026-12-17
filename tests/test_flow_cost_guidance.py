@@ -300,17 +300,19 @@ def test_4_config_matched_cost_guidance_ui_and_txt_offline(tmp_path: Path, monke
     assert health["ui_build"] == "2.6"
 
     # 1. Offline TXT & saved-project reload across 3x8s, 3x5s, 4x8s, 5x8s, 4x5s + model switching
+    unverified_5s_sentence = "Dự án 5 giây/cảnh. Kiểm tra thời lượng có sẵn và credit trên Flow trước khi tạo."
     txt_cases = [
         (3, 8, "9:16", "omni_flash", ["~24 cr/cảnh", "~72 cr/3 cảnh", "~144 cr/3 cảnh"], ["10 cr", "30 cr"]),
         (3, 8, "9:16", "veo3_lite", ["10 cr/cảnh", "~30 cr/3 cảnh"], ["24 cr", "72 cr", "144 cr"]),
         (3, 8, "9:16", "veo3_fast", ["chưa có mốc credit cố định"], ["24 cr", "72 cr", "10 cr", "30 cr"]),
-        (3, 5, "9:16", "omni_flash", ["3×5s, 9:16", "720p, 5s, x1", "chưa có mốc credit cho cấu hình 5s 9:16"], ["8s", "24 cr", "48 cr", "72 cr", "144 cr", "10 cr", "30 cr"]),
-        (3, 5, "9:16", "veo3_lite", ["3×5s, 9:16", "720p, 5s, x1", "chưa có mốc credit cho cấu hình 5s 9:16"], ["8s", "24 cr", "72 cr", "10 cr", "30 cr"]),
+        (3, 5, "9:16", "omni_flash", [unverified_5s_sentence, "3 cảnh, 9:16, gợi ý 720p, x1"], ["đặt 720p, 5s", "đặt 5s", "8s", "24 cr", "48 cr", "72 cr", "144 cr", "10 cr", "30 cr"]),
+        (3, 5, "9:16", "veo3_lite", [unverified_5s_sentence, "3 cảnh, 9:16, gợi ý 720p, x1"], ["đặt 720p, 5s", "đặt 5s", "8s", "24 cr", "72 cr", "10 cr", "30 cr"]),
+        (3, 5, "9:16", "veo3_fast", [unverified_5s_sentence, "3 cảnh, 9:16, gợi ý 720p, x1"], ["đặt 720p, 5s", "đặt 5s", "8s", "24 cr", "10 cr"]),
         (4, 8, "9:16", "omni_flash", ["4×8s, 9:16", "~24 cr/cảnh", "~96 cr/4 cảnh", "~192 cr/4 cảnh"], ["3 cảnh", "10 cr"]),
         (4, 8, "9:16", "veo3_lite", ["4×8s, 9:16", "10 cr/cảnh", "~40 cr/4 cảnh"], ["3 cảnh", "24 cr"]),
         (5, 8, "9:16", "omni_flash", ["5×8s, 9:16", "~24 cr/cảnh", "~120 cr/5 cảnh", "~240 cr/5 cảnh"], ["3 cảnh", "10 cr"]),
         (5, 8, "9:16", "veo3_lite", ["5×8s, 9:16", "10 cr/cảnh", "~50 cr/5 cảnh"], ["3 cảnh", "24 cr"]),
-        (4, 5, "9:16", "veo3_fast", ["4×5s, 9:16", "720p, 5s, x1", "chưa có mốc credit cố định"], ["8s", "24 cr", "10 cr"]),
+        (4, 5, "9:16", "veo3_fast", [unverified_5s_sentence, "4 cảnh, 9:16, gợi ý 720p, x1"], ["đặt 720p, 5s", "đặt 5s", "8s", "24 cr", "10 cr"]),
     ]
 
     proj = client.post(
@@ -511,10 +513,14 @@ state.flowCostGuidance = buildFlowCostHintText("omni_flash", 3, 8, "9:16");
         dur = row["clip_duration_sec"]
         ar = row["aspect_ratio"]
         assert f"{n} Prompt POV ({dur}s/cảnh, tỷ lệ {ar})" in row["est_desc"]
-        assert f"720p, {dur}s, x1" in row["est_desc"]
+        if dur == 8 and ar == "9:16":
+            assert "720p, 8s, x1" in row["est_desc"]
         if dur == 5:
-            assert "8s" not in row["hint"], row["hint"]
-            assert "8s" not in row["est_desc"], row["est_desc"]
+            assert unverified_5s_sentence in row["hint"], row["hint"]
+            assert unverified_5s_sentence.rstrip(".") in row["est_desc"], row["est_desc"]
+            for forbidden in ("đặt 720p, 5s", "đặt 5s", "8s"):
+                assert forbidden not in row["hint"], row["hint"]
+                assert forbidden not in row["est_desc"], row["est_desc"]
             for cr in ("24 cr", "48 cr", "72 cr", "144 cr", "10 cr", "30 cr"):
                 assert cr not in row["hint"], row["hint"]
         if dur == 8 and row["model"] == "omni_flash":
