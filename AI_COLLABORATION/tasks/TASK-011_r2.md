@@ -1,0 +1,4 @@
+# TASK-011 r2 — Giữ mô tả mở đầu do Boss chỉnh khi sao chép
+Hai điểm nối mẫu đạt về văn bản. Trong 4d8c569, _clean_ingredients_start bỏ raw_s và trả chuỗi cố định cho mọi cảnh 2 son kem có cọ. Ví dụ nếu Boss thêm vị trí lọ ở bên phải, chi tiết đó mất khỏi bản sao chép.
+
+Chỉ thay mẫu mặc định đã biết bằng câu mới. Giữ nguyên Start tùy chỉnh cùng vị trí, hướng, chi tiết người dùng thêm. Không sửa dữ liệu đã lưu, thoại, UI hay Frames-to-Video. Kiểm tra offline bằng một Start tùy chỉnh có vị trí cụ thể và mẫu mặc định hiện có. Báo cáo ngắn hai dòng kết quả, cập nhật SHARED_REPORT. Không render, không gọi Flow hoặc API trả phí.
