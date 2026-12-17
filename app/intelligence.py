@@ -1118,14 +1118,27 @@ def resolve_scene_action_specs(
 
     if structure == "makeup_liquid_wand":
         is_ftv = workflow_mode == "frames_to_video"
+        ing_tube_setup = (
+            "One uncapped lip tube stands upright and still on the upper-left tabletop throughout, "
+            "clear of both hands and the wand path. Its open neck is visible and its label faces the camera. "
+            "Match the tube and cap to the reference. The only cap is the wand handle in the right hand."
+        )
+        ing_wand_tip = (
+            "The lip wand has a small, slightly flattened oval doe-foot tip with a smooth, fine velvet surface "
+            "and a soft rounded edge. Its shape stays constant as it turns, free of ridges, teeth or spiral bristles."
+        )
+        ing_ref_note = f"{ing_tube_setup} {ing_wand_tip}"
         scene1: dict[str, Any] = {
             "sfx": ("Soft single cap unscrew and smooth wand pull once, quiet natural room tone."
                     if is_ftv else "Quiet room tone only. No cap click or opening sound."),
             "forbidden": "One cap attached to the wand, max 2 hands",
-            "use_photo_reference_note": "Use the photo for packaging, color, and logo details only. Only the tube carries the logo from the photo.",
+            "use_photo_reference_note": (
+                "Use the photo for packaging, color, and logo details only. Only the tube carries the logo from the photo."
+                if is_ftv else ing_ref_note
+            ),
         }
-        # Share the actual poses across both cuts. Ingredients can punch in
-        # between shots. A true start frame must retain the existing framing.
+        # Share the actual poses and upper-left uncapped tube layout across all
+        # 3 scenes so both join points stay aligned even when copied singly.
         ready = (
             "Left hand palm down, nails visible, fingers up-frame. "
             "The back of the hand is clean and completely unmarked. "
@@ -1138,22 +1151,22 @@ def resolve_scene_action_specs(
             "Wand held still at frame right, off the skin."
         )
         parked = "The open tube stays upright in the upper left, beyond the wand path. "
-        close = "Close-up of hands and wand. The tube stays outside the crop. "
-        framing = parked if is_ftv else close
-        scene1["end"] = parked + ready
+        ing_parked = "Uncapped tube upright at upper left. "
+        framing = parked if is_ftv else ing_parked
+        scene1["end"] = framing + ready
         scene1["action"] = (
             "Unscrew and lift the single cap-wand smoothly from the tube. Leave the tube standing, "
             "rest the left hand palm down and bring the tip just above the bare skin."
             if is_ftv else
-            "Show the loaded tip, then move it directly over the bare left hand without touching it. "
-            "Leave the tube fixed at upper left."
+            "Show the smooth oval doe-foot tip loaded with product, then move it directly over the bare left hand without touching it. "
+            "Keep the wand clear of the open tube neck and leave the tube still at upper left."
         )
         scene1["start"] = (
             "Closed tube stands upright on the tabletop matching the first-frame photo at upper left, left hand steadying the base and right hand gripping its cap."
             if is_ftv else
-            "From the first frame, one open tube stands upright and fixed on the tabletop at upper left. "
-            "Its neck has a hollow opening inside a thin rim. The right hand holds its only cap "
-            "as the wand handle. The clean left hand rests palm down in the center."
+            "From the first frame, the uncapped lip tube stands upright and still at upper left, clear of both hands and the wand path. "
+            "The right hand holds the wand by its cap handle, showing the smooth oval doe-foot tip. "
+            "The clean left hand rests palm down in the center."
         )
         scene1["intro_vi"] = "Mình mở ra xem đầu cọ nhé." if is_ftv else "Đây là đầu cọ của thỏi son này."
         times = (0, round(dur * .375, 1), dur / 2, round(dur * .8125, 1), dur)
@@ -1161,16 +1174,24 @@ def resolve_scene_action_specs(
         moves = (
             "Touch the tip to bare skin near the wrist. Drag it 2 cm toward the knuckles "
             "in one pass. Color appears only behind the moving tip on contact.",
-            "Lift straight off the skin and move right, away from the hand.",
+            (
+                "Lift straight off the skin and move right, away from the hand."
+                if is_ftv else
+                "Lift straight off the skin and move right, away from the hand. Do not return the wand to the tube neck."
+            ),
             "Hold the wand at frame right.",
             "Hold this pose in silence.",
         )
         scene2 = {
             "start": "Continue directly from Scene 1 end pose: " + framing + ready,
             "action": " ".join(f"{t} {m}" for t, m in zip(ranges, moves)),
-            "end": result,
+            "end": result if is_ftv else (framing + result),
             "sfx": "Quiet room tone only. No cap click or added effects.",
-            "forbidden": "One continuous take, only the tip touches skin, max 2 hands",
+            "forbidden": (
+                "One continuous take, only the tip touches skin, max 2 hands"
+                if is_ftv else
+                "One continuous take, only the tip touches skin, never return wand to tube neck, max 2 hands"
+            ),
             "beat_moves": moves,
             "timed_beats": True,
             "beat_ranges": ranges,
@@ -1183,16 +1204,18 @@ def resolve_scene_action_specs(
             "start": "Continue directly from Scene 2 end pose: " + framing + result,
             "action": "Tilt the left hand slightly toward the light once. Keep the stripe unchanged "
                       "in color, length, position and edges. Hold the wand motionless at frame right.",
-            "end": "Hold the slight tilt. One unchanged stripe visible, wand still at frame right.",
+            "end": (
+                "Hold the slight tilt. One unchanged stripe visible, wand still at frame right."
+                if is_ftv else
+                "Hold the slight tilt. Tube stays still at upper left, one unchanged stripe visible, wand still at frame right."
+            ),
             "sfx": "Quiet room tone only. No cap click or second swatch sound.",
             "forbidden": "No blending, do not point at cart, max 2 hands",
         }
         for shot in (scene2, scene3):
             shot["use_photo_reference_note"] = (
-                "Only the tube carries the logo from the photo." if is_ftv else
-                "Match the cap finish to the reference."
+                "Only the tube carries the logo from the photo." if is_ftv else ing_ref_note
             )
-            shot["detail_crop"] = not is_ftv
 
         scene4 = {
             "start": "Continue directly from Scene 3 end pose: untouched open tube, side-held wand, and tested left hand stay steady over the tabletop.",

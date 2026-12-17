@@ -130,17 +130,21 @@ def test_2_liquid_wand_lipstick_3_scenes_ingredients_ftv_nospeech_and_stick_lip(
     planned = client.post(f"/api/projects/{pid}/generate-plan", json={"offline_only": True}).json()
     s1, s2, s3 = [sc["prompt_flow"] for sc in planned["scenes"]]
 
-    # Scene 1: closed photo used as visual reference only; open tube on table + single-cap wand in right hand + palm down
-    assert "Use the photo for packaging, color, and logo details only." in s1
-    assert "Only the tube carries the logo from the photo." in s1
-    assert "one open tube stands upright and fixed on the tabletop" in s1
-    assert "only cap as the wand handle" in s1 and "hollow opening" in s1
+    # Scene 1: closed photo used as visual reference; uncapped tube upright at upper left + smooth oval doe-foot wand + palm down
+    assert "One uncapped lip tube stands upright and still on the upper-left tabletop throughout" in s1
+    assert "Match the tube and cap to the reference. The only cap is the wand handle in the right hand." in s1
+    assert "slightly flattened oval doe-foot tip with a smooth, fine velvet surface" in s1
+    assert "free of ridges, teeth or spiral bristles" in s1
     assert "left hand rests palm down" in s1 and "clean and completely unmarked" in s1
     assert "no cap click or opening sound" in s1.lower()
     assert "open the cap" not in s1.lower()
+    assert "outside the crop" not in s1.lower()
 
-    # Scene 2: keeps exact layout, timed beats in strict order, no blending/palm/open cap/duplicate speech
-    assert "The tube stays outside the crop." in s2
+    # Scene 2: keeps exact upper-left tube & smooth oval doe-foot tip, timed beats in strict order, no blending/palm/open cap/duplicate speech
+    assert "One uncapped lip tube stands upright and still on the upper-left tabletop throughout" in s2
+    assert "slightly flattened oval doe-foot tip with a smooth, fine velvet surface" in s2
+    assert "outside the crop" not in s2.lower()
+    assert "never return wand to tube neck" in s2.lower()
     assert "Loaded wand tip hovers just above the bare skin" in s2
     i1 = s2.index("0–3s: Say “Mình quẹt thử một nét nhé.” Touch the tip to bare skin near the wrist.")
     i2 = s2.index("3–4s: Lift straight off the skin and move right, away from the hand.")
@@ -423,7 +427,7 @@ def test_5_compact_copy_output_lipstick_and_shirt_offline(tmp_path: Path, monkey
     for idx, cs in enumerate(copied_scenes):
         raw_len = len(internal_scenes[idx]["prompt_flow"])
         cpf = cs["prompt_flow"]
-        assert len(cpf) < 1750
+        assert len(cpf) < 2200
         assert len(cpf) < raw_len * 0.55
         assert cpf == client.get(f"/api/projects/{pid}/validated-flow-prompts", params={"scene_id": cs["id"]}).json()["prompt_flow"]
         assert cpf in vp_data["copy_all_text"]
@@ -517,20 +521,29 @@ def test_6_ingredients_independent_start_and_ftv_unchanged(tmp_path: Path, monke
         assert "Continue from Scene" not in pf
         assert "@" not in pf
 
-    # Regression: failed clip started already painted and wiped the brush
-    # on the mouth of the tube twice instead of applying to the hand.
-    start = s2.split("Start: ")[1].splitlines()[0]
-    assert "clean and completely unmarked" in start and "stripe" not in start
-    assert "Loaded wand tip hovers just above the bare skin near the wrist" in start
-    assert "The tube stays outside the crop" in start
-    assert "The tube stays outside the crop" in s3
-    assert "tube stands" not in s2 and "tube stands" not in s3
-    assert s1.split("End: ")[1].splitlines()[0].endswith(start.split("outside the crop. ")[1])
-    assert s3.split("Start: ")[1].splitlines()[0].endswith(s2.split("End: ")[1].splitlines()[0])
+    # Regression: failed clip started already painted, wiped the brush on the tube mouth,
+    # dropped the tube out of frame, or rendered a ridged/mascara-like brush head.
+    s1_end = s1.split("End: ")[1].splitlines()[0]
+    s2_start = s2.split("Start: ")[1].splitlines()[0]
+    s2_end = s2.split("End: ")[1].splitlines()[0]
+    s3_start = s3.split("Start: ")[1].splitlines()[0]
+    assert "clean and completely unmarked" in s2_start and "stripe" not in s2_start
+    assert "Loaded wand tip hovers just above the bare skin near the wrist" in s2_start
+    for pf in (s1, s2, s3):
+        assert "outside the crop" not in pf.lower()
+        assert "One uncapped lip tube stands upright and still on the upper-left tabletop throughout" in pf
+        assert "slightly flattened oval doe-foot tip with a smooth, fine velvet surface" in pf
+        assert "free of ridges, teeth or spiral bristles" in pf
+    # Individual scene copy also carries the same tube & wand tip cues
+    s2_single = client.get(f"/api/projects/{pid}/validated-flow-prompts", params={"scene_id": ing_scenes[1]["id"]}).json()["prompt_flow"]
+    assert s2_single == s2
+    # Both join points match cleanly: Scene 1 End -> Scene 2 Start and Scene 2 End -> Scene 3 Start
+    assert s1_end == s2_start
+    assert s2_end == s3_start
     assert s2.index("Touch the tip") < s2.index("Drag it 2 cm") < s2.index("Color appears only behind") < s2.index("Lift straight off") < s2.index("Một lớp lên màu thế này.")
     assert s2.count("“") == 2
     assert "Only room tone in gaps" in s2 and "No echo or background voices" in s2
-    assert "outside the crop" not in s1
+    assert "do not return the wand to the tube neck" in s2.lower()
     assert "single-cap wand" not in s2
 
     # 1b. Boss customizes Scene 2 Start with specific position/direction -> preserved verbatim in copy output
@@ -586,7 +599,9 @@ def test_lip_clay_with_food_default_create_edit_and_export(tmp_path: Path, monke
         pack = client.get(url + "/export-flow-pack")
         pack.raise_for_status()
         assert name in s2 and s2 in pack.text
-        assert "The tube stays outside the crop." in s2
+        assert "outside the crop" not in s2.lower()
+        assert "One uncapped lip tube stands upright and still on the upper-left tabletop throughout" in s2
+        assert "slightly flattened oval doe-foot tip with a smooth, fine velvet surface" in s2
         assert "Color appears only behind the moving tip" in s2
         assert s2.index("Mình quẹt thử một nét nhé.") < s2.index("Một lớp lên màu thế này.")
         for phrase in ("Sealed food item", "visible food appearance", "phần món bên ngoài", "mochi"):
