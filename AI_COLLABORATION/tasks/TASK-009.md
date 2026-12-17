@@ -1,5 +1,5 @@
 # TASK-009 r2 — Số 2 sửa bộ tạo prompt Flow chung cho mọi sản phẩm
-Thay toàn bộ phạm vi r1. Một việc duy nhất trên collaboration. Giữ dự án cũ, ảnh gốc, 3 × 8 giây, giọng đã chọn và xuất một lần. Không thêm giao diện hay bước duyệt.
+Nếu đang làm r1, giữ phần đã sửa cho son và tiếp tục ngay trên bản đang làm. Chỉ bổ sung phần còn thiếu theo r2. Không chạy song song, không xóa thay đổi cục bộ. Nếu mới hoàn thành r1 thì ghi rõ r2 còn chờ, chưa đóng TASK-009. Một việc duy nhất trên collaboration. Giữ dự án cũ, ảnh gốc, 3 × 8 giây, giọng đã chọn và xuất một lần. Không thêm giao diện hay bước duyệt.
 
 Trong app/intelligence.py, đồng bộ SCENE_PROGRESSIONS, actions, sfx_cues và _build_flow_pov_prompt từ cùng một mô tả hành động. Kiểm tra cả đường tạo lại prompt. Bỏ lệnh lặp hoặc mâu thuẫn thay vì nối thêm danh sách cấm.
 
