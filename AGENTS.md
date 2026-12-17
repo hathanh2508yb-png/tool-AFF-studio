@@ -28,7 +28,7 @@ This rule file governs official engineering tasks in the `tool-AFF-studio` works
 2. **Inspect Source**: Inspect relevant files, `git status`, `git branch`, live remote `origin`, and repository visibility.
 3. **Analyze Requirements**: Confirm exact scope, acceptance criteria, and zero-cost constraints before editing.
 4. **Implement Strictly in Scope**: Branch from the reviewed base commit onto `antigravity/<task-id-lowercase>` (e.g. `antigravity/task-000a`, `antigravity/task-bridge-001`). **NEVER** commit or push directly to `main`, never merge `main`.
-5. **Run Local Tests**: Execute `.venv/bin/pytest -v` after final code edits.
+5. **Run Local Tests**: After final edits, run the smallest set of tests that covers the changed behavior. For wording, cost hints, UI or text-only export changes, check the affected UI and text output with offline fixtures. Select specific pytest tests by node ID when useful. Skip media generation, rendering and the full suite for these changes. For changes affecting media, run relevant media tests sequentially. Expand coverage when the change or a failure warrants it, and report what actually ran.
 6. **Run Security Scanner**: Run `python3 AI_COLLABORATION/scripts/deliver_task.py scan` — must return `status: "PASS"` (working tree + Git index + ZIP archives + Git history). Never report `PASS` if any file/archive is `UNVERIFIED`.
 7. **Write Reports (Zero Personal Paths)**:
    - Write `AI_COLLABORATION/test_results/<TASK_ID>_TEST.md` and `AI_COLLABORATION/responses/<TASK_ID>_RESPONSE.md` containing ALL 23 required handover fields.
@@ -53,7 +53,7 @@ This rule file governs official engineering tasks in the `tool-AFF-studio` works
   4. Verify `TASK_ID`, task spec (`AI_COLLABORATION/tasks/<TASK_ID>.md`), and commit hash.
   5. Execute strictly within scope (One Task at a Time, never alter core AFFILI Studio unless instructed, zero extra cost `0 VNĐ`).
   6. Edit source cleanly without personal home paths or secrets.
-  7. Run relevant tests (`.venv/bin/pytest -v`).
+  7. Run focused tests per section 4 step 5. Do not repeat a passing run without a relevant change.
   8. Write concise evidence-based report without overwriting older reports (use `_r2.md` for revisions), including: Task ID, issue handled, root cause, modified files/functions, test results, commit hash, remaining bugs, extra cost (`0 VNĐ`), next suggestion, and handover status (`READY_FOR_REVIEW`, never `APPROVED`).
   9. Commit explicitly and push to `collaboration` (check conflicts first; never force-push).
   10. Update `AI_COLLABORATION/SHARED_REPORT.md`.

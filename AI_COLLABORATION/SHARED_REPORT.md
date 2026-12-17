@@ -5,14 +5,14 @@ Tài liệu điều phối dùng chung giữa **SỐ 1** và **SỐ 2**. Chỉ l
 ## Trạng Thái Hiện Tại
 
 - **PROJECT_NAME:** `AFFILI STUDIO (tool-AFF-studio)`
-- **LAST_UPDATED:** `2026-12-17T13:22:00+07:00`
+- **LAST_UPDATED:** `2026-12-17T13:24:26+07:00`
 - **CURRENT_TASK_ID:** `TASK-008`
 - **CURRENT_STATUS:** `CHANGES_REQUESTED`
 - **LAST_REVIEWED_TASK:** `TASK-008`
 - **LAST_REVIEWED_COMMIT:** `2e86d01a2f6f705b7e57065ff5dbe107ea0348f0`
 - **NEXT_TASK_ID:** `TASK-008`
 - **NEXT_TASK_URL:** `https://github.com/hathanh2508yb-png/tool-AFF-studio/blob/collaboration/AI_COLLABORATION/tasks/TASK-008.md`
-- **NEXT_ACTION:** `Nhập 2 để SỐ 2 sửa hướng dẫn thời lượng và giá trong TASK-008 theo review, chỉ test offline, 0 credit.`
+- **NEXT_ACTION:** `Nhập 2 để sửa gọn hướng dẫn giá và thời lượng TASK-008 r2. Chỉ kiểm tra giao diện và TXT offline, không chạy full suite, không dựng video, 0 credit.`
 
 ## 3 Báo Cáo Gần Nhất (Rule of Three)
 
