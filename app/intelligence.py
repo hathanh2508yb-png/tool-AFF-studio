@@ -3115,7 +3115,14 @@ def generate_offline_plan(
         s1_cands.insert(0, opening)
         if structure == "makeup_liquid_wand":
             if price_vnd > 0:
-                s3_cands.insert(0, f"Mình nghiêng tay cho dễ nhìn. {price_spoken}, xem trong giỏ nhé.")
+                # Shorten the invitation before dropping the price. Never round the spoken amount.
+                s3_cands[:0] = [
+                    f"Mình nghiêng tay cho dễ nhìn nha. Giá chỉ {price_spoken}. Ưng màu này thì xem trong giỏ nhé.",
+                    f"Mình nghiêng tay nha. Giá chỉ {price_spoken}. Ưng màu này, xem giỏ nhé.",
+                    f"Mình nghiêng tay nha. Giá chỉ {price_spoken}. Ưng thì xem giỏ nhé.",
+                    f"Mình nghiêng tay nhé. Giá {price_spoken}. Xem giỏ nhé.",
+                    f"Giá {price_spoken}. Xem trong giỏ nhé.",
+                ]
             else:
                 s3_cands[:0] = [result, "Mình nghiêng tay một chút. Bạn xem màu trong giỏ nhé."]
         else:

@@ -649,9 +649,25 @@ def test_three_shot_spoken_review_without_a_price(tmp_path: Path, monkeypatch) -
         assert " ".join(lines) == plan["script"]["voiceover_vi"]
         assert not plan["script"]["speech_warnings"]
 
-    check_no_price(generate())
-    client.put(url, json={"product_price_vnd": 129000}).raise_for_status()
-    assert "129 nghìn đồng" in generate()["script"]["voiceover_vi"]
+    initial = generate()
+    check_no_price(initial)
+    for amount, price in [(129000, "129 nghìn đồng"), (89000, "89 nghìn đồng"), (129500, "129 nghìn 500 đồng")]:
+        client.put(url, json={"product_price_vnd": amount}).raise_for_status()
+        plan = generate()
+        assert not plan["script"]["speech_warnings"]
+        assert [sc["prompt_flow"] for sc in plan["scenes"][:2]] == [
+            sc["prompt_flow"] for sc in initial["scenes"][:2]
+        ]
+        last = plan["scenes"][2]
+        line = _extract_dialogue_line(last["prompt_flow"])
+        assert line.count(price) == 1
+        assert line.index("nghiêng tay") < line.index(price) < line.index("giỏ")
+        if amount == 129000:
+            assert line == "Mình nghiêng tay nha. Giá chỉ 129 nghìn đồng. Ưng thì xem giỏ nhé."
+        assert plan["script"]["voiceover_vi"].endswith(line)
+        copy = client.get(f"{url}/validated-flow-prompts", params={"scene_id": last["id"]}).raise_for_status()
+        assert copy.json()["prompt_flow"].count(line) == 1
+        assert line in client.get(f"{url}/export-flow-pack").raise_for_status().text
     client.put(url, json={"product_price_vnd": 0}).raise_for_status()
     check_no_price(generate())
     assert client.get(url).json()["product_price_vnd"] == 0
