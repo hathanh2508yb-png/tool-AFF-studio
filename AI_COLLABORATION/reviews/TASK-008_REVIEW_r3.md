@@ -1,0 +1,2 @@
+# TASK-008 r3 — APPROVED kỹ thuật
+Đã đối chiếu b7d7cbf5219ea50f34d18aad2bdc951900666221, báo cáo 008 r3, 007, 006 và test r3. Số 1 chạy riêng buildFlowCostHintText bằng Node với Lite 9:16. 3×5s nhắc kiểm tra thời lượng, 3×8s hiển thị 30 credit một lần cho ba cảnh x1. Số 2 báo test_4 UI/TXT đạt 1,39s, một cảnh báo. Không chạy lại toàn bộ bộ test, không dựng video, 0 credit. Chưa xác minh hình và tiếng Lite. Không mở thêm nhiệm vụ.
