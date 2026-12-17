@@ -1284,6 +1284,7 @@ def api_update_scene(project_id: str, scene_id: str, req: SceneUpdateRequest) ->
             product_name=str(proj.get("name") or ""),
             props_text=str(proj.get("props_text") or ""),
             clip_duration_sec=int(sc.get("duration_sec") or proj.get("clip_duration_sec") or 8),
+            saved_progressions=(proj.get("script") or {}).get("scene_progressions"),
         )
         req_cont = expected_cont if ("continuity_profile" in (proj.get("script") or {}) or "CONTINUITY LOCK" in str(updates["prompt_flow"])) else ""
         chk = validate_flow_prompt_against_voice(

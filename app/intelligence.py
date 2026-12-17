@@ -77,22 +77,11 @@ CATEGORIES: dict[str, dict[str, Any]] = {
         "example_props": "chất son kem bùn mịn lì như nhung, tán nhẹ lên màu chuẩn, không lộ rãnh",
         "example_deal": "Chất son kem bùn mịn lì • Màu lên rõ",
         "sfx_cue": "Quiet natural indoor room tone only.",
-        "sfx_cues": [
-            "Quiet natural indoor room tone and very subtle hand movement only (keep cap completely closed, NO cap click or opening sound).",
-            "Soft lipstick cap open once and gentle single swatch glide on skin, quiet natural room tone.",
-            "Quiet natural indoor room tone only (NO cap click, NO opening sound, NO blending or second swatch sound).",
-            "Quiet natural indoor room tone only.",
-            "Quiet natural indoor room tone only.",
-        ],
+        # actions and sfx_cues are generated from the physical scene specs below.
         "hashtags": ["#sonmoi", "#reviewson", "#makeup", "#tiktokshop", "#swatchson"],
-        "actions": [
-            "Hands-only first-person POV (no human face visible, max 2 hands total of same person in simple sleeves): Holding the completely closed lipstick/makeup packaging over the plain tabletop, rotating it slowly left and right to showcase packaging, shape, and printed label clearly (keep cap completely sealed and closed, do NOT twist cap, do NOT open, do NOT swatch)",
-            "Hands-only single-action POV (no human face visible, max 2 hands total of same person in same simple sleeves): In ONE continuous motion, open the cap once and swipe ONE clean swatch stroke onto the clean back of the left hand; keep the main product tube clearly visible in hand or placed visibly on the tabletop throughout (never vanish); do NOT blend with fingertips and do NOT repeat swatching",
-            "Hands-only continuity POV (no human face visible, strictly max 2 hands total of same person in same simple sleeves — NEVER add a third hand): Keep the EXACT SAME single unblended swatch already visible on the back of the left hand beside the SAME open product held steadily; tilt the hand gently once under daylight to show true shade and finish; do NOT swatch again, do NOT blend/rub, and do NOT point at cart",
-        ],
         "voice_lines": [
             "Xem cận vỏ thỏi {name} này nhé.",
-            "Mình mở nắp quệt một nét lên tay xem chất nhé.",
+            "Mình thử một nét lên tay nhé.",
             "Giá khoảng {price_spoken}, mình gắn giỏ góc trái nhé.",
         ],
         "voice_lines_short": [
@@ -1107,67 +1096,81 @@ def resolve_scene_action_specs(
 
     if structure == "makeup_liquid_wand":
         is_ftv = workflow_mode == "frames_to_video"
-        if is_ftv:
-            scene1 = {
-                "start": "Closed tube stands upright on the tabletop matching the first-frame photo, left hand steadying the tube base and right hand gripping its single matching cap.",
-                "action": "Unscrew and lift the single cap-wand smoothly from the tube while keeping the open tube standing upright on the tabletop, then rest the left hand palm down beside the tube with nails visible and back of hand facing the camera; hold still for a beat.",
-                "end": "The open tube stands upright and fixed on the tabletop, the right hand holds the single-cap wand ready beside it, and the left hand rests palm down beside the tube with nails visible and back of hand facing the camera.",
-                "sfx": "Soft single cap unscrew and smooth wand pull once, quiet natural room tone.",
-                "forbidden": "No second cap, no logo on wand, max 2 hands",
-                "use_photo_reference_note": "Only the tube carries the logo from the photo.",
-            }
-        else:
-            scene1 = {
-                "start": "From the first frame, one open tube stands upright and fixed on the tabletop, its only cap matching the photo is the handle of the wand held steadily in the right hand, and the left hand rests palm down beside the tube with nails visible and back of hand facing the camera.",
-                "action": "Keep the open tube fixed and untouched on the tabletop while gently angling the right-hand wand slightly to present the product, then hold still for a beat.",
-                "end": "The same untouched open tube stands upright on the tabletop, the right hand holds the single-cap wand ready beside it, and the left hand rests palm down beside the tube with nails visible and back of hand facing the camera.",
-                "sfx": "Quiet natural indoor room tone only (tube already open, no cap click or opening sound).",
-                "forbidden": "No second cap, no opening cap motion, no logo on wand, max 2 hands",
-                "use_photo_reference_note": "Use the photo for packaging, color, and logo details only. Only the tube carries the logo from the photo.",
-            }
-
-        if dur == 8:
-            t1, t2, t3, t4 = "0–3s", "3–4s", "4–6.5s", "6.5–8s"
-        else:
-            p1 = round(dur * 0.38, 1)
-            p2 = round(dur * 0.50, 1)
-            p3 = round(dur * 0.81, 1)
-            fmt_t = lambda v: str(int(v)) if float(v).is_integer() else str(v)
-            t1 = f"0–{fmt_t(p1)}s"
-            t2 = f"{fmt_t(p1)}–{fmt_t(p2)}s"
-            t3 = f"{fmt_t(p2)}–{fmt_t(p3)}s"
-            t4 = f"{fmt_t(p3)}–{dur}s"
-
+        scene1: dict[str, Any] = {
+            "sfx": ("Soft single cap unscrew and smooth wand pull once, quiet natural room tone."
+                    if is_ftv else "Quiet room tone only. No cap click or opening sound."),
+            "forbidden": "One cap attached to the wand, max 2 hands",
+            "use_photo_reference_note": "Use the photo for packaging, color, and logo details only. Only the tube carries the logo from the photo.",
+        }
+        # Share the actual poses across both cuts. Ingredients can punch in
+        # between shots. A true start frame must retain the existing framing.
+        ready = (
+            "Left hand palm down, nails visible, fingers up-frame. "
+            "The back of the hand is clean and completely unmarked. "
+            "Right hand grips the attached cap. Loaded wand tip hovers "
+            "just above the bare skin near the wrist."
+        )
+        result = (
+            "Left hand palm down, fingers up-frame. One narrow 2 cm stripe runs "
+            "toward the knuckles on the back of the hand near the wrist. "
+            "Wand held still at frame right, off the skin."
+        )
+        parked = "The open tube stays upright in the upper left, beyond the wand path. "
+        close = "Close-up of hands and wand. The tube stays outside the crop. "
+        framing = parked if is_ftv else close
+        scene1["end"] = parked + ready
+        scene1["action"] = (
+            "Unscrew and lift the single cap-wand smoothly from the tube. Leave the tube standing, "
+            "rest the left hand palm down and bring the tip just above the bare skin."
+            if is_ftv else
+            "Show the loaded tip, then move it directly over the bare left hand without touching it. "
+            "Leave the tube fixed at upper left."
+        )
+        scene1["start"] = (
+            "Closed tube stands upright on the tabletop matching the first-frame photo at upper left, left hand steadying the base and right hand gripping its cap."
+            if is_ftv else
+            "From the first frame, one open tube stands upright and fixed on the tabletop at upper left. "
+            "Its neck has a hollow opening inside a thin rim. The right hand holds its only cap "
+            "as the wand handle. The clean left hand rests palm down in the center."
+        )
+        scene1["intro_vi"] = "Mình mở ra xem đầu cọ nhé." if is_ftv else "Đây là đầu cọ của thỏi son này."
+        times = (0, round(dur * .375, 1), dur / 2, round(dur * .8125, 1), dur)
+        ranges = tuple(f"{a:g}–{b:g}s" for a, b in zip(times, times[1:]))
+        moves = (
+            "Touch the tip to bare skin near the wrist. Drag it 2 cm toward the knuckles "
+            "in one pass. Color appears only behind the moving tip on contact.",
+            "Lift straight off the skin and move right, away from the hand.",
+            "Hold the wand at frame right.",
+            "Hold this pose in silence.",
+        )
         scene2 = {
-            "start": "Continue directly from Scene 1 end pose: the same untouched open tube stands upright on the tabletop, the right hand holds the single-cap wand, and the left hand rests palm down beside the tube with nails visible and back of hand facing the camera.",
-            "action": f"{t1} draw one short stroke on the back of the left hand, {t2} lift the wand clear to the side and pause, {t3} keep the finished swatch clearly visible, {t4} hold still in silence.",
-            "end": "The same untouched open tube stands upright on the tabletop, the right hand holds the wand clear to the side, and one finished swatch sits cleanly on the back of the left hand held still.",
-            "sfx": "Quiet natural indoor room tone and soft single wand glide on skin only (no cap click or opening sound).",
-            "forbidden": "No second cap, no opening cap motion, no logo on wand, no palm swatch, no blending with fingertip, max 2 hands",
+            "start": "Continue directly from Scene 1 end pose: " + framing + ready,
+            "action": " ".join(f"{t} {m}" for t, m in zip(ranges, moves)),
+            "end": result,
+            "sfx": "Quiet room tone only. No cap click or added effects.",
+            "forbidden": "One continuous take, only the tip touches skin, max 2 hands",
+            "beat_moves": moves,
             "timed_beats": True,
-            "beat_ranges": (t1, t2, t3, t4),
+            "beat_ranges": ranges,
             "default_dialogue_s2_beats": (
-                "Mình quẹt thử một nét nhé.",
-                "Mọi người nhìn màu son này." if dur >= 6 else "Nhìn màu son này.",
+                "Mình quẹt thử một nét nhé." if dur >= 7 else "Thử một nét.",
+                "Một lớp lên màu thế này." if dur >= 7 else "Màu đây.",
             ),
         }
-        if not is_ftv:
-            scene2["use_photo_reference_note"] = "Use the photo for packaging, color, and logo details only. Only the tube carries the logo from the photo."
-        else:
-            scene2["use_photo_reference_note"] = "Only the tube carries the logo from the photo."
-
         scene3 = {
-            "start": "Continue directly from Scene 2 end pose: the same untouched open tube stands on the tabletop, the right hand holds the wand steady at the same side position, and the left hand shows the exact same finished swatch on the back of the hand.",
-            "action": "Keep the tube and wand fixed in their exact positions while gently tilting the left hand once under steady light to show the same finished swatch clearly, then hold still for a beat.",
-            "end": "The same untouched open tube on the tabletop, the right-hand wand steady to the side, and the same clear swatch on the back of the left hand resting still.",
-            "sfx": "Quiet natural indoor room tone only (no cap click or second swatch sound).",
-            "forbidden": "No second swatch, no blending, do not point at cart, max 2 hands",
-            "use_photo_reference_note": (
-                "Only the tube carries the logo from the photo."
-                if is_ftv
-                else "Use the photo for packaging, color, and logo details only. Only the tube carries the logo from the photo."
-            ),
+            "start": "Continue directly from Scene 2 end pose: " + framing + result,
+            "action": "Tilt the left hand slightly toward the light once. Keep the stripe unchanged "
+                      "in color, length, position and edges. Hold the wand motionless at frame right.",
+            "end": "Hold the slight tilt. One unchanged stripe visible, wand still at frame right.",
+            "sfx": "Quiet room tone only. No cap click or second swatch sound.",
+            "forbidden": "No blending, do not point at cart, max 2 hands",
         }
+        for shot in (scene2, scene3):
+            shot["use_photo_reference_note"] = (
+                "Only the tube carries the logo from the photo." if is_ftv else
+                "Match the cap finish to the reference."
+            )
+            shot["detail_crop"] = not is_ftv
 
         scene4 = {
             "start": "Continue directly from Scene 3 end pose: untouched open tube, side-held wand, and tested left hand stay steady over the tabletop.",
@@ -1186,7 +1189,19 @@ def resolve_scene_action_specs(
         return [dict(s) for s in (scene1, scene2, scene3, scene4, scene5)]
 
     template = _STRUCTURE_SCENE_TEMPLATES.get(structure, _STRUCTURE_SCENE_TEMPLATES["general_safe"])
-    return [dict(s) for s in template]
+    shots = [dict(s) for s in template]
+    # Never describe an unverified benefit while the camera shows a mechanical action.
+    demo_lines = {
+        "beauty_dispenser": "Mình lấy một chút ra tay nhé.",
+        "food_pack": "Mình mở gói nhé.",
+        "fashion_bag_zipper": "Mình mở ngăn chính nhé.",
+        "home_button": "Mình bấm thử nút này nhé.",
+        "tech_button": "Mình bấm thử nút này nhé.",
+        "tech_lid": "Mình mở hộp nhé.",
+    }
+    if structure in demo_lines:
+        shots[1]["default_dialogue_s2"] = demo_lines[structure]
+    return shots
 
 
 _CATEGORY_DEFAULT_FIXTURES: dict[str, tuple[str, str]] = {
@@ -1390,6 +1405,7 @@ def build_continuity_lock_block(
     product_name: str,
     props_text: str = "",
     clip_duration_sec: int = 8,
+    saved_progressions: list[dict[str, str]] | None = None,
 ) -> str:
     """Build deterministic single-line English CONTINUITY LOCK block for a scene without fabricating unverified facts."""
     p = normalize_continuity_profile(
@@ -1409,6 +1425,15 @@ def build_continuity_lock_block(
         clip_duration_sec=clip_duration_sec,
     )
     prog = specs[min(max(scene_index, 1), len(specs)) - 1]
+    # Older saved wand plans must still be editable and exportable. Check
+    # their original state verbatim, while rebuilding all identity/voice locks.
+    if (specs[1].get("timed_beats") and isinstance(saved_progressions, list)
+            and len(saved_progressions) >= max(2, scene_index) and scene_index in (1, 2, 3)
+            and isinstance(saved_progressions[1], dict)
+            and "single-cap wand" in str(saved_progressions[1].get("start", ""))):
+        old = saved_progressions[scene_index - 1]
+        if isinstance(old, dict) and all(old.get(k) for k in ("start", "action", "end", "forbidden")):
+            prog = old
     primary_file = p["primary_anchor_filename"] or "UPLOADED_PRODUCT_IMAGE_1"
 
     spec_parts = [f"Anchor={primary_file}"]
@@ -2017,27 +2042,15 @@ def _build_flow_pov_prompt(
     )
 
     if spec.get("timed_beats"):
-        t1, t2, t3, t4 = spec.get("beat_ranges") or ("0–3s", "3–4s", "4–6.5s", "6.5–8s")
-        b1, b2 = scene2_beat_lines or spec.get("default_dialogue_s2_beats") or (
-            "Mình quẹt thử một nét nhé.",
-            "Mọi người nhìn màu son này.",
-        )
+        b1, b2 = scene2_beat_lines or spec["default_dialogue_s2_beats"]
+        moves = list(spec["beat_moves"])
         if has_speech:
-            timeline_block = (
-                f"{t1}: Say “{b1}” Draw one short stroke on the back of the left hand as you speak.\n"
-                f"{t2}: Lift the wand clear to the side. Pause.\n"
-                f"{t3}: With the finished swatch visible, say “{b2}”\n"
-                f"{t4}: Hold still in silence."
-            )
+            moves[0] = f"Say “{b1}” {moves[0]}"
+            moves[2] += f" With the finished swatch visible, say “{b2}”"
             audio_tail = f"{effective_voice_lock} Voice delivery: {voice_prompt}."
         else:
-            timeline_block = (
-                f"{t1}: Draw one short stroke on the back of the left hand in silence.\n"
-                f"{t2}: Lift the wand clear to the side. Pause.\n"
-                f"{t3}: Keep the finished swatch clearly visible in silence.\n"
-                f"{t4}: Hold still in silence."
-            )
             audio_tail = f"{effective_voice_lock} No spoken dialogue."
+        timeline_block = "\n".join(f"{t}: {m}" for t, m in zip(spec["beat_ranges"], moves))
         return (
             f"[{flow_model_label} | {aspect_ratio} | {clip_duration_sec}s] "
             f"{orient} strictly hands-only first-person POV video (max 2 hands total of same reviewer, simple sleeves, no human face) in {setting_prompt}. "
@@ -2341,12 +2354,6 @@ def build_compact_flow_copy_prompt(
     ]
 
     is_ftv = str(cp.get("effective_workflow_mode") or "") == "frames_to_video"
-    structure = detect_product_structure(
-        eff_cat,
-        product_name,
-        str(proj.get("props_text") or ""),
-        str(cp.get("packaging_details") or ""),
-    )
 
     def _clean_ingredients_start(raw_s: str) -> str:
         if is_ftv:
@@ -2359,22 +2366,6 @@ def build_compact_flow_copy_prompt(
         ).strip()
         if cleaned:
             cleaned = cleaned[0].upper() + cleaned[1:]
-        default_s2_stripped = re.sub(
-            r"^Continue(?:\s+directly)?\s+from\s+Scene\s+\d+\s+end\s+pose:\s*",
-            "",
-            str(spec.get("start") or "").strip(),
-            flags=re.IGNORECASE,
-        ).strip()
-        if (
-            structure == "makeup_liquid_wand"
-            and sc_idx == 2
-            and cleaned.lower() == default_s2_stripped.lower()
-        ):
-            return (
-                "One open tube stands upright on the tabletop throughout. "
-                "Its only cap is attached to the wand and held in the right hand. "
-                "The left hand rests palm down beside the tube, nails visible and back of hand facing the camera."
-            )
         return cleaned or raw_s
 
     if timed_lines:
@@ -2411,8 +2402,16 @@ def build_compact_flow_copy_prompt(
     else:
         audio_line = f"Audio: {sfx_text} AUDIO LOCK (STRICT NO-SPEECH): No spoken dialogue."
 
+    if has_speech:
+        audio_line += " One speaker. Each line once. No echo or background voices."
+        if timed_lines:
+            audio_line += " Only room tone in gaps."
+
+    visual = "Keep packaging, color, scale, and label matched to the photo."
+    if spec.get("detail_crop"):
+        visual = "Match skin tone and sleeves."
     lines = [
-        f"{orient} hands-only first-person POV: {setting_desc}. Fixed camera angle and lighting; keep packaging, color, scale, and label matched to the photo; released items rest on a solid surface with real hand contact.",
+        f"{orient} hands-only first-person POV: {setting_desc}. Fixed camera angle and lighting. {visual}",
         f"Product: {prod_str}. {photo_note}",
         f"Hands: {hand_text}.",
         *seq_lines,
@@ -2500,6 +2499,7 @@ def validate_project_flow_prompts(
             product_name=str(proj.get("name") or ""),
             props_text=str(proj.get("props_text") or ""),
             clip_duration_sec=int(sc.get("duration_sec") or proj.get("clip_duration_sec") or 8),
+            saved_progressions=script.get("scene_progressions"),
         )
         # Require continuity lock when project/script has continuity profile or lock already present
         req_cont = expected_cont_lock if ("continuity_profile" in script or "CONTINUITY LOCK" in str(sc.get("prompt_flow") or "")) else ""
@@ -2744,6 +2744,11 @@ def validate_and_enforce_plan_locks(
             continue
 
         cand_flow = str(upd.get("prompt_flow") or "").strip()
+        # The three wand shots share contact points and timed lines. A second
+        # model rewriting one shot independently can reverse cause and effect.
+        if sc.get("preserve_flow_sequence") and cand_flow != sc["prompt_flow"]:
+            cand_flow = sc["prompt_flow"]
+            notes.append(f"Cảnh {sc['scene_index']}: giữ nhịp thoại và động tác của chuỗi thử son.")
         cand_img = str(upd.get("prompt_image") or "").strip()
         cand_vid = str(upd.get("prompt_video") or "").strip()
 
@@ -2820,7 +2825,7 @@ def validate_and_enforce_plan_locks(
             sc["prompt_image"] = cand_img
         if cand_vid:
             sc["prompt_video"] = cand_vid
-        if upd.get("caption_vi") is not None:
+        if upd.get("caption_vi") is not None and not sc.get("preserve_flow_sequence"):
             sc["caption_vi"] = str(upd["caption_vi"])
 
     all_fell_back = fallback_count == len([s for s in final_plan["scenes"] if s["render_mode"] not in ("reverse_scene1", "smoke_outro_0d")])
@@ -2951,13 +2956,15 @@ def generate_offline_plan(
         "Xem cận sản phẩm trên tay nhé.",
         "Xem cận trên tay nhé.",
     ]
+    if resolved_specs[0].get("intro_vi"):
+        s1_cands = [resolved_specs[0]["intro_vi"], "Đầu cọ đây nhé."]
     s2_cands: list[str] = []
     if structure == "makeup_liquid_wand" and s2_beats:
         s2_cands = [f"{s2_beats[0]} {s2_beats[1]}"]
     elif spec2.get("default_dialogue_s2"):
         s2_cands = [
             str(spec2["default_dialogue_s2"]),
-            "Mình nghiêng nhẹ xem kỹ chi tiết này nhé.",
+            "Xem kỹ hơn nhé.",
         ]
     else:
         if short_prop:
@@ -2971,6 +2978,8 @@ def generate_offline_plan(
             ]
         )
     s3_cands: list[str] = []
+    if s2_beats and price_vnd > 0:
+        s3_cands.append(f"Giá khoảng {price_spoken}. Bạn xem ở giỏ hàng nhé.")
     if price_vnd > 0:
         s3_cands.extend(
             [
@@ -3113,6 +3122,8 @@ def generate_offline_plan(
 
     scene1_cap = _smart_trim_vi(raw_deal, 64) if raw_deal else _smart_trim_vi(f"{product_name} • Cận cảnh thực tế", 64)
     scene2_cap = _smart_trim_vi(short_prop or raw_props or all_lines[1] or f"Thử cận {product_name}", 62)
+    if s2_beats:
+        scene2_cap = "Một nét son trên mu bàn tay"
     captions = [
         scene1_cap,
         scene2_cap,
@@ -3143,12 +3154,15 @@ def generate_offline_plan(
                 "duration_sec": dur,
                 "render_mode": rmode,
                 "prompt_image": (
+                    f"Hands-only POV {aspect_ratio}, {setting_cfg['prompt_en']}. {resolved_specs[idx]['start']}"
+                    if resolved_specs[idx].get("detail_crop") else
                     f"Vertical {aspect_ratio} hands-only POV photo (no face visible, max 2 hands) for scene {idx + 1} of {product_name} "
                     f"in {setting_cfg['prompt_en']}, {layout_lock_en} {theme['props_default']}, sharp label"
                 ),
                 "prompt_video": all_actions[idx],
                 "prompt_flow": flow_prompts[idx],
                 "continuity_lock_en": cont_locks[idx],
+                "preserve_flow_sequence": bool(s2_beats and idx < 3),
                 "caption_vi": captions[idx],
             }
         )

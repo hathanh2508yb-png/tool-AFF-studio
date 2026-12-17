@@ -134,29 +134,29 @@ def test_2_liquid_wand_lipstick_3_scenes_ingredients_ftv_nospeech_and_stick_lip(
     assert "Use the photo for packaging, color, and logo details only." in s1
     assert "Only the tube carries the logo from the photo." in s1
     assert "one open tube stands upright and fixed on the tabletop" in s1
-    assert "single-cap wand" in s1
-    assert "left hand rests palm down" in s1 and "back of hand facing the camera" in s1
+    assert "only cap as the wand handle" in s1 and "hollow opening" in s1
+    assert "left hand rests palm down" in s1 and "clean and completely unmarked" in s1
     assert "no cap click or opening sound" in s1.lower()
     assert "open the cap" not in s1.lower()
 
     # Scene 2: keeps exact layout, timed beats in strict order, no blending/palm/open cap/duplicate speech
-    assert "Use the photo for packaging, color, and logo details only." in s2
-    assert "Only the tube carries the logo from the photo." in s2
-    i1 = s2.index("0–3s: Say “Mình quẹt thử một nét nhé.” Draw one short stroke on the back of the left hand as you speak.")
-    i2 = s2.index("3–4s: Lift the wand clear to the side. Pause.")
-    i3 = s2.index("4–6.5s: With the finished swatch visible, say “Mọi người nhìn màu son này.”")
-    i4 = s2.index("6.5–8s: Hold still in silence.")
+    assert "The tube stays outside the crop." in s2
+    assert "Loaded wand tip hovers just above the bare skin" in s2
+    i1 = s2.index("0–3s: Say “Mình quẹt thử một nét nhé.” Touch the tip to bare skin near the wrist.")
+    i2 = s2.index("3–4s: Lift straight off the skin and move right, away from the hand.")
+    i3 = s2.index("4–6.5s: Hold the wand at frame right. With the finished swatch visible, say “Một lớp lên màu thế này.”")
+    i4 = s2.index("6.5–8s: Hold this pose in silence.")
     assert i1 < i2 < i3 < i4
     assert s2.count("Mình quẹt thử một nét nhé.") == 1
-    assert s2.count("Mọi người nhìn màu son này.") == 1
+    assert s2.count("Một lớp lên màu thế này.") == 1
     assert "Dialogue (" not in s2
     assert "tán nhẹ" not in s2.lower()
     assert "no cap click" in s2.lower()
-    assert _extract_dialogue_line(s2) == "Mình quẹt thử một nét nhé. Mọi người nhìn màu son này."
+    assert _extract_dialogue_line(s2) == "Mình quẹt thử một nét nhé. Một lớp lên màu thế này."
 
     # Scene 3: keeps tube and wand in exact position, gently tilts left hand to show swatch, no cart pointing
-    assert "Keep the tube and wand fixed in their exact positions" in s3
-    assert "gently tilting the left hand once" in s3
+    assert "Hold the wand motionless at frame right" in s3
+    assert "Tilt the left hand slightly toward the light once" in s3
     assert "do not point at cart" in s3.lower()
     assert "no cap click or second swatch sound" in s3.lower()
 
@@ -307,7 +307,7 @@ def test_4_regeneration_user_dialogue_preservation_and_gemini_lock_sync(tmp_path
     custom_s2 = (
         s2["prompt_flow"]
         .replace("Mình quẹt thử một nét nhé.", "Mình thử nhẹ lên tay nhé.")
-        .replace("Mọi người nhìn màu son này.", "Màu lên tay cực êm luôn.")
+        .replace("Một lớp lên màu thế này.", "Màu lên tay cực êm luôn.")
     )
     upd = client.put(f"/api/projects/{pid}/scenes/{s2['id']}", json={"prompt_flow": custom_s2})
     assert upd.status_code == 200, upd.text
@@ -315,7 +315,7 @@ def test_4_regeneration_user_dialogue_preservation_and_gemini_lock_sync(tmp_path
     assert "Mình thử nhẹ lên tay nhé. Màu lên tay cực êm luôn." in reloaded["script"]["voiceover_vi"]
     assert client.get(f"/api/projects/{pid}/validated-flow-prompts").status_code == 200
 
-    # Gemini candidate refinement preserving timed Say beats & clean fallback when dialogue too long
+    # A model rewrite must not substitute a different action or a longer line.
     base = generate_offline_plan(
         product_name="Son Kem Bùn Mịn Lì 3CE Hazy Lip Clay 4g",
         brand_name="3CE",
@@ -343,7 +343,7 @@ def test_4_regeneration_user_dialogue_preservation_and_gemini_lock_sync(tmp_path
                 "prompt_flow": base["scenes"][1]["prompt_flow"].replace(
                     "Mình quẹt thử một nét nhé.",
                     "Mình quẹt thử một nét rất dài rất dài khiến câu thoại vượt ngưỡng hai mươi tám tiếng để kiểm tra rút ngắn tự động nhé.",
-                ),
+                ).replace("Touch the tip to bare skin near the wrist.", "Wipe the tip on the bottle rim."),
                 "prompt_image": base["scenes"][1]["prompt_image"],
                 "prompt_video": base["scenes"][1]["prompt_video"],
                 "caption_vi": base["scenes"][1]["caption_vi"],
@@ -366,7 +366,8 @@ def test_4_regeneration_user_dialogue_preservation_and_gemini_lock_sync(tmp_path
         clip_duration_sec=8,
     )
     assert not fell_back
-    assert _extract_dialogue_line(enforced["scenes"][1]["prompt_flow"]) == "Mình quẹt thử một nét nhé. Mọi người nhìn màu son này."
+    assert "Wipe the tip" not in enforced["scenes"][1]["prompt_flow"]
+    assert _extract_dialogue_line(enforced["scenes"][1]["prompt_flow"]) == "Mình quẹt thử một nét nhé. Một lớp lên màu thế này."
     assert "Dialogue (" not in enforced["scenes"][1]["prompt_flow"]
 
 
@@ -437,12 +438,12 @@ def test_5_compact_copy_output_lipstick_and_shirt_offline(tmp_path: Path, monkey
     c1, c2, c3 = [x["prompt_flow"] for x in copied_scenes]
     assert c2.count("0–3s:") == 1
     assert c2.count("Mình quẹt thử một nét nhé.") == 1
-    assert c2.count("Mọi người nhìn màu son này.") == 1
+    assert c2.count("Một lớp lên màu thế này.") == 1
     assert "Do not point at cart." in c3
 
     # Boss edits dialogue on Scene 1 & Scene 2 -> preserved verbatim in copied output
     s1_edited = internal_scenes[0]["prompt_flow"].replace(
-        f'Xem cận vỏ {proj["name"]} nhé.',
+        'Đây là đầu cọ của thỏi son này.',
         "Son kem 3CE vỏ mịn xinh lắm nha.",
     )
     s2_edited = internal_scenes[1]["prompt_flow"].replace(
@@ -487,7 +488,7 @@ def test_5_compact_copy_output_lipstick_and_shirt_offline(tmp_path: Path, monkey
 
 
 def test_6_ingredients_independent_start_and_ftv_unchanged(tmp_path: Path, monkeypatch) -> None:
-    """TASK-011: Ingredients copied Start omits 'Continue from Scene N' prefixes and clarifies liquid-wand Scene 2 cap-wand relation, while Frames-to-Video stays untouched."""
+    """TASK-011: Ingredients copied Start omits 'Continue from Scene N' prefixes and clarifies liquid-wand Scene 2 cap-wand relation, while Frames-to-Video retains the real frame and tube."""
     client = _setup_client(tmp_path, monkeypatch)
     # 1. Lite 8s Ingredients
     proj = client.post(
@@ -516,7 +517,20 @@ def test_6_ingredients_independent_start_and_ftv_unchanged(tmp_path: Path, monke
         assert "Continue from Scene" not in pf
         assert "@" not in pf
 
-    assert "One open tube stands upright on the tabletop throughout. Its only cap is attached to the wand and held in the right hand. The left hand rests palm down beside the tube, nails visible and back of hand facing the camera." in s2
+    # Regression: failed clip started already painted and wiped the brush
+    # on the mouth of the tube twice instead of applying to the hand.
+    start = s2.split("Start: ")[1].splitlines()[0]
+    assert "clean and completely unmarked" in start and "stripe" not in start
+    assert "Loaded wand tip hovers just above the bare skin near the wrist" in start
+    assert "The tube stays outside the crop" in start
+    assert "The tube stays outside the crop" in s3
+    assert "tube stands" not in s2 and "tube stands" not in s3
+    assert s1.split("End: ")[1].splitlines()[0].endswith(start.split("outside the crop. ")[1])
+    assert s3.split("Start: ")[1].splitlines()[0].endswith(s2.split("End: ")[1].splitlines()[0])
+    assert s2.index("Touch the tip") < s2.index("Drag it 2 cm") < s2.index("Color appears only behind") < s2.index("Lift straight off") < s2.index("Một lớp lên màu thế này.")
+    assert s2.count("“") == 2
+    assert "Only room tone in gaps" in s2 and "No echo or background voices" in s2
+    assert "outside the crop" not in s1
     assert "single-cap wand" not in s2
 
     # 1b. Boss customizes Scene 2 Start with specific position/direction -> preserved verbatim in copy output
@@ -534,4 +548,7 @@ def test_6_ingredients_independent_start_and_ftv_unchanged(tmp_path: Path, monke
     ftv_scenes = client.get(f"/api/projects/{pid}/validated-flow-prompts").json()["scenes"]
     assert "Continue directly from Scene 1 end pose:" in ftv_scenes[1]["prompt_flow"]
     assert "Continue directly from Scene 2 end pose:" in ftv_scenes[2]["prompt_flow"]
+    assert "outside the crop" not in ftv_scenes[1]["prompt_flow"]
+    assert "beyond the wand path" in ftv_scenes[1]["prompt_flow"]
+    assert "Color appears only behind the moving tip" in ftv_scenes[1]["prompt_flow"]
 

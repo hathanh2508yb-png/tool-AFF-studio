@@ -136,12 +136,12 @@ def test_1_boss_makeup_fixture_concise_dialogue_and_clean_3_scene_prompts(
     # Scene 1: liquid-wand lipstick in Ingredients mode presents open tube + single-cap wand + palm down, no cap click
     assert "one open tube stands upright" in s1_low and "no cap click" in s1_low
     assert "open the cap" not in s1_low
-    # Scene 2: timed swatch beats on back of left hand keeping tube fixed, NO fingertip blend, NO duplicate dialogue
-    assert "0–3s: say “mình quẹt thử một nét nhé.” draw one short stroke on the back of the left hand" in s2_low
-    assert "4–6.5s: with the finished swatch visible, say “mọi người nhìn màu son này.”" in s2_low
+    # Scene 2: timed swatch beats on back of left hand with tube outside the crop, NO fingertip blend, NO duplicate dialogue
+    assert "0–3s: say “mình quẹt thử một nét nhé.” touch the tip to bare skin near the wrist" in s2_low
+    assert "4–6.5s: hold the wand at frame right. with the finished swatch visible, say “một lớp lên màu thế này.”" in s2_low
     assert "tán nhẹ" not in s2_low and "open the cap" not in s2_low
-    # Scene 3: keeps tube and wand fixed, gently tilts left hand to show swatch, NO blend/re-swatch, NO cap sound, NO cart pointing
-    assert "same untouched open tube" in s3_low and "same finished swatch" in s3_low
+    # Scene 3: keeps wand fixed and tube outside crop, gently tilts left hand to show swatch, NO blend/re-swatch, NO cap sound, NO cart pointing
+    assert "tube stays outside the crop" in s3_low and "keep the stripe unchanged" in s3_low
     assert "no blending" in s3_low and "do not point at cart" in s3_low
     assert "no cap click or second swatch sound" in s3_low
     # Exact price preserved in Scene 3 dialogue & voiceover_vi
