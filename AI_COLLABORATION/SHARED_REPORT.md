@@ -5,14 +5,14 @@ Tài liệu điều phối dùng chung giữa **SỐ 1** và **SỐ 2**. Chỉ l
 ## Trạng Thái Hiện Tại
 
 - **PROJECT_NAME:** `AFFILI STUDIO (tool-AFF-studio)`
-- **LAST_UPDATED:** `2026-12-18T09:00:00+07:00`
-- **CURRENT_TASK_ID:** `TASK-019`
-- **CURRENT_STATUS:** `APPROVED`
+- **LAST_UPDATED:** `2026-12-18T10:05:53+07:00`
+- **CURRENT_TASK_ID:** `TASK-020`
+- **CURRENT_STATUS:** `TASK_PUSHED`
 - **LAST_REVIEWED_TASK:** `TASK-019`
 - **LAST_REVIEWED_COMMIT:** `38ea71cca5ab1ea72ef5462e7cc912a141673b7f`
-- **NEXT_TASK_ID:** `TASK-016`
-- **NEXT_TASK_URL:** `https://github.com/hathanh2508yb-png/tool-AFF-studio/blob/collaboration/AI_COLLABORATION/tasks/TASK-016.md`
-- **NEXT_ACTION:** `Phím 2 chỉ đồng bộ mã và báo SHA. Chờ Boss kiểm tra bộ prompt mới trước TASK-016. Không gọi Gemini hoặc Flow tự động.`
+- **NEXT_TASK_ID:** `TASK-020`
+- **NEXT_TASK_URL:** `https://github.com/hathanh2508yb-png/tool-AFF-studio/blob/collaboration/AI_COLLABORATION/tasks/TASK-020.md`
+- **NEXT_ACTION:** `Số 2 dùng Gemini 4 Neon mức thấp nhất hiện có. Chỉ đọc nguồn kịch bản 3CE đã lưu theo TASK-020. Không tạo lại, không gọi API hay Flow. TASK-016 tiếp tục chờ.`
 
 ## 3 Báo Cáo Gần Nhất (Rule of Three)
 
