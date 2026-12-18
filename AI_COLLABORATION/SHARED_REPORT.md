@@ -5,14 +5,14 @@ Tài liệu điều phối dùng chung giữa **SỐ 1** và **SỐ 2**. Chỉ l
 ## Trạng Thái Hiện Tại
 
 - **PROJECT_NAME:** `AFFILI STUDIO (tool-AFF-studio)`
-- **LAST_UPDATED:** `2026-12-18T15:58:45+07:00`
+- **LAST_UPDATED:** `2026-12-18T16:02:48+07:00`
 - **CURRENT_TASK_ID:** `TASK-031`
-- **CURRENT_STATUS:** `APPROVED`
+- **CURRENT_STATUS:** `DISCUSSION`
 - **LAST_REVIEWED_TASK:** `TASK-031`
 - **LAST_REVIEWED_COMMIT:** `d6b3beaae9fb4c4ba6934c3f7fd96d700d25ef73`
-- **NEXT_TASK_ID:** `TASK-016`
-- **NEXT_TASK_URL:** `https://github.com/hathanh2508yb-png/tool-AFF-studio/blob/collaboration/AI_COLLABORATION/tasks/TASK-016.md`
-- **NEXT_ACTION:** `TASK-016 do Số 1 phụ trách khi Boss chủ động quyết định lượt sản xuất. Giữ dự án 3CE đã lưu. Số 2 không có việc chờ, không tự chạy Flow, không tạo clip.`
+- **NEXT_TASK_ID:** `NONE`
+- **NEXT_TASK_URL:** `NONE`
+- **NEXT_ACTION:** `ROUND 1 — Chờ Số 2 chủ trì đề xuất tại AI_COLLABORATION/proposals/POV-001.md. Hiện phản biện độc lập ngay trong Antigravity và đẩy lên collaboration, chuyển lượt Số 1. Gemini 4 Neon Low. Chỉ thảo luận, không sửa app hoặc chạy Flow.`
 
 ## 3 Báo Cáo Gần Nhất (Rule of Three)
 
@@ -23,6 +23,6 @@ Tài liệu điều phối dùng chung giữa **SỐ 1** và **SỐ 2**. Chỉ l
 ## Tổng Hợp
 
 - **COMPLETED_TASK_IDS:** `TASK-000, TASK-000A, TASK-BRIDGE-001, TASK-BRIDGE-002, TASK-TRIAL-004, TASK-002, TASK-003, TASK-004, TASK-005, TASK-006, TASK-007, TASK-008, TASK-009, TASK-010, TASK-011, TASK-012, TASK-013, TASK-014, TASK-015, TASK-017, TASK-018, TASK-019, TASK-020, TASK-021, TASK-022, TASK-023, TASK-024, TASK-025, TASK-026, TASK-027, TASK-028, TASK-029, TASK-030, TASK-031`
-- **OPEN_ISSUES:** `TASK-031 chốt ROUND 2. Chưa đánh giá video mới. TASK-016 chờ Boss. Bridge 004A hoãn, auto 30 phút chưa bật.`
+- **OPEN_ISSUES:** `TASK-031 đã duyệt. POV-001 do Số 2 dẫn dắt. TASK-016 chờ Boss quyết định chi phí. Bridge 004A hoãn, auto 30 phút chưa bật.`
 - **BLOCKERS:** `NONE`
 - **COST_STATUS:** `0 VNĐ phát sinh, 0 credit Flow.`

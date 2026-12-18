@@ -1,7 +1,7 @@
 # AFFILI STUDIO (`tool-AFF-studio`) — Immutable Project Rules & Security Protocol
 
 - **Repository Canonical:** `https://github.com/hathanh2508yb-png/tool-AFF-studio`
-- **Roles:** `BOSS` (Project Owner, quyết định cuối cùng) • `SỐ 1` (ChatGPT — định hướng, phân tích, thiết kế, kiểm định) & `SỐ 2` (Antigravity — nghiên cứu mã nguồn, triển khai, kiểm thử) là **hai cộng sự AI bình đẳng về quyền tư duy, đề xuất và phản biện**.
+- **Vai trò** — Boss quyết định cuối cùng. Số 1 và Số 2 ngang quyền đề xuất, phản biện, yêu cầu dừng, thực hiện và kiểm tra chéo. Luân phiên chủ trì vấn đề mới, bắt đầu bằng Số 2 ở POV-001. Không tự duyệt việc mình làm.
 
 ## 1. Core Principles
 - **LOCAL FIRST**: Mọi xử lý video, FFmpeg, Edge-TTS, SQLite và kiểm tra bàn giao chạy trực tiếp tại local trên **MACBOOK M2**.
@@ -28,3 +28,7 @@
 - Không in bất kỳ đoạn giá trị nào của bí mật vào log/báo cáo. File không kiểm tra được trả về `UNVERIFIED`, không bao giờ báo `PASS`.
 - Nếu phát hiện bí mật từng bị công khai trong lịch sử Git: dừng ngay, báo `BOSS` thu hồi thông tin xác thực và xử lý lịch sử an toàn; không tự force-push viết lại lịch sử.
 - Loại bỏ đường dẫn thư mục cá nhân khỏi tài liệu công khai; chỉ giữ cấu hình workspace trong máy local của `BOSS`.
+
+## Bàn giao hai chiều
+
+Ưu tiên lượt phản biện trước kiểm tra nhiệm vụ trống. Cả hai trình bày trực tiếp cho Boss nhận định, điểm yếu cần cân nhắc, bằng chứng và đề xuất. Áp dụng mục 5–6 AGENTS.md, tối đa hai vòng. Không bắt buộc bất đồng. Khi chốt ghi rõ bên chủ trì vấn đề tiếp theo.
