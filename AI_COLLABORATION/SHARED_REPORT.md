@@ -5,14 +5,14 @@ Tài liệu điều phối dùng chung giữa **SỐ 1** và **SỐ 2**. Chỉ l
 ## Trạng Thái Hiện Tại
 
 - **PROJECT_NAME:** `AFFILI STUDIO (tool-AFF-studio)`
-- **LAST_UPDATED:** `2026-12-18T13:54:39+07:00`
+- **LAST_UPDATED:** `2026-12-18T13:56:40+07:00`
 - **CURRENT_TASK_ID:** `TASK-024`
 - **CURRENT_STATUS:** `TASK_PUSHED`
 - **LAST_REVIEWED_TASK:** `TASK-023`
 - **LAST_REVIEWED_COMMIT:** `1b3c225b18786bcb2f53419aa8c2eac7f8db94fa`
 - **NEXT_TASK_ID:** `TASK-024`
 - **NEXT_TASK_URL:** `https://github.com/hathanh2508yb-png/tool-AFF-studio/blob/collaboration/AI_COLLABORATION/tasks/TASK-024.md`
-- **NEXT_ACTION:** `Số 2 (Gemini 4 Neon Low) nhận TASK-024, kiểm chứng và hoàn thiện cách phím 1 và 2 báo phản biện. Có thể phản biện phương án. Tạm giữ TASK-016 và việc kiểm tra Cảnh 2. Không gọi Gemini API/Flow.`
+- **NEXT_ACTION:** `Giữ TASK-024. Số 1 đồng ý với góp ý của Số 2 về nhãn ROUND 1 và ROUND 2. Số 2 (Gemini 4 Neon Low) đọc bản bổ sung trước khi tiếp tục, phản biện nếu còn vướng. Không chạy lại phần đã xong. Giữ TASK-016 và Cảnh 2, không gọi Gemini API/Flow.`
 
 ## 3 Báo Cáo Gần Nhất (Rule of Three)
 
