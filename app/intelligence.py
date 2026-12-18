@@ -1104,6 +1104,15 @@ _STRUCTURE_SCENE_TEMPLATES: dict[str, list[dict[str, Any]]] = {
 }
 
 
+# Exact motion text saved by earlier Flow plans. Keep their original validation
+# lock, but update the default movement in copies without rewriting the project.
+_OLD_WAND_STROKE = (
+    "Touch the tip to bare skin near the wrist. Drag it 2 cm toward the knuckles "
+    "in one pass. Color appears only behind the moving tip on contact."
+)
+_OLD_WAND_LIFT = "Lift straight off the skin and move right, away from the hand."
+
+
 def resolve_scene_action_specs(
     category: str,
     product_name: str = "",
@@ -1188,14 +1197,13 @@ def resolve_scene_action_specs(
         scene1["intro_vi"] = "Mình mở ra xem đầu cọ nhé." if is_ftv else "Mình thử màu son này trên tay nhé."
         times = (0, round(dur * .375, 1), dur / 2, round(dur * .8125, 1), dur)
         ranges = tuple(f"{a:g}–{b:g}s" for a, b in zip(times, times[1:]))
+        contact = round(dur / 8, 1)
+        away = "" if is_ftv else " Do not return the wand to the tube neck."
         moves = (
-            "Touch the tip to bare skin near the wrist. Drag it 2 cm toward the knuckles "
-            "in one pass. Color appears only behind the moving tip on contact.",
-            (
-                "Lift straight off the skin and move right, away from the hand."
-                if is_ftv else
-                "Lift straight off the skin and move right, away from the hand. Do not return the wand to the tube neck."
-            ),
+            f"Left hand still. Lower the flat tip to bare skin near the wrist at {contact:g}s. "
+            f"Glide once 2 cm toward the knuckles in {times[1] - contact:g}s. "
+            "One stripe grows only where the tip has touched. Skin ahead stays bare.",
+            "Lift straight up. The stripe stops growing at lift-off. Then move right." + away,
             "Hold the wand at frame right.",
             "Hold this pose in silence.",
         )
@@ -1210,6 +1218,7 @@ def resolve_scene_action_specs(
                 "One continuous take, only the tip touches skin, never return wand to tube neck, max 2 hands"
             ),
             "beat_moves": moves,
+            "previous_contact_moves": (_OLD_WAND_STROKE, _OLD_WAND_LIFT + away),
             "timed_beats": True,
             "beat_ranges": ranges,
             "default_dialogue_s2_beats": (
@@ -1501,6 +1510,14 @@ def build_continuity_lock_block(
         previous = {k: prog[k].replace(current_tip, prior_tip) for k in ("start", "action", "end", "forbidden")}
         if all(saved_progressions[0].get(k) == v for k, v in previous.items()):
             prog = previous
+    if (scene_index == 2 and prog.get("previous_contact_moves")
+            and isinstance(saved_progressions, list) and len(saved_progressions) >= 2
+            and isinstance(saved_progressions[1], dict)):
+        old_action = prog["action"]
+        for new, old in zip(prog["beat_moves"], prog["previous_contact_moves"]):
+            old_action = old_action.replace(new, old, 1)
+        if saved_progressions[1].get("action") == old_action:
+            prog = {**prog, "action": old_action}
     # Older saved wand plans must still be editable and exportable. Check
     # their original state verbatim, while rebuilding all identity/voice locks.
     if (specs[1].get("timed_beats") and isinstance(saved_progressions, list)
@@ -2453,6 +2470,17 @@ def build_compact_flow_copy_prompt(
         if cleaned:
             cleaned = cleaned[0].upper() + cleaned[1:]
         return cleaned or raw_s
+
+    if spec.get("previous_contact_moves") and len(timed_lines) == len(spec["beat_moves"]):
+        # Match the old default pair exactly. Keep custom actions, timing and speech intact.
+        stroke, lift = spec["previous_contact_moves"]
+        t0, t1 = spec["beat_ranges"][:2]
+        prefix = timed_lines[0].removesuffix(stroke)
+        if (timed_lines[0].endswith(stroke)
+                and re.fullmatch(re.escape(t0) + r': (?:Say [“"][^”"]+[”"] )?', prefix)
+                and timed_lines[1] == f"{t1}: {lift}"):
+            timed_lines[0] = prefix + spec["beat_moves"][0]
+            timed_lines[1] = f"{t1}: {spec['beat_moves'][1]}"
 
     if timed_lines:
         m_start = re.search(r"(?:^|\n)Start:\s*(.+)$", body_for_parse, flags=re.MULTILINE)

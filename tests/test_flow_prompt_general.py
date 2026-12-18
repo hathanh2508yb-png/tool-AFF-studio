@@ -146,8 +146,8 @@ def test_2_liquid_wand_lipstick_3_scenes_ingredients_ftv_nospeech_and_stick_lip(
     assert "outside the crop" not in s2.lower()
     assert "never return wand to tube neck" in s2.lower()
     assert "Loaded wand tip hovers just above the bare skin" in s2
-    i1 = s2.index("0–3s: Say “Mình quẹt nhẹ một nét thôi.” Touch the tip to bare skin near the wrist.")
-    i2 = s2.index("3–4s: Lift straight off the skin and move right, away from the hand.")
+    i1 = s2.index("0–3s: Say “Mình quẹt nhẹ một nét thôi.” Left hand still.")
+    i2 = s2.index("3–4s: Lift straight up. The stripe stops growing at lift-off.")
     i3 = s2.index("4–6.5s: Hold the wand at frame right. With the finished swatch visible, say “Một lớp trên tay mình đây.”")
     i4 = s2.index("6.5–8s: Hold this pose in silence.")
     assert i1 < i2 < i3 < i4
@@ -347,7 +347,7 @@ def test_4_regeneration_user_dialogue_preservation_and_gemini_lock_sync(tmp_path
                 "prompt_flow": base["scenes"][1]["prompt_flow"].replace(
                     "Mình quẹt nhẹ một nét thôi.",
                     "Mình quẹt thử một nét rất dài rất dài khiến câu thoại vượt ngưỡng hai mươi tám tiếng để kiểm tra rút ngắn tự động nhé.",
-                ).replace("Touch the tip to bare skin near the wrist.", "Wipe the tip on the bottle rim."),
+                ).replace("Lower the flat tip to bare skin", "Wipe the tip on the bottle rim."),
                 "prompt_image": base["scenes"][1]["prompt_image"],
                 "prompt_video": base["scenes"][1]["prompt_video"],
                 "caption_vi": base["scenes"][1]["caption_vi"],
@@ -540,7 +540,15 @@ def test_6_ingredients_independent_start_and_ftv_unchanged(tmp_path: Path, monke
     # Both join points match cleanly: Scene 1 End -> Scene 2 Start and Scene 2 End -> Scene 3 Start
     assert s1_end == s2_start
     assert s2_end == s3_start
-    assert s2.index("Touch the tip") < s2.index("Drag it 2 cm") < s2.index("Color appears only behind") < s2.index("Lift straight off") < s2.index("Một lớp trên tay mình đây.")
+    order = [
+        "Lower the flat tip to bare skin near the wrist at 1s",
+        "Glide once 2 cm toward the knuckles in 2s",
+        "only where the tip has touched", "Skin ahead stays bare",
+        "Lift straight up", "stops growing at lift-off", "Then move right",
+        "Một lớp trên tay mình đây.",
+    ]
+    positions = [s2.index(part) for part in order]
+    assert positions == sorted(positions)
     assert s2.count("“") == 2
     assert "Only room tone in gaps" in s2 and "No echo or background voices" in s2
     assert "do not return the wand to the tube neck" in s2.lower()
@@ -563,7 +571,7 @@ def test_6_ingredients_independent_start_and_ftv_unchanged(tmp_path: Path, monke
     assert "Continue directly from Scene 2 end pose:" in ftv_scenes[2]["prompt_flow"]
     assert "outside the crop" not in ftv_scenes[1]["prompt_flow"]
     assert "beyond the wand path" in ftv_scenes[1]["prompt_flow"]
-    assert "Color appears only behind the moving tip" in ftv_scenes[1]["prompt_flow"]
+    assert "only where the tip has touched" in ftv_scenes[1]["prompt_flow"]
 
 
 
@@ -602,7 +610,7 @@ def test_lip_clay_with_food_default_create_edit_and_export(tmp_path: Path, monke
         assert "outside the crop" not in s2.lower()
         assert "One uncapped lip tube stands upright and still on the upper-left tabletop throughout" in s2
         assert "slightly flattened oval doe-foot tip with a smooth, fine velvet surface" in s2
-        assert "Color appears only behind the moving tip" in s2
+        assert "only where the tip has touched" in s2
         assert s2.index("Mình quẹt nhẹ một nét thôi.") < s2.index("Một lớp trên tay mình đây.")
         for phrase in ("Sealed food item", "visible food appearance", "phần món bên ngoài", "mochi"):
             assert phrase.casefold() not in pack.text.casefold()
@@ -782,3 +790,51 @@ def test_photo_copy_reaches_export_and_rejects_bad_replies(tmp_path: Path, monke
             assert "Một lớp trên tay mình đây" not in copied[1]["prompt_flow"]
             assert _extract_dialogue_line(plan["scenes"][2]["prompt_flow"]) == _extract_dialogue_line(
                 offline["scenes"][2]["prompt_flow"])
+
+
+def test_export_preexisting_wand_contact_keeps_speech_and_edits(tmp_path: Path, monkeypatch):
+    client = _setup_client(tmp_path, monkeypatch)
+    project = client.post("/api/projects", json={
+        "name": "Son kem 3CE Hazy Lip Clay 4g", "category": "makeup",
+        "product_price_vnd": 249000, "flow_model": "veo3_lite",
+    }).raise_for_status().json()
+    path = "/api/projects/" + project["id"]
+    for color in ("red", "pink"):
+        client.post(path + "/upload-products", files=[
+            ("files", (color + ".png", _png_bytes(color), "image/png"))
+        ]).raise_for_status()
+    plan = client.post(path + "/generate-plan", json={"offline_only": True}).raise_for_status().json()
+    sc = plan["scenes"][1]
+    script = plan["script"]
+    state = script["scene_progressions"][1]
+    # Recreate the old stored action and its matching continuity lock.
+    new = state["action"].split(" 4–6.5s ")[0]
+    old = ("0–3s Touch the tip to bare skin near the wrist. Drag it 2 cm toward the knuckles "
+           "in one pass. Color appears only behind the moving tip on contact. "
+           "3–4s Lift straight off the skin and move right, away from the hand. "
+           "Do not return the wand to the tube neck.")
+    state["action"] = state["action"].replace(new, old)
+    raw = sc["prompt_flow"].replace(new, old)
+    raw = re.sub(r"^0–3s: .*\n3–4s: .*", old.replace("0–3s ", "0–3s: Say “Thử một đường trên mu bàn tay.” ")
+                 .replace(" 3–4s ", "\n3–4s: "), raw, flags=re.M)
+    raw = raw.replace("Một lớp trên tay mình đây.", "Màu mịn mượt chuẩn ghê!")
+    raw += "\nPhoto details: matte cylinder with an angled flat velvet tip"
+    script["voiceover_vi"] = script["voiceover_vi"].replace(
+        _extract_dialogue_line(sc["prompt_flow"]), _extract_dialogue_line(raw))
+    db.update_project(project["id"], {"script": script})
+    db.update_scene(sc["id"], {"prompt_flow": raw})
+    endpoint = path + "/validated-flow-prompts"
+    shots = client.get(endpoint).raise_for_status().json()["scenes"]
+    copied = shots[1]["prompt_flow"]
+    assert client.get(endpoint, params={"scene_id": sc["id"]}).raise_for_status().json()["prompt_flow"] == copied
+    assert copied in client.get(path + "/export-flow-pack").raise_for_status().text
+    assert "to bare skin near the wrist at 1s" in copied and "stops growing at lift-off" in copied
+    assert "angled flat velvet tip" in copied
+    assert _extract_dialogue_line(copied) == "Thử một đường trên mu bàn tay. Màu mịn mượt chuẩn ghê!"
+    assert "249 nghìn" in shots[2]["prompt_flow"]
+    assert db.get_project(project["id"])["scenes"][1]["prompt_flow"] == raw
+    # If the user edited the motion, don't mix it with the new default.
+    edited_raw = re.sub(r"^(0–3s: .+?)Drag it 2 cm", r"\1Glide it slowly 2 cm", raw, flags=re.M)
+    db.update_scene(sc["id"], {"prompt_flow": edited_raw})
+    edited = client.get(endpoint).raise_for_status().json()["scenes"][1]["prompt_flow"]
+    assert "Glide it slowly 2 cm" in edited and "stops growing at lift-off" not in edited
