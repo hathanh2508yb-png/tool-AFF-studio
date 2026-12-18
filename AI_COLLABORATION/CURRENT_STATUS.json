@@ -5,14 +5,15 @@
   "default_branch": "main",
   "collaboration_branch": "collaboration",
   "active_task": "TASK-029",
-  "status": "READY_FOR_REVIEW",
+  "status": "CHANGES_REQUESTED",
   "branch": "collaboration",
   "base_commit": "f3e4ec806e6961269a3144d79c89a035338af303",
   "implementation_commit": "e9d94b0029f448ad245cb9789dc2d1119531972d",
-  "updated_at": "2026-12-18T15:13:12+07:00",
+  "updated_at": "2026-12-18T15:18:56+07:00",
   "response_path": "AI_COLLABORATION/responses/TASK-029_RESPONSE.md",
   "test_results_path": "AI_COLLABORATION/test_results/TASK-029_TEST.md",
   "shared_report_path": "AI_COLLABORATION/SHARED_REPORT.md",
   "antigravity_version": "2.38.0",
-  "additional_cost_vnd": 0
+  "additional_cost_vnd": 0,
+  "review_path": "AI_COLLABORATION/reviews/TASK-029_REVIEW.md"
 }
