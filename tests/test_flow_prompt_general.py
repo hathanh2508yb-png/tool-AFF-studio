@@ -528,7 +528,7 @@ def test_6_ingredients_independent_start_and_ftv_unchanged(tmp_path: Path, monke
     s2_end = s2.split("End: ")[1].splitlines()[0]
     s3_start = s3.split("Start: ")[1].splitlines()[0]
     assert "clean and completely unmarked" in s2_start and "stripe" not in s2_start
-    assert "Loaded wand tip hovers just above the bare skin near the wrist" in s2_start
+    assert "Loaded wand tip hovers just above the bare skin on the center of the back of the left hand (mid-hand, well below the knuckles)" in s2_start
     for pf in (s1, s2, s3):
         assert "outside the crop" not in pf.lower()
         assert "One uncapped lip tube stands upright and still on the upper-left tabletop throughout" in pf
@@ -828,7 +828,7 @@ def test_export_preexisting_wand_contact_keeps_speech_and_edits(tmp_path: Path, 
     copied = shots[1]["prompt_flow"]
     assert client.get(endpoint, params={"scene_id": sc["id"]}).raise_for_status().json()["prompt_flow"] == copied
     assert copied in client.get(path + "/export-flow-pack").raise_for_status().text
-    assert "to bare skin near the wrist at 1s" in copied and "stops growing at lift-off" in copied
+    assert "on the center of the back of the left hand (mid-hand, well below the knuckles) at 1s" in copied and "stops growing at lift-off" in copied
     assert "angled flat velvet tip" in copied
     assert _extract_dialogue_line(copied) == "Thử một đường trên mu bàn tay. Màu mịn mượt chuẩn ghê!"
     assert "249 nghìn" in shots[2]["prompt_flow"]

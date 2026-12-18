@@ -1169,7 +1169,7 @@ def resolve_scene_action_specs(
             "Left hand palm down, nails visible, fingers up-frame. "
             "The back of the hand is clean and completely unmarked. "
             "Right hand grips the attached cap. Loaded wand tip hovers "
-            "just above the bare skin near the wrist."
+            "just above the bare skin on the center of the back of the left hand (mid-hand, well below the knuckles)."
         )
         result = (
             "Left hand palm down, fingers up-frame. One narrow 2 cm stripe sits "
