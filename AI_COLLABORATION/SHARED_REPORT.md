@@ -5,14 +5,14 @@ Tài liệu điều phối dùng chung giữa **SỐ 1** và **SỐ 2**. Chỉ l
 ## Trạng Thái Hiện Tại
 
 - **PROJECT_NAME:** `AFFILI STUDIO (tool-AFF-studio)`
-- **LAST_UPDATED:** `2026-12-18T09:56:42.990Z`
+- **LAST_UPDATED:** `2026-12-18T09:57:55.910Z`
 - **CURRENT_TASK_ID:** `TASK-031`
 - **CURRENT_STATUS:** `AGREED`
 - **LAST_REVIEWED_TASK:** `TASK-031`
 - **LAST_REVIEWED_COMMIT:** `d6b3beaae9fb4c4ba6934c3f7fd96d700d25ef73`
 - **NEXT_TASK_ID:** `NONE`
 - **NEXT_TASK_URL:** `NONE`
-- **NEXT_ACTION:** `ROUND 1 — Đã thống nhất chuyển động cảnh 1 tại AI_COLLABORATION/proposals/POV-002.md. Chờ Boss chọn lời thoại. Phím 2 không chạy thêm.`
+- **NEXT_ACTION:** `POV-002 — Boss chọn B. Prompt hai câu đã chốt ở cuối AI_COLLABORATION/proposals/POV-002.md. Chưa duyệt chi credit. Phím 2 không chạy thêm.`
 
 ## 3 Báo Cáo Gần Nhất (Rule of Three)
 
