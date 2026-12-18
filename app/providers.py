@@ -287,7 +287,9 @@ def _photo_request(plan, name, wand):
         '(max 14 syllables). Action: match the first movement of shot 2 (max 7 syllables). '
         'Result: react to the visible result (max 6 syllables). No price, deals, effects or unsupported claims. '
         + ('Require a rigid lip container and a visible applicator; otherwise set visible false. Describe tip profile and surface. '
-           'One stroke only, then compare it to the tip without inventing shade.' if wand else '')
+           'Already open. Shot 1 shows the tip without skin contact. Shot 2: say you are testing '
+           'one stroke on the back of the hand. Result compares the mark to the tip, no new action. '
+           'No lip application, opening, blending, second coat or invented shade.' if wand else '')
         + '\nProduct and shot actions: ' + json.dumps([name, actions], ensure_ascii=False)
     )
 
@@ -302,18 +304,33 @@ def _apply_photo_copy(plan, data, voice, wand):
                   or not re.search(r"tip|applicator|doe.foot", appearance, re.I))
     ):
         raise ValueError("incompatible appearance")
+    # Preserve valid observations even when one timed speech block is unusable.
+    wrong_move = re.compile(
+        r"\b(?:(?:mở|vặn|đậy|đóng|rút|nhúng|chấm|tán|miết|lau|bôi|thoa|đánh|tô|chồng|chỉ tay)"
+        r"|(?:lên|trên|vào|ra) (?:môi|mặt|lòng bàn tay)|(?:lớp|lần|nét) (?:hai|thứ hai|nữa))\b",
+        re.I,
+    )
     lines = []
     for key, limit in (("opening", 14), ("action", 7), ("result", 6)):
-        line = data[key].strip()
+        line = data.get(key)
+        line = line.strip() if isinstance(line, str) else ""
         if (not re.fullmatch(r"[^\W\d_][\w ,.'!?-]{1,100}", line)
                 or re.search(r"\b\d+\b|\b(?:giá|nghìn|triệu|đồng|giảm)\b", line, re.I)
                 or not 2 <= _estimate_spoken_units_vi(line) <= limit):
-            raise ValueError("invalid dialogue")
+            line = ""
+        if wand and (wrong_move.search(line)
+                     or (key == "action" and (not re.search(r"\b(quẹt|thử|kéo|swatch)\b", line, re.I)
+                                              or re.search(r"\b(thêm|lại|nữa|hai)\b", line, re.I)))
+                     or (key == "result" and re.search(r"\b(quẹt|kéo|thử|nghiêng|xoay)\b", line, re.I))):
+            line = ""
         lines.append(line)
     opening, action, result = lines
     scenes = [dict(sc) for sc in plan["scenes"]]
     for i, sc in enumerate(scenes):
         raw = sc["prompt_flow"]
+        if (i == 0 and not opening) or (i == 1 and not (action and result)):
+            sc["prompt_flow"] = raw.rstrip() + "\nPhoto details: " + appearance
+            continue
         if i == 1 and wand:
             beats = iter((action, result))
             raw, n = re.subn(r'(?i)(\bsay\s+[“"])[^”"]+([”"])',
@@ -329,7 +346,7 @@ def _apply_photo_copy(plan, data, voice, wand):
     estimates, warnings = _build_plan_speech_metrics(scenes, True, 8, voice)
     if any(e["is_over_estimate"] for e in estimates[:2]):
         raise ValueError("speech too long")
-    return dict(plan, scenes=scenes, scene_speech_estimates=estimates, speech_warnings=warnings,
+    return dict(plan, scenes=scenes, partial_dialogue=not all(lines), scene_speech_estimates=estimates, speech_warnings=warnings,
                 voiceover_vi=" ".join(_extract_dialogue_line(s["prompt_flow"]) for s in scenes))
 
 
@@ -500,7 +517,8 @@ async def generate_plan_with_gemini(
 
         if photo_mode:
             plan = _apply_photo_copy(base_plan, parsed, voice_key, wand)
-            plan["planner_source"] = f"gemini_photo:{gemini_model}"
+            source = "gemini_photo_partial" if plan.pop("partial_dialogue") else "gemini_photo"
+            plan["planner_source"] = f"{source}:{gemini_model}"
             return plan
 
         final_plan, notes, fell_back = validate_and_enforce_plan_locks(
