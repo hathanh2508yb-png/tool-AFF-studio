@@ -1018,3 +1018,55 @@ def test_ftv_liquid_wand_scene1_closed_no_open_neck_contradiction() -> None:
     assert "Continue directly from Scene 1 end pose:" in s2
     assert "Continue directly from Scene 2 end pose:" in s3
     assert "open neck stay visible" in s2 and "open neck stay visible" in s3
+
+
+def test_frame_continue_copy_scenes_2_and_3_preserves_db_and_regular_copy(tmp_path: Path, monkeypatch) -> None:
+    """TASK-031: frame_continue=true adapts validated Copy for Scenes 2-3 to single-start-frame continuation without #1/#2 refs, while keeping DB, regular Copy, Scene 1, dialogue, and TXT untouched."""
+    client = _setup_client(tmp_path, monkeypatch)
+    for img_count, with_obs in ((2, True), (1, False)):
+        proj = client.post(
+            "/api/projects",
+            json={
+                "name": "Son Kem Bùn Mịn Lì 3CE Hazy Lip Clay 4g",
+                "brand_name": "3CE",
+                "category": "makeup",
+                "pov_setting": "auto",
+                "voice_style": "female_north",
+                "scene_count": 3,
+                "clip_duration_sec": 8,
+                "aspect_ratio": "9:16",
+                "flow_model": "veo3_lite",
+                "product_price_vnd": 249000,
+            },
+        ).json()
+        pid = proj["id"]
+        files = [("files", (f"p{i}.png", _png_bytes("brown" if i == 1 else "pink"), "image/png")) for i in range(1, img_count + 1)]
+        client.post(f"/api/projects/{pid}/upload-products", files=files).raise_for_status()
+        planned = client.post(f"/api/projects/{pid}/generate-plan", json={"offline_only": True}).json()
+        if with_obs:
+            for sc in planned["scenes"]:
+                db.update_scene(sc["id"], {"prompt_flow": "Photo details: Orange matte tube, silver cap.\n" + sc["prompt_flow"]})
+        before_db = db.get_project(pid)
+        s1_id, s2_id, s3_id = [sc["id"] for sc in planned["scenes"]]
+
+        reg_s2 = client.get(f"/api/projects/{pid}/validated-flow-prompts", params={"scene_id": s2_id}).json()["prompt_flow"]
+        reg_s3 = client.get(f"/api/projects/{pid}/validated-flow-prompts", params={"scene_id": s3_id}).json()["prompt_flow"]
+        fc_s1 = client.get(f"/api/projects/{pid}/validated-flow-prompts", params={"scene_id": s1_id, "frame_continue": "true"}).json()["prompt_flow"]
+        reg_s1 = client.get(f"/api/projects/{pid}/validated-flow-prompts", params={"scene_id": s1_id}).json()["prompt_flow"]
+        fc_s2 = client.get(f"/api/projects/{pid}/validated-flow-prompts", params={"scene_id": s2_id, "frame_continue": "true"}).json()["prompt_flow"]
+        fc_s3 = client.get(f"/api/projects/{pid}/validated-flow-prompts", params={"scene_id": s3_id, "frame_continue": "true"}).json()["prompt_flow"]
+
+        # Scene 1 unchanged; DB unchanged
+        assert fc_s1 == reg_s1
+        assert db.get_project(pid)["scenes"] == before_db["scenes"]
+        # Scenes 2 & 3 frame-continue: no #1/#2 refs, has single-start-frame continuation, keeps dialogue & Photo details
+        for idx, (reg, fc) in ((2, (reg_s2, fc_s2)), (3, (reg_s3, fc_s3))):
+            assert "#1" not in fc and "#2" not in fc
+            assert f"single start frame extracted from the end of Scene {idx - 1}" in fc
+            assert "without re-opening the cap" in fc
+            assert f"Start: Continue directly from Scene {idx - 1} end pose:" in fc
+            assert _extract_dialogue_line(fc) == _extract_dialogue_line(reg)
+            if with_obs:
+                assert "Photo details: Orange matte tube, silver cap." in fc
+        assert "clean and completely unmarked" in fc_s2
+        assert "One narrow 2 cm stripe sits" in fc_s3 and "249 nghìn" in fc_s3

@@ -470,18 +470,22 @@ async function flushEditedScenePrompts(projectId) {
   }
 }
 
-async function copyValidatedSceneFlow(sceneId, textareaValue) {
+async function copyValidatedSceneFlow(sceneId, textareaValue, frameContinue = false) {
   if (!state.project) return false;
   try {
     const cur = ((state.project && state.project.scenes) || []).find((x) => String(x.id) === String(sceneId));
     if (cur && textareaValue !== undefined && textareaValue !== (cur.prompt_flow || "")) {
       await saveScenePromptFlow(state.project.id, sceneId, textareaValue);
     }
+    const fcParam = frameContinue ? "&frame_continue=true" : "";
     const res = await api(
-      `/api/projects/${state.project.id}/validated-flow-prompts?scene_id=${encodeURIComponent(sceneId)}`
+      `/api/projects/${state.project.id}/validated-flow-prompts?scene_id=${encodeURIComponent(sceneId)}${fcParam}`
     );
     await navigator.clipboard.writeText(res.prompt_flow);
-    showToast(`Đã kiểm khóa giọng & copy Prompt Cảnh ${cur ? cur.scene_index : ""}! Dán sang labs.google/fx/tools/flow nhé.`);
+    const label = frameContinue
+      ? `Prompt nối cảnh Cảnh ${cur ? cur.scene_index : ""} (từ khung cuối cảnh trước)`
+      : `Prompt Cảnh ${cur ? cur.scene_index : ""}`;
+    showToast(`Đã kiểm khóa giọng & copy ${label}! Dán sang labs.google/fx/tools/flow nhé.`);
     return true;
   } catch (err) {
     showToast(`Không thể copy prompt: ${err.message}`, 5500);
@@ -861,7 +865,10 @@ function renderScenesStep2() {
       <div class="flow-box">
         <div class="row-between">
           <strong class="small" style="color:#93c5fd;">Prompt chuẩn Google Flow • ${refBadge}</strong>
-          <button class="btn btn-primary small-btn btn-copy-flow">📋 Copy</button>
+          <div class="row-gap">
+            <button class="btn btn-primary small-btn btn-copy-flow">📋 Copy</button>
+            ${Number(sc.scene_index) >= 2 ? `<button class="btn btn-secondary small-btn btn-copy-frame-continue" title="Copy nối cảnh dùng khung cuối cảnh trước làm Start Frame (không gọi Ảnh #1/#2)">🔗 Copy nối cảnh</button>` : ""}
+          </div>
         </div>
         <textarea class="sc-pflow" data-scene-id="${sc.id}" rows="4">${sc.prompt_flow || ""}</textarea>
       </div>
@@ -881,10 +888,16 @@ function renderScenesStep2() {
     `;
 
     const copyFlowBtn = card.querySelector(".btn-copy-flow");
+    const copyFrameBtn = card.querySelector(".btn-copy-frame-continue");
     const pflowEl = card.querySelector(".sc-pflow");
     copyFlowBtn.onclick = async () => {
-      await copyValidatedSceneFlow(sc.id, pflowEl.value);
+      await copyValidatedSceneFlow(sc.id, pflowEl.value, false);
     };
+    if (copyFrameBtn) {
+      copyFrameBtn.onclick = async () => {
+        await copyValidatedSceneFlow(sc.id, pflowEl.value, true);
+      };
+    }
     pflowEl.addEventListener("change", async () => {
       try {
         await saveScenePromptFlow(state.project.id, sc.id, pflowEl.value);

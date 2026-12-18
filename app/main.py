@@ -850,12 +850,16 @@ def api_delete_product_image(project_id: str, index: int) -> dict[str, Any]:
 
 
 @app.get("/api/projects/{project_id}/validated-flow-prompts")
-def api_get_validated_flow_prompts(project_id: str, scene_id: str | None = None) -> dict[str, Any]:
+def api_get_validated_flow_prompts(
+    project_id: str,
+    scene_id: str | None = None,
+    frame_continue: bool = False,
+) -> dict[str, Any]:
     """Validate active voice lock consistency across scenes and return clean prompts ready for clipboard copy."""
     proj = db.get_project(project_id)
     if not proj:
         raise HTTPException(status_code=404, detail="Không tìm thấy dự án.")
-    res = validate_project_flow_prompts(proj, scene_id=scene_id)
+    res = validate_project_flow_prompts(proj, scene_id=scene_id, frame_continue=frame_continue)
     if not res["ok"]:
         raise HTTPException(status_code=400, detail=" ".join(res["errors"]))
     return res

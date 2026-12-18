@@ -2616,9 +2616,40 @@ def build_compact_flow_copy_prompt(
     return "\n".join(ln for ln in lines if ln)
 
 
+def adapt_copy_prompt_for_frame_continue(prompt_flow: str, scene_index: int) -> str:
+    """Adapt an already-validated Copy prompt (Scenes 2+) for single-start-frame continuation without mutating saved data."""
+    idx = int(scene_index or 1)
+    if idx < 2 or not prompt_flow:
+        return prompt_flow
+    prev_idx = idx - 1
+    out = prompt_flow
+    frame_ref = (
+        f"Continue directly from the single start frame extracted from the end of Scene {prev_idx}; "
+        "keep the exact tube, single attached cap-wand, hands, and lighting from that start frame without re-opening the cap."
+    )
+    out = re.sub(
+        r"Match body and color to image #1 and applicator geometry to #2\.",
+        frame_ref,
+        out,
+    )
+    out = re.sub(
+        r"Match body, color, cap, and label to image #1\.",
+        frame_ref,
+        out,
+    )
+    out = re.sub(
+        r"(?m)^Start:\s*(?!Continue directly from Scene \d+ end pose:)",
+        f"Start: Continue directly from Scene {prev_idx} end pose: ",
+        out,
+        count=1,
+    )
+    return out
+
+
 def validate_project_flow_prompts(
     proj: dict[str, Any],
     scene_id: str | None = None,
+    frame_continue: bool = False,
 ) -> dict[str, Any]:
     """Validate project voice + continuity consistency before copying a scene prompt, copying all prompts, or exporting Flow pack."""
     active_key, voice_cfg = get_voice_profile(proj.get("voice_style"))
@@ -2726,11 +2757,14 @@ def validate_project_flow_prompts(
         )
     if not errors:
         for idx_v, vs in enumerate(validated_scenes):
-            vs["prompt_flow"] = build_compact_flow_copy_prompt(
+            compact_pf = build_compact_flow_copy_prompt(
                 proj,
                 target_scenes[idx_v],
                 cont_profile=cont_profile,
             )
+            if frame_continue and int(vs.get("scene_index") or 1) >= 2:
+                compact_pf = adapt_copy_prompt_for_frame_continue(compact_pf, int(vs.get("scene_index") or 1))
+            vs["prompt_flow"] = compact_pf
         if scene_id is not None and validated_scenes:
             target_prompt = validated_scenes[0]["prompt_flow"]
 
