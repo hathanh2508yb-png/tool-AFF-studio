@@ -1172,8 +1172,8 @@ def resolve_scene_action_specs(
             "just above the bare skin near the wrist."
         )
         result = (
-            "Left hand palm down, fingers up-frame. One narrow 2 cm stripe runs "
-            "toward the knuckles on the back of the hand near the wrist. "
+            "Left hand palm down, fingers up-frame. One narrow 2 cm stripe sits "
+            "on the center of the back of the left hand (mid-hand, well below the knuckles). "
             "Wand held still at frame right, off the skin."
         )
         parked = "The open tube stays upright in the upper left, beyond the wand path. "
@@ -1200,8 +1200,8 @@ def resolve_scene_action_specs(
         contact = round(dur / 8, 1)
         away = "" if is_ftv else " Do not return the wand to the tube neck."
         moves = (
-            f"Left hand still. Lower the flat tip to bare skin near the wrist at {contact:g}s. "
-            f"Glide once 2 cm toward the knuckles in {times[1] - contact:g}s. "
+            f"Left hand still. Lower the flat tip to bare skin on the center of the back of the left hand (mid-hand, well below the knuckles) at {contact:g}s. "
+            f"Glide once 2 cm across the center of the back of the hand in {times[1] - contact:g}s. "
             "One stripe grows only where the tip has touched. Skin ahead stays bare.",
             "Lift straight up. The stripe stops growing at lift-off. Then move right." + away,
             "Hold the wand at frame right.",
@@ -2518,7 +2518,7 @@ def build_compact_flow_copy_prompt(
         audio_line = f"Audio: {sfx_text} AUDIO LOCK (STRICT NO-SPEECH): No spoken dialogue."
 
     if has_speech:
-        audio_line += " One speaker. Each line once. No echo or background voices."
+        audio_line += " One speaker. Each line once. No echo or background voices. Strictly silent after speech ends; zero breathing, zero vocalization, zero groaning or background murmur."
         if timed_lines:
             audio_line += " Only room tone in gaps."
 

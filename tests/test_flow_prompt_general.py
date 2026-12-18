@@ -427,7 +427,7 @@ def test_5_compact_copy_output_lipstick_and_shirt_offline(tmp_path: Path, monkey
     for idx, cs in enumerate(copied_scenes):
         raw_len = len(internal_scenes[idx]["prompt_flow"])
         cpf = cs["prompt_flow"]
-        assert len(cpf) < 2200
+        assert len(cpf) < 2500
         assert len(cpf) < raw_len * 0.55
         assert cpf == client.get(f"/api/projects/{pid}/validated-flow-prompts", params={"scene_id": cs["id"]}).json()["prompt_flow"]
         assert cpf in vp_data["copy_all_text"]
@@ -541,8 +541,8 @@ def test_6_ingredients_independent_start_and_ftv_unchanged(tmp_path: Path, monke
     assert s1_end == s2_start
     assert s2_end == s3_start
     order = [
-        "Lower the flat tip to bare skin near the wrist at 1s",
-        "Glide once 2 cm toward the knuckles in 2s",
+        "Lower the flat tip to bare skin on the center of the back of the left hand (mid-hand, well below the knuckles) at 1s",
+        "Glide once 2 cm across the center of the back of the hand in 2s",
         "only where the tip has touched", "Skin ahead stays bare",
         "Lift straight up", "stops growing at lift-off", "Then move right",
         "Một lớp trên tay mình đây.",

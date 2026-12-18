@@ -139,7 +139,7 @@ def test_1_boss_makeup_fixture_concise_dialogue_and_clean_3_scene_prompts(
     assert "open the cap" not in s1_low
     assert "outside the crop" not in s1_low
     # Scene 2: timed swatch beats on back of left hand keeping tube upright at upper left, NO fingertip blend, NO duplicate dialogue
-    assert "0–3s: say “mình quẹt nhẹ một nét thôi.” left hand still. lower the flat tip to bare skin near the wrist at 1s." in s2_low
+    assert "0–3s: say “mình quẹt nhẹ một nét thôi.” left hand still. lower the flat tip to bare skin on the center of the back of the left hand (mid-hand, well below the knuckles) at 1s." in s2_low
     assert "4–6.5s: hold the wand at frame right. with the finished swatch visible, say “một lớp trên tay mình đây.”" in s2_low
     assert "outside the crop" not in s2_low
     assert "tán nhẹ" not in s2_low and "open the cap" not in s2_low
