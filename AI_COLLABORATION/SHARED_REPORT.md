@@ -5,20 +5,14 @@ Tài liệu điều phối dùng chung giữa **SỐ 1** và **SỐ 2**. Chỉ l
 ## Trạng Thái Hiện Tại
 
 - **PROJECT_NAME:** `AFFILI STUDIO (tool-AFF-studio)`
-- **LAST_UPDATED:** `2026-12-18T11:40:55+07:00`
-- **CURRENT_TASK_ID:** `TASK-023`
-- **CURRENT_STATUS:** `APPROVED`
+- **LAST_UPDATED:** `2026-12-18T13:54:39+07:00`
+- **CURRENT_TASK_ID:** `TASK-024`
+- **CURRENT_STATUS:** `TASK_PUSHED`
 - **LAST_REVIEWED_TASK:** `TASK-023`
 - **LAST_REVIEWED_COMMIT:** `1b3c225b18786bcb2f53419aa8c2eac7f8db94fa`
-- **NEXT_TASK_ID:** `TASK-016`
-- **NEXT_TASK_URL:** `https://github.com/hathanh2508yb-png/tool-AFF-studio/blob/collaboration/AI_COLLABORATION/tasks/TASK-016.md`
-- **NEXT_ACTION:** `Số 2 (Gemini 4 Neon Low) khi nhận phím 2, xác minh đầu ra Copy Cảnh 2 trên máy sau khi đồng bộ collaboration. Chỉ khởi động lại nếu máy chủ chưa chạy mã mới. Xem hướng dẫn kiểm tra dưới đây. TASK-016 vẫn chờ Boss, không gọi Gemini hay Flow.`
-
-## Kiểm tra tại máy sau đồng bộ TASK-023
-
-- Chỉ đọc trên ứng dụng cục bộ. Chọn dự án 3CE Hazy Lip Clay gần nhất có hai ảnh và kịch bản Gemini. Lấy kết quả của nút Copy Cảnh 2 qua GET `/api/projects/{id}/validated-flow-prompts?scene_id={id_canh_2}`. Không dựa vào nội dung thô trong ô soạn thảo.
-- Xác nhận cọ chạm da ở giây 1, quẹt một nét 2 cm trong 2 giây, màu chỉ theo phần đã tiếp xúc, nhấc thẳng rồi mới đưa sang phải. Đối chiếu hai câu thoại với bản đã lưu. Chỉ kết luận về prompt.
-- Báo Boss ngay trong Antigravity mã commit đang chạy, kết quả và điểm lệch nếu có. Nếu không xác định được đúng dự án thì báo chưa xác minh. Không sửa mã hoặc dữ liệu, không tạo lại kịch bản, không chạy kiểm thử nặng, không gọi dịch vụ ngoài để tạo nội dung, không tạo clip, không đẩy dữ liệu lên GitHub.
+- **NEXT_TASK_ID:** `TASK-024`
+- **NEXT_TASK_URL:** `https://github.com/hathanh2508yb-png/tool-AFF-studio/blob/collaboration/AI_COLLABORATION/tasks/TASK-024.md`
+- **NEXT_ACTION:** `Số 2 (Gemini 4 Neon Low) nhận TASK-024, kiểm chứng và hoàn thiện cách phím 1 và 2 báo phản biện. Có thể phản biện phương án. Tạm giữ TASK-016 và việc kiểm tra Cảnh 2. Không gọi Gemini API/Flow.`
 
 ## 3 Báo Cáo Gần Nhất (Rule of Three)
 
@@ -29,6 +23,6 @@ Tài liệu điều phối dùng chung giữa **SỐ 1** và **SỐ 2**. Chỉ l
 ## Tổng Hợp
 
 - **COMPLETED_TASK_IDS:** `TASK-000, TASK-000A, TASK-BRIDGE-001, TASK-BRIDGE-002, TASK-TRIAL-004, TASK-002, TASK-003, TASK-004, TASK-005, TASK-006, TASK-007, TASK-008, TASK-009, TASK-010, TASK-011, TASK-012, TASK-013, TASK-014, TASK-015, TASK-017, TASK-018, TASK-019, TASK-020, TASK-021, TASK-022, TASK-023`
-- **OPEN_ISSUES:** `Ảnh chụp Bước 2 của Boss cho thấy Gemini đã phân tích ảnh. Đã kiểm tra câu lệnh quẹt son ngoại tuyến. Chưa kiểm chứng chuyển động hay âm thanh trên clip Flow mới. Bridge 004A hoãn, auto 30 phút chưa bật.`
+- **OPEN_ISSUES:** `Đã ghi nhận quy tắc hai chiều tại bec8342. Cần xác nhận xử lý phản biện thực tế qua phím 1/2. Sau TASK-024 tiếp tục kiểm tra Cảnh 2, đối chiếu vị trí cọ và khả năng giữ lời ngắn khi lọc âm. Chưa xác nhận video. Bridge 004A hoãn, auto 30 phút chưa bật.`
 - **BLOCKERS:** `NONE`
 - **COST_STATUS:** `0 VNĐ phát sinh, 0 credit Flow.`
