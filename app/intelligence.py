@@ -2462,16 +2462,32 @@ def build_compact_flow_copy_prompt(
     photo_note = str(spec.get("use_photo_reference_note") or "Use the reference photo for product packaging, color, and label.").strip()
     hand_text = str(cp.get("hand_style") or "").strip() or "max 2 hands of same reviewer, no human face, natural short unpolished nails, same simple sleeves"
 
+    wand_tip_lock = (
+        "The lip wand has an elongated, slightly flattened doe-foot tip with a smooth, fine velvet surface "
+        "and a soft beveled edge, completely smooth and uniform. "
+        "The only cap is permanently attached to the wand in the right hand from the first frame, "
+        "with no spare cap on the tabletop."
+    )
+
     raw_pf = str(sc.get("prompt_flow") or "")
+    is_liquid_wand = detect_product_structure(
+        eff_cat, product_name, str(proj.get("props_text") or ""), str(cp.get("packaging_details") or "")
+    ) == "makeup_liquid_wand"
+    if is_liquid_wand:
+        hand_text = re.sub(r",?\s*no human face\b", "", hand_text, flags=re.IGNORECASE).strip(", ")
+        if "bottom edge" not in hand_text.lower():
+            hand_text = f"{hand_text}, entering from the bottom edge"
     observation = re.search(r"^Photo details: ([^\n]{1,240})$", raw_pf, re.MULTILINE)
     if observation:
-        if spec.get("use_wand_detail"):
+        if spec.get("use_wand_detail") or is_liquid_wand:
             photo_note = (
                 "One rigid liquid lip color bottle stands on its base at upper left, open threaded neck visible, label facing camera. "
-                "The right hand holds its only cap with the applicator attached. "
+                f"{wand_tip_lock} "
                 "Match body and color to image #1 and applicator geometry to #2."
             )
         photo_note = observation.group(0).rstrip(". ") + ". " + photo_note
+    elif is_liquid_wand and "doe-foot tip" not in photo_note and "velvet" not in photo_note:
+        photo_note = f"{photo_note.rstrip('. ')}. {wand_tip_lock}"
     body_for_parse = re.sub(
         r"CONTINUITY\s+LOCK\s*\([^)]*\):.*?(?=CONSISTENCY\s+LOCK:|$)",
         " ",
@@ -2556,8 +2572,12 @@ def build_compact_flow_copy_prompt(
             audio_line += " Only room tone in gaps."
 
     visual = "Keep packaging, color, scale, and label matched to the photo."
+    if is_liquid_wand:
+        visual = (
+            "High-angle downward POV filling the frame with the tabletop, tilted slightly so the upright "
+            "label and open neck stay visible; only hands and product are in frame."
+        )
     if spec.get("use_wand_detail"):
-        visual = "Use the same hands and sleeves throughout."
         # Only adapt the old default text. Keep custom directions verbatim.
         if sc_idx == 1:
             for idx, key in enumerate(("start", "action")):

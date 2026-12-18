@@ -427,7 +427,7 @@ def test_5_compact_copy_output_lipstick_and_shirt_offline(tmp_path: Path, monkey
     for idx, cs in enumerate(copied_scenes):
         raw_len = len(internal_scenes[idx]["prompt_flow"])
         cpf = cs["prompt_flow"]
-        assert len(cpf) < 2500
+        assert len(cpf) < 2650
         assert len(cpf) < raw_len * 0.55
         assert cpf == client.get(f"/api/projects/{pid}/validated-flow-prompts", params={"scene_id": cs["id"]}).json()["prompt_flow"]
         assert cpf in vp_data["copy_all_text"]
@@ -785,6 +785,9 @@ def test_photo_copy_reaches_export_and_rejects_bad_replies(tmp_path: Path, monke
             for left, right in zip(copied, copied[1:]):
                 assert left["prompt_flow"].split("End: ")[1].splitlines()[0] == right["prompt_flow"].split("Start: ")[1].splitlines()[0]
             assert "spiral bristles" not in copied[1]["prompt_flow"]
+            assert "elongated, slightly flattened doe-foot tip with a smooth, fine velvet surface" in copied[1]["prompt_flow"]
+            assert "High-angle downward POV filling the frame with the tabletop" in copied[1]["prompt_flow"]
+            assert "no human face" not in copied[1]["prompt_flow"].lower()
             assert sample["opening"] in copied[0]["prompt_flow"]
             assert sample["action"] in copied[1]["prompt_flow"] and sample["result"] in copied[1]["prompt_flow"]
             assert "Một lớp trên tay mình đây" not in copied[1]["prompt_flow"]
