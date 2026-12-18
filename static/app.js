@@ -795,8 +795,10 @@ function renderScenesStep2() {
   scenes.forEach((sc) => {
     const card = document.createElement("div");
     card.className = "scene-card";
-    const imgHtml = sc.image_url
-      ? `<img src="${sc.image_url}?t=${Date.now()}" alt="Scene ${sc.scene_index}" />`
+    const prodUrls = (state.project && state.project.product_image_urls) || [];
+    const displayImgUrl = (sc.scene_index === 2 && prodUrls.length >= 2) ? prodUrls[1] : sc.image_url;
+    const imgHtml = displayImgUrl
+      ? `<img src="${displayImgUrl}?t=${Date.now()}" alt="Scene ${sc.scene_index}" />`
       : `<div class="muted small" style="padding:12px;text-align:center;">Chưa gắn ảnh</div>`;
 
     const refBadge = sc.scene_index === 2 ? "Đính kèm Ảnh SP #2 (nếu có)" : "Đính kèm Ảnh SP #1";
