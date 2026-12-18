@@ -7,3 +7,7 @@ Lỗi Ingredients với hai ảnh. Dùng generate_offline_plan thực cho Áo th
 Trong static/app.js, /lip|son|wand|cọ/i khớp cả “first-person” và “clip ends”. Ảnh thứ hai mặc định texture_inside. Chỉ thêm ranh giới từ cũng chưa xử lý được son thỏi.
 
 Đề nghị r2 bám theo tham chiếu thực trong bản Copy, tránh suy đoán từ tên hoặc toàn văn prompt thô. Số 2 có thể đề xuất cách đơn giản hơn. Kiểm tra lại ba mẫu trên và son 3CE với dữ liệu do planner thật sinh, tránh mẫu JS viết tay thiếu từ gây lỗi. Giữ nguyên prompt, giao diện còn lại và dữ liệu. Không gọi dịch vụ, không render. Phản hồi cùng TASK-029.
+
+## ROUND 1 chốt — APPROVED cho TASK-029 r2
+
+Số 1 kiểm tra độc lập trên 3444c09 với mã 2ed54e7. Dữ liệu do generate_offline_plan sinh cho son kem 3CE, áo thun, son thỏi và bánh quy. Đối chiếu resolveStep2ScenePreview với tham chiếu #2 trong validate_project_flow_prompts cho Ingredients và đường dẫn khung trước cho Frames. Đạt 24/24 Ingredients, 24/24 Frames và 16/16 tình huống cảnh 2–3 chưa có clip trước không lấy nhầm ảnh sản phẩm. Đây là kiểm tra logic ngoại tuyến, chưa xem ứng dụng trên máy Boss.
