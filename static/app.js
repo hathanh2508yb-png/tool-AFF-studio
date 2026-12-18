@@ -538,6 +538,38 @@ async function downloadValidatedFlowPack(e) {
   }
 }
 
+function formatPlannerSourceNotice(source) {
+  if (typeof source !== "string") return "";
+  const s = source.trim();
+  if (!s) return "";
+  const httpMatch = /^offline_fallback \(HTTP (\d{3})\)$/.exec(s);
+  if (httpMatch) {
+    const code = Number(httpMatch[1]);
+    if (code >= 100 && code <= 599) {
+      return `Gemini lỗi HTTP ${code}. Kịch bản đang dùng mẫu dự phòng.`;
+    }
+  }
+  if (s === "offline_fallback (HTTPStatusError)") {
+    return "Gemini gặp lỗi HTTP. Bản cũ chưa lưu mã lỗi.";
+  }
+  if (s.startsWith("gemini_photo:")) {
+    return "Gemini đã phân tích ảnh để viết mô tả và lời thoại. Hãy đối chiếu với ảnh gốc.";
+  }
+  if (s.startsWith("gemini_photo_partial:")) {
+    return "Gemini đã phân tích ảnh. Một phần lời thoại đang dùng mẫu dự phòng.";
+  }
+  if (s.startsWith("gemini:")) {
+    return "Kịch bản được tạo bằng Gemini.";
+  }
+  if (s === "offline_template") {
+    return "Kịch bản đang dùng mẫu offline có sẵn (chưa có phân tích ảnh từ Gemini).";
+  }
+  if (s.startsWith("offline")) {
+    return "Kịch bản đang dùng mẫu dự phòng offline (chưa có phân tích ảnh từ Gemini).";
+  }
+  return "";
+}
+
 function hydrateProjectToUI(proj) {
   state.project = proj;
   $("inpCategory").value = proj.category || "food";
@@ -650,6 +682,18 @@ function hydrateProjectToUI(proj) {
     } else {
       bkBanner.classList.add("hidden");
       bkBanner.innerHTML = "";
+    }
+  }
+
+  const plannerBanner = $("plannerStatusBanner");
+  if (plannerBanner) {
+    const notice = formatPlannerSourceNotice(sc.planner_source || "");
+    if (notice) {
+      plannerBanner.textContent = notice;
+      plannerBanner.classList.remove("hidden");
+    } else {
+      plannerBanner.textContent = "";
+      plannerBanner.classList.add("hidden");
     }
   }
 
@@ -1174,14 +1218,7 @@ async function init() {
       hydrateProjectToUI(planned);
       await refreshProjectList();
       switchStep(2);
-      const source = planned.script?.planner_source || "";
-      const status = source.startsWith("gemini_photo:")
-        ? "Gemini đã dùng ảnh để viết mô tả và lời thoại. Hãy đối chiếu với ảnh gốc."
-        : source.startsWith("gemini_photo_partial:")
-          ? "Đã dùng mô tả ảnh của Gemini. Một phần lời thoại dùng mẫu dự phòng."
-          : source.startsWith("offline")
-            ? "Đang dùng mẫu có sẵn. Chưa có mô tả ảnh hợp lệ từ Gemini."
-            : "Đã tạo kịch bản.";
+      const status = formatPlannerSourceNotice(planned.script?.planner_source || "") || "Đã tạo kịch bản.";
       showToast((planned.backup_project_id ? "Đã sao lưu dự án cũ. " : "") + status, 6000);
     } catch (err) {
       showToast(err.message, 6000);

@@ -502,14 +502,15 @@ async def generate_plan_with_gemini(
         wand = bool(base_plan["scenes"][1].get("preserve_flow_sequence"))
         parts[0]["text"] = _photo_request(base_plan, product_name, wand)
 
-    url = f"{GEMINI_BASE}/{gemini_model}:generateContent?key={api_key.strip()}"
+    url = f"{GEMINI_BASE}/{gemini_model}:generateContent"
+    headers = {"x-goog-api-key": api_key.strip()}
     payload = {
         "contents": [{"parts": parts}],
         "generationConfig": {"responseMimeType": "application/json", "temperature": 0.6},
     }
     try:
         async with httpx.AsyncClient(timeout=45.0) as client:
-            r = await client.post(url, json=payload)
+            r = await client.post(url, headers=headers, json=payload)
             r.raise_for_status()
             data = r.json()
         raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
@@ -536,6 +537,13 @@ async def generate_plan_with_gemini(
             else f"gemini:{gemini_model}"
         )
         return final_plan
+    except httpx.HTTPStatusError as exc:
+        code = exc.response.status_code if exc.response is not None else None
+        base_plan["planner_source"] = (
+            f"offline_fallback (HTTP {int(code)})"
+            if isinstance(code, int) and 100 <= code <= 599
+            else "offline_fallback (HTTPStatusError)"
+        )
     except Exception as exc:
         base_plan["planner_source"] = f"offline_fallback ({type(exc).__name__})"
 
