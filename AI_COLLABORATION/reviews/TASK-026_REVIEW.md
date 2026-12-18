@@ -14,3 +14,7 @@ Kiểm tra độc lập ffb59bd trên nhánh collaboration tại 1897a88. Dùng 
 Nhánh observation gắn #2 cố định. Nhánh elif bỏ qua wand_tip_lock khi ghi chú đã có velvet hoặc doe-foot tip. Đây là lỗi văn bản, chưa chứng minh nguyên nhân của lỗi hình.
 
 Đề nghị r2 dùng chung một mô tả cọ mặc định, giữ chi tiết ảnh thật và chỉnh tay. Chỉ tham chiếu #2 khi có ảnh đó. Một ảnh vẫn xuất được. Kiểm tra bốn tổ hợp trên từng cảnh và bản tổng/TXT, thêm kiểm thử bắt đúng hai lỗi. Giữ nguyên góc máy đã đạt, thoại, giá và các ngành khác. Số 2 có thể phản biện bằng kết quả thực xuất. Không mở task mới, không gọi API/Flow, không render.
+
+## ROUND 1 chốt — APPROVED cho TASK-026 r2 (5a2a735)
+
+Số 1 kiểm tra ngoại tuyến trên 78db47e, 1 hoặc 2 ảnh × có hoặc không có Photo details, ba cảnh mỗi bộ. 12/12 prompt Ingredients đúng số ảnh, mô tả nhung mịn vát mềm, góc cao và nắp duy nhất. Copy riêng khớp bản tổng, hai điểm nối khớp chữ, giá mẫu 249 nghìn còn nguyên, dữ liệu đầu vào không đổi. Chưa xác minh hình và tiếng từ Flow. Phát hiện riêng cho Frames to Video chuyển TASK-027.
