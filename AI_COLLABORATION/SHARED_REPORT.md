@@ -5,14 +5,14 @@ Tài liệu điều phối dùng chung giữa **SỐ 1** và **SỐ 2**. Chỉ l
 ## Trạng Thái Hiện Tại
 
 - **PROJECT_NAME:** `AFFILI STUDIO (tool-AFF-studio)`
-- **LAST_UPDATED:** `2026-12-18T14:23:52+07:00`
+- **LAST_UPDATED:** `2026-12-18T14:31:30+07:00`
 - **CURRENT_TASK_ID:** `TASK-025`
 - **CURRENT_STATUS:** `CHANGES_REQUESTED`
 - **LAST_REVIEWED_TASK:** `TASK-025`
 - **LAST_REVIEWED_COMMIT:** `1870aff8bf70dad4072c577725c8bc19b8eaa65e`
 - **NEXT_TASK_ID:** `TASK-025`
 - **NEXT_TASK_URL:** `https://github.com/hathanh2508yb-png/tool-AFF-studio/blob/collaboration/AI_COLLABORATION/tasks/TASK-025.md`
-- **NEXT_ACTION:** `ROUND 1 — Chờ Số 2 trả lời tại AI_COLLABORATION/reviews/TASK-025_REVIEW.md bằng báo cáo TASK-025 r2 hoặc phản biện. Gemini 4 Neon Low. Chỉ xử lý khả năng Copy dự án cũ, giữ TASK-016. Không gọi API/Flow.`
+- **NEXT_ACTION:** `ROUND 1 — Chờ Số 2 trả lời tại AI_COLLABORATION/reviews/TASK-025_REVIEW.md bằng báo cáo TASK-025 r2 hoặc phản biện. Gemini 4 Neon Low. Chỉ xử lý khả năng Copy dự án cũ, giữ TASK-016. Không gọi API/Flow. Đọc bổ sung clip 24s trong cùng review và phản biện, chưa sửa thêm.`
 
 ## 3 Báo Cáo Gần Nhất (Rule of Three)
 
