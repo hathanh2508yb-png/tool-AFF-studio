@@ -750,7 +750,9 @@ def test_photo_copy_reaches_export_and_rejects_bad_replies(tmp_path: Path, monke
         offline = client.post(url + "/generate-plan", json={"offline_only": True}).raise_for_status().json()
         assert not post.called
         for i, override in enumerate(({}, {"visible": False}, {"action": "quá dài " * 12},
-                                      {"appearance": "Black mascara spoolie"}, {"result": "Giá chỉ ba triệu."})):
+                                      {"appearance": "Black mascara spoolie"},
+                                      {"action": "Mình mở nắp rồi thoa lên môi."},
+                                      {"result": "Mình quẹt thêm lần nữa."}, {"result": "Giá chỉ ba triệu."})):
             post.return_value = Mock()
             post.return_value.json.return_value = {"candidates": [{"content": {
                 "parts": [{"text": json.dumps({**sample, **override})}]}}]}
@@ -760,12 +762,20 @@ def test_photo_copy_reaches_export_and_rejects_bad_replies(tmp_path: Path, monke
             assert len(parts) == 3 and parts[1]["inline_data"] != parts[2]["inline_data"]
             copied = client.get(url + "/validated-flow-prompts").raise_for_status().json()["scenes"]
             pack = client.get(url + "/export-flow-pack").raise_for_status().text
+            if "action" in override or "result" in override:
+                assert plan["script"]["planner_source"].startswith("gemini_photo_partial:")
+                assert sample["appearance"] in pack and sample["opening"] in copied[0]["prompt_flow"]
+                assert "Một lớp trên tay mình đây" in copied[1]["prompt_flow"]
+                assert next(iter(override.values())) not in pack
+                continue
             if override:
                 assert plan["script"]["planner_source"].startswith("offline_fallback")
                 assert sample["appearance"] not in pack
                 continue
             assert plan["script"]["planner_source"].startswith("gemini_photo")
             assert all(sample["appearance"] in s["prompt_flow"] and s["prompt_flow"] in pack for s in copied)
+            for left, right in zip(copied, copied[1:]):
+                assert left["prompt_flow"].split("End: ")[1].splitlines()[0] == right["prompt_flow"].split("Start: ")[1].splitlines()[0]
             assert "spiral bristles" not in copied[1]["prompt_flow"]
             assert sample["opening"] in copied[0]["prompt_flow"]
             assert sample["action"] in copied[1]["prompt_flow"] and sample["result"] in copied[1]["prompt_flow"]
