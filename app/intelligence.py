@@ -2422,11 +2422,11 @@ def build_compact_flow_copy_prompt(
     if observation:
         if spec.get("use_wand_detail"):
             photo_note = (
-                "One rigid lipstick container upright at upper left, open neck visible. "
+                "One rigid liquid lip color bottle stands on its base at upper left, open threaded neck visible, label facing camera. "
                 "The right hand holds its only cap with the applicator attached. "
                 "Match body and color to image #1 and applicator geometry to #2."
             )
-        photo_note = observation.group(0) + " " + photo_note
+        photo_note = observation.group(0).rstrip(". ") + ". " + photo_note
     body_for_parse = re.sub(
         r"CONTINUITY\s+LOCK\s*\([^)]*\):.*?(?=CONSISTENCY\s+LOCK:|$)",
         " ",
