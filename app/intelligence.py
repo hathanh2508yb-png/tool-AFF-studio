@@ -2637,12 +2637,13 @@ def adapt_copy_prompt_for_frame_continue(prompt_flow: str, scene_index: int) -> 
         frame_ref,
         out,
     )
-    out = re.sub(
-        r"(?m)^Start:\s*(?!Continue directly from Scene \d+ end pose:)",
-        f"Start: Continue directly from Scene {prev_idx} end pose: ",
-        out,
-        count=1,
-    )
+    if not re.search(r"(?m)^Start:\s*Continue(?:\s+directly)?\s+from\s+Scene\s+\d+\s+end\s+pose:", out, flags=re.IGNORECASE):
+        out = re.sub(
+            r"(?m)^Start:[ \t]*",
+            f"Start: Continue directly from Scene {prev_idx} end pose: ",
+            out,
+            count=1,
+        )
     return out
 
 

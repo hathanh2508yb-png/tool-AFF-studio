@@ -474,13 +474,25 @@ async function copyValidatedSceneFlow(sceneId, textareaValue, frameContinue = fa
   if (!state.project) return false;
   try {
     const cur = ((state.project && state.project.scenes) || []).find((x) => String(x.id) === String(sceneId));
-    if (cur && textareaValue !== undefined && textareaValue !== (cur.prompt_flow || "")) {
-      await saveScenePromptFlow(state.project.id, sceneId, textareaValue);
+    let res;
+    if (frameContinue) {
+      res = await api(`/api/projects/${state.project.id}/validated-flow-prompts`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          scene_id: String(sceneId),
+          draft_prompt_flow: textareaValue !== undefined ? textareaValue : (cur ? cur.prompt_flow || "" : ""),
+          frame_continue: true,
+        }),
+      });
+    } else {
+      if (cur && textareaValue !== undefined && textareaValue !== (cur.prompt_flow || "")) {
+        await saveScenePromptFlow(state.project.id, sceneId, textareaValue);
+      }
+      res = await api(
+        `/api/projects/${state.project.id}/validated-flow-prompts?scene_id=${encodeURIComponent(sceneId)}`
+      );
     }
-    const fcParam = frameContinue ? "&frame_continue=true" : "";
-    const res = await api(
-      `/api/projects/${state.project.id}/validated-flow-prompts?scene_id=${encodeURIComponent(sceneId)}${fcParam}`
-    );
     await navigator.clipboard.writeText(res.prompt_flow);
     const label = frameContinue
       ? `Prompt nối cảnh Cảnh ${cur ? cur.scene_index : ""} (từ khung cuối cảnh trước)`
@@ -854,6 +866,8 @@ function renderScenesStep2() {
         ? `<img src="${prev.previewUrls[0].url}?t=${bust}" alt="${prev.previewUrls[0].tag}" />`
         : `<div class="muted small" style="padding:12px;text-align:center;">${prev.emptyNote}</div>`;
 
+    const cp = (state.project && state.project.continuity_profile) || {};
+    const isFtvMode = (cp.effective_workflow_mode || cp.workflow_mode) === "frames_to_video";
     const refBadge = prev.refBadge;
 
     card.innerHTML = `
@@ -867,7 +881,7 @@ function renderScenesStep2() {
           <strong class="small" style="color:#93c5fd;">Prompt chuẩn Google Flow • ${refBadge}</strong>
           <div class="row-gap">
             <button class="btn btn-primary small-btn btn-copy-flow">📋 Copy</button>
-            ${Number(sc.scene_index) >= 2 ? `<button class="btn btn-secondary small-btn btn-copy-frame-continue" title="Copy nối cảnh dùng khung cuối cảnh trước làm Start Frame (không gọi Ảnh #1/#2)">🔗 Copy nối cảnh</button>` : ""}
+            ${Number(sc.scene_index) >= 2 && !isFtvMode ? `<button class="btn btn-secondary small-btn btn-copy-frame-continue" title="Copy nối cảnh dùng khung cuối cảnh trước làm Start Frame (không gọi Ảnh #1/#2)">🔗 Copy nối cảnh</button>` : ""}
           </div>
         </div>
         <textarea class="sc-pflow" data-scene-id="${sc.id}" rows="4">${sc.prompt_flow || ""}</textarea>

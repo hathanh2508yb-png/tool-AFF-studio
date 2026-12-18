@@ -849,6 +849,12 @@ def api_delete_product_image(project_id: str, index: int) -> dict[str, Any]:
     return _serialize_project(updated)
 
 
+class ValidatedFlowCopyRequest(BaseModel):
+    scene_id: str
+    draft_prompt_flow: str | None = None
+    frame_continue: bool = True
+
+
 @app.get("/api/projects/{project_id}/validated-flow-prompts")
 def api_get_validated_flow_prompts(
     project_id: str,
@@ -860,6 +866,26 @@ def api_get_validated_flow_prompts(
     if not proj:
         raise HTTPException(status_code=404, detail="Không tìm thấy dự án.")
     res = validate_project_flow_prompts(proj, scene_id=scene_id, frame_continue=frame_continue)
+    if not res["ok"]:
+        raise HTTPException(status_code=400, detail=" ".join(res["errors"]))
+    return res
+
+
+@app.post("/api/projects/{project_id}/validated-flow-prompts")
+def api_post_validated_flow_prompts(project_id: str, req: ValidatedFlowCopyRequest) -> dict[str, Any]:
+    """Validate and return an in-memory adapted Copy prompt (e.g., frame_continue) without mutating saved DB data."""
+    proj = db.get_project(project_id)
+    if not proj:
+        raise HTTPException(status_code=404, detail="Không tìm thấy dự án.")
+    proj_copy = dict(proj)
+    scenes_copy = [dict(s) for s in (proj.get("scenes") or [])]
+    if req.draft_prompt_flow is not None:
+        for s in scenes_copy:
+            if str(s.get("id")) == str(req.scene_id):
+                s["prompt_flow"] = req.draft_prompt_flow
+                break
+    proj_copy["scenes"] = scenes_copy
+    res = validate_project_flow_prompts(proj_copy, scene_id=req.scene_id, frame_continue=req.frame_continue)
     if not res["ok"]:
         raise HTTPException(status_code=400, detail=" ".join(res["errors"]))
     return res

@@ -1070,3 +1070,23 @@ def test_frame_continue_copy_scenes_2_and_3_preserves_db_and_regular_copy(tmp_pa
                 assert "Photo details: Orange matte tube, silver cap." in fc
         assert "clean and completely unmarked" in fc_s2
         assert "One narrow 2 cm stripe sits" in fc_s3 and "249 nghìn" in fc_s3
+
+        # Unsaved draft edit via POST /validated-flow-prompts: validated & copied in-memory, DB untouched
+        raw_s2 = before_db["scenes"][1]["prompt_flow"]
+        draft_s2 = raw_s2.replace("Mình quẹt nhẹ một nét thôi.", "Mình quẹt thử một đường nhẹ.")
+        post_res = client.post(
+            f"/api/projects/{pid}/validated-flow-prompts",
+            json={"scene_id": s2_id, "draft_prompt_flow": draft_s2, "frame_continue": True},
+        )
+        assert post_res.status_code == 200, post_res.text
+        post_pf = post_res.json()["prompt_flow"]
+        assert "Mình quẹt thử một đường nhẹ." in post_pf
+        assert "#1" not in post_pf and "#2" not in post_pf
+        assert db.get_project(pid)["scenes"][1]["prompt_flow"] == raw_s2
+
+    # Frames-to-Video already has Start prefix -> frame_continue=true never duplicates it
+    client.put(f"/api/projects/{pid}", json={"continuity_profile": {"workflow_mode": "frames_to_video"}}).raise_for_status()
+    ftv_plan = client.post(f"/api/projects/{pid}/generate-plan", json={"offline_only": True}).json()
+    ftv_s2_id = ftv_plan["scenes"][1]["id"]
+    ftv_fc = client.get(f"/api/projects/{pid}/validated-flow-prompts", params={"scene_id": ftv_s2_id, "frame_continue": "true"}).json()["prompt_flow"]
+    assert ftv_fc.count("Continue directly from Scene 1 end pose:") == 1
