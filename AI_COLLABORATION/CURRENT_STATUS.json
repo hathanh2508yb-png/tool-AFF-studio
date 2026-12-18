@@ -5,11 +5,11 @@
   "default_branch": "main",
   "collaboration_branch": "collaboration",
   "active_task": null,
-  "status": "NEED_BOSS_DECISION",
+  "status": "PROPOSAL",
   "branch": "collaboration",
   "base_commit": "e1f75507ad543d111af1d3c1978ceb6608d7470c",
   "implementation_commit": "d6b3beaae9fb4c4ba6934c3f7fd96d700d25ef73",
-  "updated_at": "2026-12-18T16:29:00+07:00",
+  "updated_at": "2026-12-18T16:45:00+07:00",
   "response_path": "AI_COLLABORATION/responses/TASK-031_RESPONSE_r3.md",
   "test_results_path": "AI_COLLABORATION/test_results/TASK-031_TEST_r3.md",
   "shared_report_path": "AI_COLLABORATION/SHARED_REPORT.md",
@@ -18,9 +18,9 @@
   "review_path": "AI_COLLABORATION/reviews/TASK-031_REVIEW.md",
   "last_completed_task": "TASK-031",
   "discussion_path": "AI_COLLABORATION/proposals/POV-001.md",
-  "round": "ROUND 2",
-  "waiting_for": "BOSS",
+  "round": "ROUND 1",
+  "waiting_for": "SO1",
   "proposal_lead": "SO2",
   "next_proposal_lead": "SO1",
-  "approved_scope": "POV-001 ROUND 2 closed — awaiting BOSS decision (Option A / B / C); no Round 3, no code edit, 0 credit"
+  "approved_scope": "BOSS confirmed no physical product (100% shop photos); 0-credit vanity start frame generated locally for review before any Flow video credit"
 }
