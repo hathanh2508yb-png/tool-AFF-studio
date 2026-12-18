@@ -967,3 +967,54 @@ def test_four_combinations_wand_tip_and_image_refs() -> None:
                     assert "image #1" in pf.lower() and "#2" in pf
                 if with_obs:
                     assert "Photo details: Orange matte tube, silver cap." in pf
+
+
+def test_ftv_liquid_wand_scene1_closed_no_open_neck_contradiction() -> None:
+    """TASK-027: Frames-to-Video Scene 1 starts closed without forcing 'open neck stay visible' or 'from the first frame' detached cap, while Scenes 2-3 continue from previous end pose."""
+    plan = generate_offline_plan(
+        product_name="Son Kem Bùn Mịn Lì 3CE Hazy Lip Clay 4g",
+        brand_name="3CE",
+        price_vnd=249000,
+        props_text="",
+        deal_text="",
+        theme_color="rose",
+        mode="pov_review",
+        category="makeup",
+        pov_setting="auto",
+        voice_style="female_north",
+        scene_count=3,
+        clip_duration_sec=8,
+        aspect_ratio="9:16",
+        flow_model="veo3_lite",
+        cost_tier="google_flow_135k",
+        product_images=["/tmp/img_1.png"],
+        continuity_profile={"workflow_mode": "frames_to_video"},
+    )
+    scenes = [dict(sc, id=str(sc["scene_index"])) for sc in plan["scenes"]]
+    proj = {
+        "id": "p_ftv_027",
+        "name": "Son Kem Bùn Mịn Lì 3CE Hazy Lip Clay 4g",
+        "brand_name": "3CE",
+        "product_price_vnd": 249000,
+        "category": "makeup",
+        "pov_setting": "auto",
+        "voice_style": "female_north",
+        "scene_count": 3,
+        "clip_duration_sec": 8,
+        "aspect_ratio": "9:16",
+        "flow_model": "veo3_lite",
+        "product_images": ["/tmp/img_1.png"],
+        "continuity_profile": {"workflow_mode": "frames_to_video"},
+        "script": plan,
+        "scenes": scenes,
+    }
+    res = validate_project_flow_prompts(proj)
+    assert res["ok"], res["errors"]
+    s1, s2, s3 = [s["prompt_flow"] for s in res["scenes"]]
+    assert "Closed tube stands upright" in s1
+    assert "open neck stay visible" not in s1
+    assert "from the first frame" not in s1.lower()
+    assert "When visible after opening, the lip wand has an elongated, slightly flattened doe-foot tip" in s1
+    assert "Continue directly from Scene 1 end pose:" in s2
+    assert "Continue directly from Scene 2 end pose:" in s3
+    assert "open neck stay visible" in s2 and "open neck stay visible" in s3

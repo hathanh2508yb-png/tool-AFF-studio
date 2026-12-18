@@ -2492,6 +2492,14 @@ def build_compact_flow_copy_prompt(
             "clear of both hands and the wand path. Its open neck is visible and its label faces the camera. "
             f"{wand_tip_lock} {img_ref}"
         )
+    elif is_liquid_wand and is_ftv:
+        obs_prefix = (observation.group(0).rstrip(". ") + ". ") if observation else ""
+        ftv_tip = (
+            "When visible after opening, the lip wand has an elongated, slightly flattened doe-foot tip with a smooth, "
+            "fine velvet surface and a soft beveled edge, completely smooth and uniform; the single cap stays attached "
+            "to the wand with no spare cap."
+        )
+        photo_note = f"{obs_prefix}{photo_note.rstrip('. ')}. {ftv_tip}"
     elif observation:
         photo_note = observation.group(0).rstrip(". ") + ". " + photo_note
     body_for_parse = re.sub(
@@ -2579,10 +2587,16 @@ def build_compact_flow_copy_prompt(
 
     visual = "Keep packaging, color, scale, and label matched to the photo."
     if is_liquid_wand:
-        visual = (
-            "High-angle downward POV filling the frame with the tabletop, tilted slightly so the upright "
-            "label and open neck stay visible; only hands and product are in frame."
-        )
+        if is_ftv and sc_idx == 1:
+            visual = (
+                "High-angle downward POV filling the frame with the tabletop, tilted slightly so the upright "
+                "tube label stays clearly visible; only hands and product are in frame."
+            )
+        else:
+            visual = (
+                "High-angle downward POV filling the frame with the tabletop, tilted slightly so the upright "
+                "label and open neck stay visible; only hands and product are in frame."
+            )
     if spec.get("use_wand_detail"):
         # Only adapt the old default text. Keep custom directions verbatim.
         if sc_idx == 1:
