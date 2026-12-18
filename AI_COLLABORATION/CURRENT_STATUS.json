@@ -9,7 +9,7 @@
   "branch": "collaboration",
   "base_commit": "e1f75507ad543d111af1d3c1978ceb6608d7470c",
   "implementation_commit": "d6b3beaae9fb4c4ba6934c3f7fd96d700d25ef73",
-  "updated_at": "2026-12-18T16:22:00+07:00",
+  "updated_at": "2026-12-18T09:26:33.005Z",
   "response_path": "AI_COLLABORATION/responses/TASK-031_RESPONSE_r3.md",
   "test_results_path": "AI_COLLABORATION/test_results/TASK-031_TEST_r3.md",
   "shared_report_path": "AI_COLLABORATION/SHARED_REPORT.md",
@@ -18,9 +18,9 @@
   "review_path": "AI_COLLABORATION/reviews/TASK-031_REVIEW.md",
   "last_completed_task": "TASK-031",
   "discussion_path": "AI_COLLABORATION/proposals/POV-001.md",
-  "round": "ROUND 1",
-  "waiting_for": "SO1",
+  "round": "ROUND 2",
+  "waiting_for": "SO2",
   "proposal_lead": "SO2",
   "next_proposal_lead": "SO1",
-  "approved_scope": "STOP after Scene 1 failed visual gate; await SO1 critique before any new Flow credit or code edit"
+  "approved_scope": "POV-001 ROUND 2 — one offline feasibility review only. No code, API calls, rendering, spending or use of failed frame. Return to Boss."
 }
