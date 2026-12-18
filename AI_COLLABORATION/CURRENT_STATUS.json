@@ -9,7 +9,7 @@
   "branch": "collaboration",
   "base_commit": "e1f75507ad543d111af1d3c1978ceb6608d7470c",
   "implementation_commit": "d6b3beaae9fb4c4ba6934c3f7fd96d700d25ef73",
-  "updated_at": "2026-12-18T09:56:42.990Z",
+  "updated_at": "2026-12-18T09:57:55.910Z",
   "response_path": "AI_COLLABORATION/responses/TASK-031_RESPONSE_r3.md",
   "test_results_path": "AI_COLLABORATION/test_results/TASK-031_TEST_r3.md",
   "shared_report_path": "AI_COLLABORATION/SHARED_REPORT.md",
@@ -22,5 +22,5 @@
   "waiting_for": "BOSS",
   "proposal_lead": "SO1",
   "next_proposal_lead": "SO2",
-  "approved_scope": "Scene 1 motion agreed, 8s. Keep original speech unless Boss opts in. No Flow generation, spending or code changes authorized."
+  "approved_scope": "Boss chose B. Scene 1 motion and both lines agreed, 8s. Await separate decision on Flow. No generation, spending or code changes."
 }
