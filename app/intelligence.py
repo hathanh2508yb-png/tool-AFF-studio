@@ -1112,6 +1112,34 @@ _OLD_WAND_STROKE = (
 )
 _OLD_WAND_LIFT = "Lift straight off the skin and move right, away from the hand."
 
+_HISTORICAL_WAND_REPLACEMENTS: tuple[tuple[str, str], ...] = (
+    (
+        "just above the bare skin near the wrist.",
+        "just above the bare skin on the center of the back of the left hand (mid-hand, well below the knuckles).",
+    ),
+    (
+        "One narrow 2 cm stripe runs toward the knuckles on the back of the hand near the wrist.",
+        "One narrow 2 cm stripe sits on the center of the back of the left hand (mid-hand, well below the knuckles).",
+    ),
+    (
+        "Lower the flat tip to bare skin near the wrist at ",
+        "Lower the flat tip to bare skin on the center of the back of the left hand (mid-hand, well below the knuckles) at ",
+    ),
+    (
+        "Glide once 2 cm toward the knuckles in ",
+        "Glide once 2 cm across the center of the back of the hand in ",
+    ),
+)
+
+
+def _upgrade_historical_wand_defaults(text: str) -> str:
+    """Upgrade exact historical liquid-wand default phrases in-memory without altering custom edits or loosening locks."""
+    out = text
+    for old_phrase, new_phrase in _HISTORICAL_WAND_REPLACEMENTS:
+        if old_phrase in out:
+            out = out.replace(old_phrase, new_phrase)
+    return out
+
 
 def resolve_scene_action_specs(
     category: str,
@@ -2483,18 +2511,23 @@ def build_compact_flow_copy_prompt(
             timed_lines[1] = f"{t1}: {spec['beat_moves'][1]}"
 
     if timed_lines:
+        timed_lines = [_upgrade_historical_wand_defaults(ln) for ln in timed_lines]
         m_start = re.search(r"(?:^|\n)Start:\s*(.+)$", body_for_parse, flags=re.MULTILINE)
         m_end = re.search(r"(?:^|\n)End:\s*(.+)$", body_for_parse, flags=re.MULTILINE)
-        start_text = _clean_ingredients_start((m_start.group(1).strip() if m_start else spec["start"]).strip())
-        end_text = (m_end.group(1).strip() if m_end else spec["end"]).strip()
+        start_text = _upgrade_historical_wand_defaults(
+            _clean_ingredients_start((m_start.group(1).strip() if m_start else spec["start"]).strip())
+        )
+        end_text = _upgrade_historical_wand_defaults((m_end.group(1).strip() if m_end else spec["end"]).strip())
         seq_lines = [f"Start: {start_text}", *timed_lines, f"End: {end_text}"]
     else:
         m_start = re.search(r"\bStart:\s*(.+?)(?=\s+Move:\s*|\s+End:\s*|\n|$)", body_for_parse, flags=re.DOTALL)
         m_move = re.search(r"\bMove:\s*(.+?)(?=\s+End:\s*|\n|$)", body_for_parse, flags=re.DOTALL)
         m_end = re.search(r"\bEnd:\s*(.+?)(?=\s+Audio:\s*|\n|$)", body_for_parse, flags=re.DOTALL)
-        start_text = _clean_ingredients_start((m_start.group(1).strip() if m_start else spec["start"]).strip())
-        move_text = (m_move.group(1).strip() if m_move else spec["action"]).strip()
-        end_text = (m_end.group(1).strip() if m_end else spec["end"]).strip()
+        start_text = _upgrade_historical_wand_defaults(
+            _clean_ingredients_start((m_start.group(1).strip() if m_start else spec["start"]).strip())
+        )
+        move_text = _upgrade_historical_wand_defaults((m_move.group(1).strip() if m_move else spec["action"]).strip())
+        end_text = _upgrade_historical_wand_defaults((m_end.group(1).strip() if m_end else spec["end"]).strip())
         if sc_idx >= 3 and "point at cart" not in move_text.lower():
             move_text = f"{move_text.rstrip('.')}." + " Do not point at cart."
         seq_lines = [f"Start: {start_text}", f"Action: {move_text}", f"End: {end_text}"]
@@ -2625,9 +2658,10 @@ def validate_project_flow_prompts(
             saved_progressions=script.get("scene_progressions"),
         )
         # Require continuity lock when project/script has continuity profile or lock already present
-        req_cont = expected_cont_lock if ("continuity_profile" in script or "CONTINUITY LOCK" in str(sc.get("prompt_flow") or "")) else ""
+        raw_scene_pf = str(sc.get("prompt_flow") or "")
+        req_cont = expected_cont_lock if ("continuity_profile" in script or "CONTINUITY LOCK" in raw_scene_pf) else ""
         chk = validate_flow_prompt_against_voice(
-            prompt_flow=str(sc.get("prompt_flow") or ""),
+            prompt_flow=_upgrade_historical_wand_defaults(raw_scene_pf),
             voice_style=active_key,
             scene_label=f"Cảnh {sc_idx}",
             expected_layout_lock=layout_lock_en,

@@ -838,3 +838,67 @@ def test_export_preexisting_wand_contact_keeps_speech_and_edits(tmp_path: Path, 
     db.update_scene(sc["id"], {"prompt_flow": edited_raw})
     edited = client.get(endpoint).raise_for_status().json()["scenes"][1]["prompt_flow"]
     assert "Glide it slowly 2 cm" in edited and "stops growing at lift-off" not in edited
+
+
+def test_historical_saved_plans_copy_and_reject_corrupted_lock(tmp_path: Path, monkeypatch) -> None:
+    """TASK-025 r2: Saved plans from historical commits (a876900, 9715354, 8d7a78b) validate and export cleanly while corrupted CONTINUITY LOCK is still rejected."""
+    import subprocess
+    import types
+
+    client = _setup_client(tmp_path, monkeypatch)
+    for sha in ("a876900", "9715354", "8d7a78b"):
+        src = subprocess.check_output(["git", "show", f"{sha}:app/intelligence.py"], text=True)
+        mod = types.ModuleType(f"intel_{sha}")
+        mod.__file__ = "app/intelligence.py"
+        exec(compile(src, f"{sha}:app/intelligence.py", "exec"), mod.__dict__)
+        plan = mod.generate_offline_plan(
+            product_name="Son Kem Bùn Mịn Lì 3CE Hazy Lip Clay 4g",
+            brand_name="3CE",
+            price_vnd=249000,
+            props_text="",
+            deal_text="",
+            theme_color="rose",
+            mode="pov_review",
+            category="makeup",
+            pov_setting="auto",
+            voice_style="female_north",
+            scene_count=3,
+            clip_duration_sec=8,
+            aspect_ratio="9:16",
+            flow_model="veo3_lite",
+            cost_tier="google_flow_135k",
+            product_images=["/tmp/fake1.png", "/tmp/fake2.png"],
+        )
+        scenes = [dict(sc, id=str(sc["scene_index"])) for sc in plan["scenes"]]
+        proj = {
+            "id": f"p_{sha}",
+            "name": "Son Kem Bùn Mịn Lì 3CE Hazy Lip Clay 4g",
+            "brand_name": "3CE",
+            "product_price_vnd": 249000,
+            "category": "makeup",
+            "pov_setting": "auto",
+            "voice_style": "female_north",
+            "scene_count": 3,
+            "clip_duration_sec": 8,
+            "aspect_ratio": "9:16",
+            "flow_model": "veo3_lite",
+            "product_images": ["/tmp/fake1.png", "/tmp/fake2.png"],
+            "continuity_profile": plan.get("continuity_profile") or {},
+            "script": plan,
+            "scenes": scenes,
+        }
+        res_all = validate_project_flow_prompts(proj)
+        res_s2 = validate_project_flow_prompts(proj, scene_id="2")
+        assert res_all["ok"] and res_s2["ok"], (sha, res_all["errors"])
+        s1, s2, s3 = [s["prompt_flow"] for s in res_all["scenes"]]
+        assert s2 == res_s2["prompt_flow"]
+        assert s2 in res_all["copy_all_text"]
+        assert s1.split("End: ")[1].splitlines()[0] == s2.split("Start: ")[1].splitlines()[0]
+        assert s2.split("End: ")[1].splitlines()[0] == s3.split("Start: ")[1].splitlines()[0]
+
+        bad_proj = dict(proj, scenes=[dict(s) for s in scenes])
+        bad_proj["scenes"][1]["prompt_flow"] = bad_proj["scenes"][1]["prompt_flow"].replace(
+            "CONTINUITY LOCK (Scene 2):", "CONTINUITY LOCK (CORRUPTED):"
+        )
+        assert not validate_project_flow_prompts(bad_proj, scene_id="2")["ok"]
+    assert client is not None
