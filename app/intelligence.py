@@ -1214,7 +1214,7 @@ def resolve_scene_action_specs(
             "beat_ranges": ranges,
             "default_dialogue_s2_beats": (
                 "Mình quẹt nhẹ một nét thôi." if dur >= 7 else "Một nét thôi.",
-                "Đấy, bạn so thử xem." if dur >= 7 else "Đây này.",
+                "Một lớp trên tay mình đây." if dur >= 7 else "Đây này.",
             ),
         }
         scene3 = {
@@ -2418,6 +2418,15 @@ def build_compact_flow_copy_prompt(
     hand_text = str(cp.get("hand_style") or "").strip() or "max 2 hands of same reviewer, no human face, natural short unpolished nails, same simple sleeves"
 
     raw_pf = str(sc.get("prompt_flow") or "")
+    observation = re.search(r"^Photo details: ([^\n]{1,240})$", raw_pf, re.MULTILINE)
+    if observation:
+        if spec.get("use_wand_detail"):
+            photo_note = (
+                "One rigid liquid lip color bottle stands on its base at upper left, open threaded neck visible, label facing camera. "
+                "The right hand holds its only cap with the applicator attached. "
+                "Match body and color to image #1 and applicator geometry to #2."
+            )
+        photo_note = observation.group(0).rstrip(". ") + ". " + photo_note
     body_for_parse = re.sub(
         r"CONTINUITY\s+LOCK\s*\([^)]*\):.*?(?=CONSISTENCY\s+LOCK:|$)",
         " ",

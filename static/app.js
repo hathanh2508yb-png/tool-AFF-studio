@@ -1174,9 +1174,15 @@ async function init() {
       hydrateProjectToUI(planned);
       await refreshProjectList();
       switchStep(2);
-      showToast(planned.backup_project_id
-        ? `Đã tạo bản sao dự án cũ (${planned.backup_project_id}) và xuất Prompt mới!`
-        : (offlineOnly ? "Đã xuất bộ Prompt POV Offline 0đ!" : "Đã xuất bộ Prompt POV chuẩn Google Flow!"));
+      const source = planned.script?.planner_source || "";
+      const status = source.startsWith("gemini_photo:")
+        ? "Gemini đã dùng ảnh để viết mô tả và lời thoại. Hãy đối chiếu với ảnh gốc."
+        : source.startsWith("gemini_photo_partial:")
+          ? "Đã dùng mô tả ảnh của Gemini. Một phần lời thoại dùng mẫu dự phòng."
+          : source.startsWith("offline")
+            ? "Đang dùng mẫu có sẵn. Chưa có mô tả ảnh hợp lệ từ Gemini."
+            : "Đã tạo kịch bản.";
+      showToast((planned.backup_project_id ? "Đã sao lưu dự án cũ. " : "") + status, 6000);
     } catch (err) {
       showToast(err.message, 6000);
     } finally {
