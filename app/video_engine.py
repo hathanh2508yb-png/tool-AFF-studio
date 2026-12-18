@@ -1049,6 +1049,59 @@ def render_tiktok_text_overlay_png(
     return dest_png
 
 
+SPEECH_GATE_NOISE_DB = -35
+SPEECH_GATE_MIN_SILENCE = 0.3
+SPEECH_GATE_MIN_SPEECH = 0.7
+SPEECH_GATE_PAD = 0.12
+
+
+def detect_speech_keep_ranges(media: Path, total_dur: float) -> list[tuple[float, float]] | None:
+    """Return sound ranges long enough to be speech. Short blips (breaths, groans, clicks) are dropped.
+
+    Returns None when detection fails, so callers keep the original audio untouched.
+    """
+    try:
+        proc = subprocess.run(
+            [get_ffmpeg_exe(), "-hide_banner", "-nostats", "-i", str(media), "-vn",
+             "-af", f"silencedetect=noise={SPEECH_GATE_NOISE_DB}dB:d={SPEECH_GATE_MIN_SILENCE}",
+             "-f", "null", "-"],
+            capture_output=True, text=True, timeout=120,
+        )
+    except Exception:
+        return None
+    if proc.returncode != 0:
+        return None
+    starts = [float(x) for x in re.findall(r"silence_start: (-?[\d.]+)", proc.stderr)]
+    ends = [float(x) for x in re.findall(r"silence_end: (-?[\d.]+)", proc.stderr)]
+    silences = []
+    for i, s in enumerate(starts):
+        e = ends[i] if i < len(ends) else total_dur
+        silences.append((max(0.0, s), min(total_dur, e)))
+    sounds: list[tuple[float, float]] = []
+    cursor = 0.0
+    for s, e in silences:
+        if s > cursor:
+            sounds.append((cursor, s))
+        cursor = max(cursor, e)
+    if cursor < total_dur:
+        sounds.append((cursor, total_dur))
+    return [
+        (max(0.0, a - SPEECH_GATE_PAD), min(total_dur, b + SPEECH_GATE_PAD))
+        for a, b in sounds
+        if b - a >= SPEECH_GATE_MIN_SPEECH
+    ]
+
+
+def speech_gate_filter(ranges: list[tuple[float, float]] | None) -> str:
+    """FFmpeg volume filter that keeps only speech ranges and mutes every gap."""
+    if ranges is None:
+        return ""
+    if not ranges:
+        return "volume=0,"
+    expr = "+".join(f"between(t,{a:.3f},{b:.3f})" for a, b in ranges)
+    return f"volume='gt({expr},0)':eval=frame,"
+
+
 def _mix_final_audio_and_mux(
     stitched_base: Path,
     output_mp4: Path,
@@ -1080,9 +1133,11 @@ def _mix_final_audio_and_mux(
     )
     t_args = [] if total_samples is not None else ["-t", f"{final_dur:.3f}"]
 
+    gate = speech_gate_filter(detect_speech_keep_ranges(stitched_base, final_dur)) if keep_clip_audio else ""
+
     if keep_clip_audio and has_bgm:
         af = (
-            f"[0:a]aresample={TARGET_SAMPLE_RATE},aformat=channel_layouts=stereo,volume=1.65[clip_a];"
+            f"[0:a]{gate}aresample={TARGET_SAMPLE_RATE},aformat=channel_layouts=stereo,volume=1.65[clip_a];"
             f"[1:a]aresample={TARGET_SAMPLE_RATE},aformat=channel_layouts=stereo,volume=0.30,"
             f"afade=t=in:st=0:d=0.5,afade=t=out:st={max(0.5, final_dur - 1.0):.2f}:d=1.0[bgm];"
             f"[clip_a][bgm]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95{tail_clamp}[aout]"
@@ -1099,7 +1154,7 @@ def _mix_final_audio_and_mux(
             ]
         )
     elif keep_clip_audio:
-        af = f"[0:a]volume=1.25{tail_clamp}[aout]"
+        af = f"[0:a]{gate}volume=1.25{tail_clamp}[aout]"
         run_ffmpeg(
             [
                 "-i", str(stitched_base),
