@@ -812,11 +812,7 @@ function resolveStep2ScenePreview(proj, sc, scenes) {
   }
 
   const pf = String(sc.prompt_flow || "");
-  const refs = cp.reference_assets || [];
-  const usesImg2 = prodUrls.length >= 2 && (
-    /(?:image\s*#2|ảnh\s*#2|\bto\s+#2\b)/i.test(pf)
-    || (refs.length >= 2 && refs[1] && refs[1].role === "texture_inside" && /lip|son|wand|cọ/i.test(`${proj?.name || ""} ${pf}`))
-  );
+  const usesImg2 = prodUrls.length >= 2 && /(?:image\s*#2|ảnh\s*#2|\bto\s+#2\b)/i.test(pf);
   if (usesImg2) {
     return {
       refBadge: "Đính kèm Ảnh SP #1 + #2 (đúng thứ tự)",
