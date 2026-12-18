@@ -542,6 +542,17 @@ function formatPlannerSourceNotice(source) {
   if (typeof source !== "string") return "";
   const s = source.trim();
   if (!s) return "";
+  if (s === "offline_fallback (no compatible model)") {
+    return "Google chưa liệt kê model Flash-Lite phù hợp. Chưa gửi ảnh. Kịch bản dùng mẫu dự phòng.";
+  }
+  const catalog = /^offline_fallback \(models HTTP ([1-5]\d{2})\)$/.exec(s);
+  if (catalog) {
+    return "Không lấy được danh sách model Gemini (HTTP " + catalog[1] + "). Chưa gửi ảnh. Kịch bản dùng mẫu dự phòng.";
+  }
+  const model404 = /^offline_fallback \(HTTP 404 (gemini-[0-9]\.[0-9]-flash-lite)\)$/.exec(s);
+  if (model404) {
+    return "Gemini lỗi HTTP 404 khi tạo kịch bản với " + model404[1] + ". Đang dùng mẫu dự phòng.";
+  }
   const httpMatch = /^offline_fallback \(HTTP (\d{3})\)$/.exec(s);
   if (httpMatch) {
     const code = Number(httpMatch[1]);
@@ -552,11 +563,13 @@ function formatPlannerSourceNotice(source) {
   if (s === "offline_fallback (HTTPStatusError)") {
     return "Gemini gặp lỗi HTTP. Bản cũ chưa lưu mã lỗi.";
   }
+  const chosen = /^gemini_photo(?:_partial)?:(gemini-[0-9]\.[0-9]-flash-lite)$/.exec(s);
+  const model = chosen ? " (" + chosen[1] + ")" : "";
   if (s.startsWith("gemini_photo:")) {
-    return "Gemini đã phân tích ảnh để viết mô tả và lời thoại. Hãy đối chiếu với ảnh gốc.";
+    return "Gemini" + model + " đã phân tích ảnh để viết mô tả và lời thoại. Hãy đối chiếu với ảnh gốc.";
   }
   if (s.startsWith("gemini_photo_partial:")) {
-    return "Gemini đã phân tích ảnh. Một phần lời thoại đang dùng mẫu dự phòng.";
+    return "Gemini" + model + " đã phân tích ảnh. Một phần lời thoại đang dùng mẫu dự phòng.";
   }
   if (s.startsWith("gemini:")) {
     return "Kịch bản được tạo bằng Gemini.";

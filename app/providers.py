@@ -350,6 +350,33 @@ def _apply_photo_copy(plan, data, voice, wand):
                 voiceover_vi=" ".join(_extract_dialogue_line(s["prompt_flow"]) for s in scenes))
 
 
+# Only auto-pick image-to-text models with a documented free tier.
+# Listing a model does not imply remaining quota or a particular billing plan.
+_FLASH_LITE_MODELS = ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite")
+
+
+async def _available_planner(client: httpx.AsyncClient, headers: dict[str, str]) -> str:
+    """Resolve the old default without probing models with the customer's photos."""
+    params = {"pageSize": "1000"}
+    seen = set()
+    while True:
+        response = await client.get(GEMINI_BASE, headers=headers, params=params)
+        response.raise_for_status()
+        page = response.json()
+        available = {
+            item.get("name") for item in page.get("models", [])
+            if "generateContent" in (item.get("supportedGenerationMethods") or [])
+        }
+        for model in _FLASH_LITE_MODELS:
+            if f"models/{model}" in available:
+                return model
+        token = page.get("nextPageToken")
+        if not token or token in seen:
+            return ""
+        seen.add(token)
+        params = {**params, "pageToken": token}
+
+
 async def generate_plan_with_gemini(
     api_key: str,
     gemini_model: str,
@@ -373,7 +400,7 @@ async def generate_plan_with_gemini(
     flow_model: str = "omni_flash",
     continuity_profile: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Use Gemini 2.5 Flash multimodal to tailor multi-niche POV prompts; strictly enforces locks & falls back safely."""
+    """Use Gemini multimodal to tailor multi-niche POV prompts; strictly enforces locks & falls back safely."""
     imgs_to_send = list(product_images or [])
     if not imgs_to_send and product_image_path:
         imgs_to_send = [product_image_path]
@@ -502,14 +529,22 @@ async def generate_plan_with_gemini(
         wand = bool(base_plan["scenes"][1].get("preserve_flow_sequence"))
         parts[0]["text"] = _photo_request(base_plan, product_name, wand)
 
-    url = f"{GEMINI_BASE}/{gemini_model}:generateContent"
+    gemini_model = gemini_model.strip().removeprefix("models/")
+    discover = gemini_model in {"", "auto", "gemini-2.5-flash"}
     headers = {"x-goog-api-key": api_key.strip()}
     payload = {
         "contents": [{"parts": parts}],
-        "generationConfig": {"responseMimeType": "application/json", "temperature": 0.6},
+        "generationConfig": {"responseMimeType": "application/json"},
     }
     try:
         async with httpx.AsyncClient(timeout=45.0) as client:
+            if discover:
+                gemini_model = await _available_planner(client, headers)
+                if not gemini_model:
+                    base_plan["planner_source"] = "offline_fallback (no compatible model)"
+                    return base_plan
+                discover = False
+            url = f"{GEMINI_BASE}/{gemini_model}:generateContent"
             r = await client.post(url, headers=headers, json=payload)
             r.raise_for_status()
             data = r.json()
@@ -539,6 +574,12 @@ async def generate_plan_with_gemini(
         return final_plan
     except httpx.HTTPStatusError as exc:
         code = exc.response.status_code if exc.response is not None else None
+        if discover and isinstance(code, int) and 100 <= code <= 599:
+            base_plan["planner_source"] = f"offline_fallback (models HTTP {code})"
+            return base_plan
+        if code == 404 and gemini_model in _FLASH_LITE_MODELS:
+            base_plan["planner_source"] = f"offline_fallback (HTTP 404 {gemini_model})"
+            return base_plan
         base_plan["planner_source"] = (
             f"offline_fallback (HTTP {int(code)})"
             if isinstance(code, int) and 100 <= code <= 599

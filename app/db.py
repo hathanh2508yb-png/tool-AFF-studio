@@ -27,7 +27,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "runware_video_model_lite": "minimax:4@1",
     "runware_video_model_standard": "alibaba:wan@2.2",
     "runware_video_model_720p": "klingai:5@3",
-    "gemini_model": "gemini-2.5-flash",
+    "gemini_model": "auto",
 }
 
 

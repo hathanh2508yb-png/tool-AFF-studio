@@ -1084,7 +1084,7 @@ async def api_generate_plan(
     try:
         plan = await generate_plan_with_gemini(
             api_key=effective_api_key,
-            gemini_model=str(settings.get("gemini_model", "gemini-2.5-flash")),
+            gemini_model=str(settings.get("gemini_model", db.DEFAULT_SETTINGS["gemini_model"])),
             product_name=proj["name"],
             brand_name=proj["brand_name"],
             price_vnd=int(proj["product_price_vnd"]),

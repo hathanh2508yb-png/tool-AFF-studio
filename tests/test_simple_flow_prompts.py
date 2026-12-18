@@ -298,7 +298,7 @@ def test_4_gemini_mock_overlong_dialogue_fallback_manual_edit_gate_and_one_click
         def json(self):
             return {"candidates": [{"content": {"parts": [{"text": json.dumps(overlong_payload)}]}}]}
 
-    db.update_settings({"gemini_api_key": "mock-gemini", "gemini_model": "gemini-2.5-flash"})
+    db.update_settings({"gemini_api_key": "mock-gemini", "gemini_model": "gemini-3.5-flash-lite"})
     with patch("app.providers.httpx.AsyncClient.post", new=AsyncMock(return_value=FakeResp())):
         planned = client.post(f"/api/projects/{pid}/generate-plan", json={"offline_only": False}).json()
 

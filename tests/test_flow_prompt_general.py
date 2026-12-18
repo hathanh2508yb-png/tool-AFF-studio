@@ -731,7 +731,7 @@ def test_photo_copy_reaches_export_and_rejects_bad_replies(tmp_path: Path, monke
     from app import providers
 
     client = _setup_client(tmp_path, monkeypatch)
-    db.update_settings({"gemini_api_key": "test-only"})
+    db.update_settings({"gemini_api_key": "test-only", "gemini_model": "gemini-3.5-flash-lite"})
     project = client.post("/api/projects", json={
         "name": "Son kem 3CE Hazy Lip Clay 4g", "category": "makeup",
         "cost_tier": "google_flow_135k", "scene_count": 3, "clip_duration_sec": 8,
