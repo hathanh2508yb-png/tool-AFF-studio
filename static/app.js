@@ -904,15 +904,24 @@ function renderScenesStep2() {
     const copyFlowBtn = card.querySelector(".btn-copy-flow");
     const copyFrameBtn = card.querySelector(".btn-copy-frame-continue");
     const pflowEl = card.querySelector(".sc-pflow");
+    let skipNextDraftSave = false;
     copyFlowBtn.onclick = async () => {
       await copyValidatedSceneFlow(sc.id, pflowEl.value, false);
     };
     if (copyFrameBtn) {
+      const markSkipSave = () => { skipNextDraftSave = true; };
+      copyFrameBtn.addEventListener("pointerdown", markSkipSave);
+      copyFrameBtn.addEventListener("mousedown", markSkipSave);
       copyFrameBtn.onclick = async () => {
+        skipNextDraftSave = false;
         await copyValidatedSceneFlow(sc.id, pflowEl.value, true);
       };
     }
     pflowEl.addEventListener("change", async () => {
+      if (skipNextDraftSave) {
+        skipNextDraftSave = false;
+        return;
+      }
       try {
         await saveScenePromptFlow(state.project.id, sc.id, pflowEl.value);
         showToast(`Đã lưu Prompt Cảnh ${sc.scene_index} (khớp khóa giọng ✓)`);
