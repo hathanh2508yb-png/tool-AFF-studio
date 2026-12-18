@@ -52,6 +52,10 @@ VALID_SHARED_STATUSES: tuple[str, ...] = (
     "APPROVED",
     "BLOCKED",
     "IDLE",
+    "PROPOSAL",
+    "DISCUSSION",
+    "AGREED",
+    "NEED_BOSS_DECISION",
 )
 
 VALID_REVIEW_VERDICTS: tuple[str, ...] = ("APPROVED", "CHANGES_REQUESTED")

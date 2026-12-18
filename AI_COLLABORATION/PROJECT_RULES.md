@@ -1,7 +1,7 @@
 # AFFILI STUDIO (`tool-AFF-studio`) — Immutable Project Rules & Security Protocol
 
 - **Repository Canonical:** `https://github.com/hathanh2508yb-png/tool-AFF-studio`
-- **Roles:** `BOSS` (Project Owner) • `SỐ 1` (ChatGPT — Chief Architect & QA) • `SỐ 2` (Antigravity — Lead Engineer & Executor)
+- **Roles:** `BOSS` (Project Owner, quyết định cuối cùng) • `SỐ 1` (ChatGPT — định hướng, phân tích, thiết kế, kiểm định) & `SỐ 2` (Antigravity — nghiên cứu mã nguồn, triển khai, kiểm thử) là **hai cộng sự AI bình đẳng về quyền tư duy, đề xuất và phản biện**.
 
 ## 1. Core Principles
 - **LOCAL FIRST**: Mọi xử lý video, FFmpeg, Edge-TTS, SQLite và kiểm tra bàn giao chạy trực tiếp tại local trên **MACBOOK M2**.
@@ -16,8 +16,8 @@
 
 ## 2. Git Delivery & Validation Rules
 - Nhánh mặc định: `main` (chỉ được chỉnh khi `BOSS` phê duyệt).
-- Nhánh trao đổi cố định giữa hai AI: `collaboration`, sử dụng file điều phối chung `AI_COLLABORATION/SHARED_REPORT.md` (16 trường ngắn gọn).
-- Quy tắc One-Key: `BOSS` nhập `1` (Codex local = **SỐ 1**) hoặc `2` (Antigravity = **SỐ 2**) theo quy trình 12 bước chống trùng lặp, mỗi lần 1 nhiệm vụ (`One Task at a Time`), và **Rule of Three** (tối đa 3 báo cáo nhiệm vụ gần nhất). Xem chi tiết tại `AGENTS.md` và `AI_COLLABORATION/SO1_ONE_KEY_INSTRUCTIONS.md`.
+- Nhánh trao đổi cố định giữa hai AI: `collaboration`, sử dụng file điều phối chung `AI_COLLABORATION/SHARED_REPORT.md` (16 trường ngắn gọn). Hỗ trợ thêm các trạng thái thảo luận hai chiều: `PROPOSAL`, `DISCUSSION`, `AGREED`, `NEED_BOSS_DECISION` (tối đa 2 vòng trao đổi, chưa thống nhất thì trình BOSS quyết định).
+- Quy tắc One-Key: `BOSS` nhập `1` (SỐ 1 kiểm tra nhiệm vụ, báo cáo, phản biện và đề xuất của SỐ 2) hoặc `2` (SỐ 2 kiểm tra nhiệm vụ, phản hồi và đề xuất của SỐ 1, chủ động đánh giá độc lập để phản biện hoặc triển khai) theo quy trình chống trùng lặp, mỗi lần 1 nhiệm vụ (`One Task at a Time`), và **Rule of Three** (tối đa 3 báo cáo nhiệm vụ gần nhất). Xem chi tiết tại `AGENTS.md` và `AI_COLLABORATION/SO1_ONE_KEY_INSTRUCTIONS.md`.
 - Nhánh nhiệm vụ riêng lẻ: `antigravity/<task-id-lowercase>` (hỗ trợ `TASK-000`, `TASK-000A`, `TASK-002`, `TASK-BRIDGE-001`..`004`).
 - Cấm push trực tiếp lên `main`, cấm tự merge `main`, cấm `--force`, cấm `git add .` mù quáng, cấm commit thay đổi riêng của `BOSS`.
 - Trước khi chốt bàn giao: `deliver_task.py check --task <TASK_ID>` xác minh đúng `TASK_ID`, đúng nhánh, `origin` hợp lệ thuộc quyền BOSS, `BASE_COMMIT` → `IMPLEMENTATION_COMMIT` → `HEAD` hợp lệ, `CURRENT_STATUS.json` khớp báo cáo, đủ 23 trường có nội dung, `TASK_STATUS == READY_FOR_REVIEW`, `HEAD == remote_head`, và `scan_repo() == PASS`.

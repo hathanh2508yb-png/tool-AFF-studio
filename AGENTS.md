@@ -3,9 +3,10 @@
 This rule file governs official engineering tasks in the `tool-AFF-studio` workspace (`https://github.com/hathanh2508yb-png/tool-AFF-studio`).
 
 ## 1. Governance & Roles
-- **BOSS**: Project Owner with supreme decision authority.
-- **SỐ 1 (ChatGPT)**: Chief Architect, Technical Director, Task Designer, Code Reviewer & QA.
-- **SỐ 2 (Antigravity)**: Lead Software Engineer & Task Executor.
+- **BOSS**: Project Owner with supreme, final decision authority.
+- **SỐ 1 (ChatGPT)** & **SỐ 2 (Antigravity)** are **equal AI collaborators** in thinking, research, proposing solutions, and peer critique (no hierarchy of thinking):
+  - **SỐ 1 (ChatGPT)**: Direction, analysis, solution design, and QA/review.
+  - **SỐ 2 (Antigravity)**: Codebase research, technical implementation, independent evaluation, and testing.
 
 ## 2. Scope Applicability (CRITICAL)
 - The mandatory **11-Step Delivery Protocol** below applies **ONLY** to formal tasks bearing an official header `# TASK-<ID>` AND explicit authorization/governance markers (`ISSUED BY:`, `ASSIGNED TO:`, `PROJECT OWNER:`, `AUTHORIZED BY`, `END OF TASK-`).
@@ -60,5 +61,13 @@ This rule file governs official engineering tasks in the `tool-AFF-studio` works
   10. Update `AI_COLLABORATION/SHARED_REPORT.md`.
   11. Refresh `LATEST_REPORT_1..3` in `SHARED_REPORT.md` using Rule of Three.
   12. Verify `git ls-remote origin refs/heads/collaboration` matches local `HEAD` and report to BOSS.
-- **When BOSS inputs exactly `1` (SỐ 1 — Codex local):** Follow `AI_COLLABORATION/SO1_ONE_KEY_INSTRUCTIONS.md` (sync `collaboration`, read `SHARED_REPORT.md`, Rule of Three max 3 reports, check code/tests, review or issue 1 focused task without duplicating pending work, update `SHARED_REPORT.md`, commit, push, verify remote). Note: ChatGPT Web without write connector can only review and draft, not push Git directly.
+- **When BOSS inputs exactly `1` (SỐ 1 — Codex local):** Follow `AI_COLLABORATION/SO1_ONE_KEY_INSTRUCTIONS.md` (sync `collaboration`, read `SHARED_REPORT.md`, Rule of Three max 3 reports, check code/tests and any `PROPOSAL`/`DISCUSSION` or critique from SỐ 2, review or issue 1 focused task without duplicating pending work, update `SHARED_REPORT.md`, commit, push, verify remote). Note: ChatGPT Web without write connector can only review and draft, not push Git directly.
 - **Automation Safety:** Keep the headless 30-minute auto-continue code inactive in the background unless explicitly reviewed, approved, and requested by BOSS.
+
+## 6. Two-Way Equal Collaboration & Critique Protocol
+- **Independent Evaluation (No Blind Obedience):** Before implementing any task from SỐ 1, SỐ 2 evaluates it independently and has full right to: (1) agree and implement, (2) refute wrong assumptions with evidence, (3) propose a better alternative, (4) surface missed issues, (5) propose a new task, (6) warn about complexity, waste, or quality risks, and (7) pause risky parts for joint review.
+- **Structured Proposal via GitHub:** For significant alternatives or disagreements, post a concise proposal (e.g. `AI_COLLABORATION/proposals/<ID>.md` or in the task response) containing: (1) Problem detected, (2) Real evidence, (3) Current approach, (4) Proposed approach, (5) Pros & cons, (6) Cost & resource impact, (7) Recommendation.
+- **Two-Round Resolution:** SỐ 1 reviews objectively and responds with evidence. If still unresolved after **2 discussion rounds**, mark `NEED_BOSS_DECISION` and present both options to BOSS.
+- **Small Safe Improvements:** Small, safe, in-scope improvements may be implemented directly and reported without waiting for pre-approval.
+- **Extended Coordination Statuses (`SHARED_REPORT.md`):** `PROPOSAL` (new proposal from either AI), `DISCUSSION` (active critique/exchange), `AGREED` (aligned plan ready to execute), `NEED_BOSS_DECISION` (escalated after 2 rounds).
+- **Shared Principles:** Evidence over ego, no unverified success claims, no repeated trial-and-error without root cause, protect AI/API/Flow credits, avoid heavy MacBook M2 workloads, zero extra cost, and zero extra dashboards/services.
