@@ -784,6 +784,57 @@ function updatePreviewPlayer(proj, preferMode = "final") {
   }
 }
 
+function resolveStep2ScenePreview(proj, sc, scenes) {
+  const prodUrls = (proj && proj.product_image_urls) || [];
+  const cp = (proj && proj.continuity_profile) || {};
+  const isFtv = (cp.effective_workflow_mode || cp.workflow_mode) === "frames_to_video";
+  const idx = Number(sc.scene_index || 1);
+
+  if (isFtv) {
+    if (idx === 1) {
+      const url1 = prodUrls[0] || sc.image_url || "";
+      return {
+        refBadge: "Khung đầu: Ảnh SP #1 (khớp tư thế & bố cục đầu)",
+        previewUrls: url1 ? [{ url: url1, tag: "Ảnh SP #1" }] : [],
+        emptyNote: "Chưa gắn Ảnh SP #1 (cần khớp tư thế và bố cục đầu).",
+      };
+    }
+    const prevSc = (scenes || []).find((x) => Number(x.scene_index) === idx - 1);
+    const hasPrevClip = Boolean(prevSc && prevSc.video_status === "done");
+    const lastFrameUrl = hasPrevClip && proj && proj.id
+      ? `/api/projects/${proj.id}/scenes/${prevSc.id}/last-frame`
+      : "";
+    return {
+      refBadge: `Khung đầu: Tách khung cuối tốt từ Cảnh ${idx - 1}`,
+      previewUrls: lastFrameUrl ? [{ url: lastFrameUrl, tag: `Khung cuối Cảnh ${idx - 1}` }] : [],
+      emptyNote: `Chưa có khung cuối Cảnh ${idx - 1}. Nạp clip Cảnh ${idx - 1} ở Bước 3 rồi bấm "Tách ảnh cuối" để làm khung đầu (không dùng ảnh SP thay thế).`,
+    };
+  }
+
+  const pf = String(sc.prompt_flow || "");
+  const refs = cp.reference_assets || [];
+  const usesImg2 = prodUrls.length >= 2 && (
+    /(?:image\s*#2|ảnh\s*#2|\bto\s+#2\b)/i.test(pf)
+    || (refs.length >= 2 && refs[1] && refs[1].role === "texture_inside" && /lip|son|wand|cọ/i.test(`${proj?.name || ""} ${pf}`))
+  );
+  if (usesImg2) {
+    return {
+      refBadge: "Đính kèm Ảnh SP #1 + #2 (đúng thứ tự)",
+      previewUrls: [
+        { url: prodUrls[0], tag: "#1" },
+        { url: prodUrls[1], tag: "#2" },
+      ],
+      emptyNote: "Chưa gắn ảnh sản phẩm.",
+    };
+  }
+  const singleUrl = prodUrls[0] || sc.image_url || "";
+  return {
+    refBadge: "Đính kèm Ảnh SP #1",
+    previewUrls: singleUrl ? [{ url: singleUrl, tag: "Ảnh SP #1" }] : [],
+    emptyNote: "Chưa gắn Ảnh SP #1.",
+  };
+}
+
 function renderScenesStep2() {
   const wrap = $("scenesStep2");
   const scenes = (state.project && state.project.scenes) || [];
@@ -792,19 +843,18 @@ function renderScenesStep2() {
     return;
   }
   wrap.innerHTML = "";
+  const bust = Date.now();
   scenes.forEach((sc) => {
     const card = document.createElement("div");
     card.className = "scene-card";
-    const prodUrls = (state.project && state.project.product_image_urls) || [];
-    const displayImgUrl = (sc.scene_index === 2 && prodUrls.length >= 2) ? prodUrls[1] : sc.image_url;
-    const imgHtml = displayImgUrl
-      ? `<img src="${displayImgUrl}?t=${Date.now()}" alt="Scene ${sc.scene_index}" />`
-      : `<div class="muted small" style="padding:12px;text-align:center;">Chưa gắn ảnh</div>`;
+    const prev = resolveStep2ScenePreview(state.project, sc, scenes);
+    const imgHtml = prev.previewUrls.length === 2
+      ? `<div style="display:flex;gap:6px;width:100%;height:100%;">${prev.previewUrls.map((it) => `<div style="position:relative;flex:1;min-width:0;"><img src="${it.url}?t=${bust}" alt="${it.tag}" style="width:100%;height:100%;object-fit:cover;border-radius:6px;" /><span class="badge" style="position:absolute;top:4px;left:4px;font-size:11px;">${it.tag}</span></div>`).join("")}</div>`
+      : prev.previewUrls.length === 1
+        ? `<img src="${prev.previewUrls[0].url}?t=${bust}" alt="${prev.previewUrls[0].tag}" />`
+        : `<div class="muted small" style="padding:12px;text-align:center;">${prev.emptyNote}</div>`;
 
-    const isFtv = ((state.project?.continuity_profile?.effective_workflow_mode || state.project?.continuity_profile?.workflow_mode) === "frames_to_video");
-    const refBadge = isFtv
-      ? (sc.scene_index === 1 ? "Khung đầu: Ảnh SP #1" : `Khung đầu: Tách khung cuối tốt từ Cảnh ${sc.scene_index - 1}`)
-      : (sc.scene_index === 2 ? "Đính kèm Ảnh SP #2 (nếu có)" : "Đính kèm Ảnh SP #1");
+    const refBadge = prev.refBadge;
 
     card.innerHTML = `
       <div class="row-between">
