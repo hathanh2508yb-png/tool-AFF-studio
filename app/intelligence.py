@@ -2470,24 +2470,30 @@ def build_compact_flow_copy_prompt(
     )
 
     raw_pf = str(sc.get("prompt_flow") or "")
+    is_ftv = str(cp.get("effective_workflow_mode") or "") == "frames_to_video"
     is_liquid_wand = detect_product_structure(
         eff_cat, product_name, str(proj.get("props_text") or ""), str(cp.get("packaging_details") or "")
     ) == "makeup_liquid_wand"
+    has_img2 = len(list(proj.get("product_images") or [])) >= 2
     if is_liquid_wand:
         hand_text = re.sub(r",?\s*no human face\b", "", hand_text, flags=re.IGNORECASE).strip(", ")
         if "bottom edge" not in hand_text.lower():
             hand_text = f"{hand_text}, entering from the bottom edge"
     observation = re.search(r"^Photo details: ([^\n]{1,240})$", raw_pf, re.MULTILINE)
-    if observation:
-        if spec.get("use_wand_detail") or is_liquid_wand:
-            photo_note = (
-                "One rigid liquid lip color bottle stands on its base at upper left, open threaded neck visible, label facing camera. "
-                f"{wand_tip_lock} "
-                "Match body and color to image #1 and applicator geometry to #2."
-            )
+    if is_liquid_wand and not is_ftv:
+        obs_prefix = (observation.group(0).rstrip(". ") + ". ") if observation else ""
+        img_ref = (
+            "Match body and color to image #1 and applicator geometry to #2."
+            if has_img2
+            else "Match body, color, cap, and label to image #1."
+        )
+        photo_note = (
+            f"{obs_prefix}One uncapped lip tube stands upright and still on the upper-left tabletop throughout, "
+            "clear of both hands and the wand path. Its open neck is visible and its label faces the camera. "
+            f"{wand_tip_lock} {img_ref}"
+        )
+    elif observation:
         photo_note = observation.group(0).rstrip(". ") + ". " + photo_note
-    elif is_liquid_wand and "doe-foot tip" not in photo_note and "velvet" not in photo_note:
-        photo_note = f"{photo_note.rstrip('. ')}. {wand_tip_lock}"
     body_for_parse = re.sub(
         r"CONTINUITY\s+LOCK\s*\([^)]*\):.*?(?=CONSISTENCY\s+LOCK:|$)",
         " ",

@@ -532,8 +532,9 @@ def test_6_ingredients_independent_start_and_ftv_unchanged(tmp_path: Path, monke
     for pf in (s1, s2, s3):
         assert "outside the crop" not in pf.lower()
         assert "One uncapped lip tube stands upright and still on the upper-left tabletop throughout" in pf
-        assert "slightly flattened oval doe-foot tip with a smooth, fine velvet surface" in pf
-        assert "free of ridges, teeth or spiral bristles" in pf
+        assert "elongated, slightly flattened doe-foot tip with a smooth, fine velvet surface" in pf
+        assert "soft beveled edge" in pf
+        assert "spiral bristles" not in pf.lower()
     # Individual scene copy also carries the same tube & wand tip cues
     s2_single = client.get(f"/api/projects/{pid}/validated-flow-prompts", params={"scene_id": ing_scenes[1]["id"]}).json()["prompt_flow"]
     assert s2_single == s2
@@ -609,7 +610,7 @@ def test_lip_clay_with_food_default_create_edit_and_export(tmp_path: Path, monke
         assert name in s2 and s2 in pack.text
         assert "outside the crop" not in s2.lower()
         assert "One uncapped lip tube stands upright and still on the upper-left tabletop throughout" in s2
-        assert "slightly flattened oval doe-foot tip with a smooth, fine velvet surface" in s2
+        assert "elongated, slightly flattened doe-foot tip with a smooth, fine velvet surface" in s2
         assert "only where the tip has touched" in s2
         assert s2.index("Mình quẹt nhẹ một nét thôi.") < s2.index("Một lớp trên tay mình đây.")
         for phrase in ("Sealed food item", "visible food appearance", "phần món bên ngoài", "mochi"):
@@ -713,11 +714,10 @@ def test_two_lip_photos_keep_roles_in_each_copy(tmp_path: Path, monkeypatch) -> 
     assert len(copies) == 3
     for source, row in zip(plan["scenes"], copies):
         prompt = row["prompt_flow"]
-        for text in (source["prompt_flow"], prompt):
-            assert "Image #1 (closed)" in text and "Image #2 only" in text
-            assert "hollow threaded neck" in text and "tapering to a soft point" in text
-            assert "only cap" in text and "Ignore its colors" in text
-            assert "oval doe-foot" not in text and "soft rounded edge" not in text
+        assert "image #1" in prompt.lower() and "#2" in prompt
+        assert "elongated, slightly flattened doe-foot tip with a smooth, fine velvet surface" in prompt
+        assert "only cap" in prompt.lower() and "spiral bristles" not in prompt.lower()
+        assert "oval doe-foot" not in prompt and "soft rounded edge" not in prompt
         assert cp["reference_assets"][1]["filename"] in source["prompt_flow"]
         single = client.get(f"{url}/validated-flow-prompts", params={"scene_id": row["id"]})
         assert single.raise_for_status().json()["prompt_flow"] == prompt
@@ -905,3 +905,65 @@ def test_historical_saved_plans_copy_and_reject_corrupted_lock(tmp_path: Path, m
         )
         assert not validate_project_flow_prompts(bad_proj, scene_id="2")["ok"]
     assert client is not None
+
+
+def test_four_combinations_wand_tip_and_image_refs() -> None:
+    """TASK-026 r2: All 4 combinations (1/2 images x with/without Photo details) emit the same unified smooth velvet beveled tip, zero 'spiral bristles', and never reference #2 with 1 image."""
+    for img_count in (1, 2):
+        imgs = [f"/tmp/img_{i}.png" for i in range(1, img_count + 1)]
+        for with_obs in (False, True):
+            plan = generate_offline_plan(
+                product_name="Son Kem Bùn Mịn Lì 3CE Hazy Lip Clay 4g",
+                brand_name="3CE",
+                price_vnd=249000,
+                props_text="",
+                deal_text="",
+                theme_color="rose",
+                mode="pov_review",
+                category="makeup",
+                pov_setting="auto",
+                voice_style="female_north",
+                scene_count=3,
+                clip_duration_sec=8,
+                aspect_ratio="9:16",
+                flow_model="veo3_lite",
+                cost_tier="google_flow_135k",
+                product_images=imgs,
+            )
+            scenes = [dict(sc, id=str(sc["scene_index"])) for sc in plan["scenes"]]
+            if with_obs:
+                for sc in scenes:
+                    sc["prompt_flow"] = "Photo details: Orange matte tube, silver cap.\n" + sc["prompt_flow"]
+            proj = {
+                "id": f"p_{img_count}_{with_obs}",
+                "name": "Son Kem Bùn Mịn Lì 3CE Hazy Lip Clay 4g",
+                "brand_name": "3CE",
+                "product_price_vnd": 249000,
+                "category": "makeup",
+                "pov_setting": "auto",
+                "voice_style": "female_north",
+                "scene_count": 3,
+                "clip_duration_sec": 8,
+                "aspect_ratio": "9:16",
+                "flow_model": "veo3_lite",
+                "product_images": imgs,
+                "continuity_profile": plan.get("continuity_profile") or {},
+                "script": plan,
+                "scenes": scenes,
+            }
+            res = validate_project_flow_prompts(proj)
+            assert res["ok"], (img_count, with_obs, res["errors"])
+            for sc in res["scenes"]:
+                pf = sc["prompt_flow"]
+                assert "elongated, slightly flattened doe-foot tip with a smooth, fine velvet surface and a soft beveled edge" in pf
+                assert "spiral bristles" not in pf.lower()
+                assert "soft point" not in pf.lower()
+                assert "soft rounded edge" not in pf.lower()
+                assert "no human face" not in pf.lower()
+                if img_count == 1:
+                    assert "#2" not in pf
+                    assert "image #1" in pf.lower()
+                else:
+                    assert "image #1" in pf.lower() and "#2" in pf
+                if with_obs:
+                    assert "Photo details: Orange matte tube, silver cap." in pf
