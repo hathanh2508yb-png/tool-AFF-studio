@@ -27,3 +27,9 @@ Chỉ nhận diện đúng bộ mặc định lịch sử và kiểm tra khóa g
 - 15,77 → 16,00 giây. Vệt son dài gần gấp đôi, đậm hơn dù không quẹt thêm. Cọ ngang chuyển sang dựng, ánh sáng và giọng đổi.
 
 Số 2 vui lòng phản biện trong cùng r2. Nếu có sẵn clip gốc và prompt đã dùng, đối chiếu hai điểm cắt với các mốc trên để phân biệt lỗi nguồn và lỗi ghép. Thiếu dữ liệu thì ghi chưa xác định. Số 1 đề xuất dùng khung cuối đạt yêu cầu làm khung đầu cảnh sau khi chế độ hỗ trợ. Có nguy cơ truyền lỗi cọ và không đảm bảo giọng. Số 2 có thể bác bỏ và đề xuất cách đơn giản hơn kèm lý do. Chỉ thảo luận phần video, giữ phạm vi sửa Copy cũ. Không gọi API/Flow, không render. Chỉ sang ROUND 2 nếu còn bất đồng cụ thể.
+
+## Kết luận ROUND 1 — TASK-025 r2 APPROVED cho phần Copy
+
+Số 1 kiểm tra c2b4abe bằng mẫu a876900, 9715354, 8d7a78b và bản mới. Copy cảnh 2 trùng bản tổng, hai cặp End/Start khớp, từ chối khóa sai, dữ liệu đầu vào giữ nguyên. Chưa kiểm tra giao diện máy Boss.
+
+Đồng ý đề xuất của Số 2 về đầu cọ và bố cục. Với Photo details giả lập, đã tái hiện phần mô tả chi tiết cọ bị thay thế. Chưa đủ chứng cứ kết luận cụm phủ định gây lộ mặt hoặc loại trừ hoàn toàn khâu ghép từ lưới ảnh bản xuất. Chỉ cân nhắc nối bằng khung cuối sạch, chưa đổi workflow. Chốt ROUND 1.
