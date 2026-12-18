@@ -338,9 +338,9 @@ FLOW_MODELS: dict[str, dict[str, str]] = {
         "cost_note_vi": "Omni Flash (720p, 9:16, 8s, x1): ước tính ~24 cr/cảnh (~72 cr/3 cảnh), x2 ~48 cr/2 kq (~144 cr/3 cảnh); hỗ trợ Voices nếu tài khoản có.",
     },
     "veo3_lite": {
-        "label": "Veo 3.1 Lite (Google Flow — chi phí thấp hơn theo quan sát; chỉ Ingredients ảnh, chưa kiểm chứng giọng/hình)",
+        "label": "Veo 3.1 Lite (Google Flow — chi phí thấp hơn theo quan sát; hỗ trợ Frames to Video & Ingredients, chưa kiểm chứng giọng/hình)",
         "prompt_note": "Veo 3.1 Lite",
-        "cost_note_vi": "Veo 3.1 Lite (720p, 9:16, 8s, x1): tham khảo 10 cr/cảnh (~30 cr/3 cảnh, thấp hơn Omni theo quan sát 17/12/2026, chưa kiểm chứng giọng/hình); chỉ Ingredients ảnh.",
+        "cost_note_vi": "Veo 3.1 Lite (720p, 9:16, 8s, x1): tham khảo 10 cr/cảnh (~30 cr/3 cảnh, thấp hơn Omni theo quan sát 17/12/2026, chưa kiểm chứng giọng/hình); hỗ trợ Frames to Video (4/6/8s) và Ingredients (8s).",
     },
     "veo3_fast": {
         "label": "Veo 3.1 Fast (Google Flow — có tiếng, chỉ Ingredients ảnh)",
@@ -384,11 +384,11 @@ def build_flow_cost_guidance_vi(
                 f"Gợi ý Flow ({n}×8s, 9:16): đặt 720p, 8s, x1. "
                 f"Veo 3.1 Lite tham khảo 10 cr/cảnh (~{10 * n} cr/{n} cảnh, "
                 f"thấp hơn Omni theo quan sát 17/12/2026, chưa kiểm chứng giọng/hình); "
-                f"chỉ Ingredients ảnh. {tail}"
+                f"hỗ trợ Frames to Video (4/6/8s) và Ingredients (8s). {tail}"
             )
         return (
             f"{unverified_prefix} Veo 3.1 Lite ({n} cảnh, {ar}, gợi ý 720p, x1): "
-            f"chỉ Ingredients ảnh, chưa kiểm chứng giọng/hình. {unverified_tail}"
+            f"hỗ trợ Frames to Video và Ingredients, chưa kiểm chứng giọng/hình. {unverified_tail}"
         )
     if is_observed_8s:
         return (
@@ -439,7 +439,7 @@ FLOW_WORKFLOW_MODES: dict[str, dict[str, Any]] = {
         "supports_models": ["omni_flash", "veo3_lite", "veo3_fast"],
         "uses_voice_ref": False,
         "guide_vi": (
-            "Chế độ Frames to Video độc lập (KHÔNG dùng @Voice): Cảnh 1 dùng Ảnh gốc #1 làm Start Frame; các cảnh 2..N dùng ảnh tách khung cuối cảnh trước làm Start Frame. Không đảm bảo đồng nhất 100%."
+            "Chế độ Frames to Video độc lập (KHÔNG dùng @Voice): Cảnh 1 dùng Ảnh gốc #1 làm khung đầu (Start Frame); Cảnh 2 dùng khung cuối tốt tách từ Cảnh 1 làm khung đầu; Cảnh 3 dùng khung cuối tốt tách từ Cảnh 2 làm khung đầu (không đính kèm ảnh sản phẩm thay cho khung đầu). Kiểm tra model và số credit hiển thị trên Flow trước khi tạo."
         ),
     },
 }
@@ -3318,7 +3318,7 @@ def generate_offline_plan(
         if eff_wf == "frames_to_video":
             if scene_idx_1based == 1:
                 return f"FLOW WORKFLOW (Frames to Video): Use Anchor Image #1 ({primary_anchor_name}) as Scene 1 Start Frame (Voice Reference OFF)."
-            return f"FLOW WORKFLOW (Frames to Video): Use extracted last frame of Scene {scene_idx_1based - 1} as Start Frame alongside {primary_anchor_name} (keep layout/lighting identical, Voice Reference OFF)."
+            return f"FLOW WORKFLOW (Frames to Video): Use the clean extracted last frame of Scene {scene_idx_1based - 1} as Start Frame (do not attach product photo in place of Start Frame; Voice Reference OFF)."
         voice_clause = (
             f" + select @{norm_cont['voice_ref_name']} in Voices ONLY if your Flow account/model supports Voices and you selected that asset"
             if norm_cont["voice_ref_effective"]

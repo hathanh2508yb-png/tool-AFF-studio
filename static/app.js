@@ -370,9 +370,9 @@ function buildFlowCostHintText(flowModel, sceneCount, clipDur, aspectRatio) {
   }
   if (key === "veo3_lite") {
     if (isObserved8s) {
-      return `Gợi ý Flow (${n}×8s, 9:16): đặt 720p, 8s, x1. Veo 3.1 Lite tham khảo 10 cr/cảnh (~${10 * n} cr/${n} cảnh, thấp hơn Omni theo quan sát 17/12/2026, chưa kiểm chứng giọng/hình); chỉ Ingredients ảnh. ${tail}`;
+      return `Gợi ý Flow (${n}×8s, 9:16): đặt 720p, 8s, x1. Veo 3.1 Lite tham khảo 10 cr/cảnh (~${10 * n} cr/${n} cảnh, thấp hơn Omni theo quan sát 17/12/2026, chưa kiểm chứng giọng/hình); hỗ trợ Frames to Video (4/6/8s) và Ingredients (8s). ${tail}`;
     }
-    return `${unverifiedPrefix} Veo 3.1 Lite (${n} cảnh, ${ar}, gợi ý 720p, x1): chỉ Ingredients ảnh, chưa kiểm chứng giọng/hình. ${unverifiedTail}`;
+    return `${unverifiedPrefix} Veo 3.1 Lite (${n} cảnh, ${ar}, gợi ý 720p, x1): hỗ trợ Frames to Video và Ingredients, chưa kiểm chứng giọng/hình. ${unverifiedTail}`;
   }
   if (isObserved8s) {
     return `Gợi ý Flow (${n}×8s, 9:16): đặt 720p, 8s, x1. Veo 3.1 Fast có tiếng, chỉ Ingredients ảnh (chưa có mốc credit cố định). ${tail}`;
@@ -801,7 +801,10 @@ function renderScenesStep2() {
       ? `<img src="${displayImgUrl}?t=${Date.now()}" alt="Scene ${sc.scene_index}" />`
       : `<div class="muted small" style="padding:12px;text-align:center;">Chưa gắn ảnh</div>`;
 
-    const refBadge = sc.scene_index === 2 ? "Đính kèm Ảnh SP #2 (nếu có)" : "Đính kèm Ảnh SP #1";
+    const isFtv = ((state.project?.continuity_profile?.effective_workflow_mode || state.project?.continuity_profile?.workflow_mode) === "frames_to_video");
+    const refBadge = isFtv
+      ? (sc.scene_index === 1 ? "Khung đầu: Ảnh SP #1" : `Khung đầu: Tách khung cuối tốt từ Cảnh ${sc.scene_index - 1}`)
+      : (sc.scene_index === 2 ? "Đính kèm Ảnh SP #2 (nếu có)" : "Đính kèm Ảnh SP #1");
 
     card.innerHTML = `
       <div class="row-between">
