@@ -58,6 +58,102 @@ VALID_SHARED_STATUSES: tuple[str, ...] = (
     "NEED_BOSS_DECISION",
 )
 
+COLLAB_DIALOGUE_STATUSES: tuple[str, ...] = (
+    "PROPOSAL",
+    "DISCUSSION",
+    "AGREED",
+    "NEED_BOSS_DECISION",
+)
+
+_ROUND_RE = re.compile(r"\bROUND\s*([12])\b", re.IGNORECASE)
+_WAIT_PRIORITY_RE = re.compile(
+    r"(?:chờ|đợi|cần|mời|gửi|trình)\s+(số\s*[12]|so\s*[12]|boss)",
+    re.IGNORECASE,
+)
+_WAIT_ACTION_RE = re.compile(
+    r"(số\s*[12]|so\s*[12]|boss)\s+(?:xem xét|phản hồi|trả lời|quyết định|kiểm tra|đọc)",
+    re.IGNORECASE,
+)
+
+
+def _normalize_actor(token: str) -> str:
+    low = re.sub(r"\s+", "", (token or "").lower())
+    if low in {"số1", "so1"}:
+        return "SO1"
+    if low in {"số2", "so2"}:
+        return "SO2"
+    if low == "boss":
+        return "BOSS"
+    return ""
+
+
+def _actor_label(actor: str) -> str:
+    return {"SO1": "SỐ 1", "SO2": "SỐ 2", "BOSS": "BOSS"}.get(actor, "bên liên quan")
+
+
+def inspect_collaboration_state(shared: dict[str, str], actor: str) -> dict[str, Any] | None:
+    """Inspect two-way collaboration statuses (PROPOSAL/DISCUSSION/AGREED/NEED_BOSS_DECISION) without mutating state."""
+    cur_status = (shared.get("CURRENT_STATUS") or "").upper()
+    if cur_status not in COLLAB_DIALOGUE_STATUSES:
+        return None
+    next_action = (shared.get("NEXT_ACTION") or "").strip()
+    m_round = _ROUND_RE.search(next_action)
+    round_label = f"ROUND {m_round.group(1)}" if m_round else ""
+    round_part = f" ({round_label})" if round_label else ""
+
+    if cur_status == "NEED_BOSS_DECISION":
+        return {
+            "action": "need_boss_decision",
+            "current_status": cur_status,
+            "waiting_for": "BOSS",
+            "needs_response": False,
+            "round": round_label,
+            "next_action": next_action,
+            "message": f"Dừng lại — cần BOSS quyết định (NEED_BOSS_DECISION): {next_action}",
+        }
+
+    if cur_status == "AGREED":
+        return {
+            "action": "agreed_next_step",
+            "current_status": cur_status,
+            "waiting_for": "",
+            "needs_response": False,
+            "round": round_label,
+            "next_action": next_action,
+            "message": f"Hai bên đã thống nhất (AGREED). Bước tiếp theo: {next_action}",
+        }
+
+    waiting_for = ""
+    m_wait = _WAIT_PRIORITY_RE.search(next_action) or _WAIT_ACTION_RE.search(next_action)
+    if m_wait:
+        waiting_for = _normalize_actor(m_wait.group(1) or "")
+    else:
+        has_so1 = bool(re.search(r"\b(?:số\s*1|so\s*1|so1)\b", next_action, re.IGNORECASE))
+        has_so2 = bool(re.search(r"\b(?:số\s*2|so\s*2|so2)\b", next_action, re.IGNORECASE))
+        if has_so1 and not has_so2:
+            waiting_for = "SO1"
+        elif has_so2 and not has_so1:
+            waiting_for = "SO2"
+
+    needs_response = bool(waiting_for) and waiting_for == actor
+    if needs_response:
+        action = "review_proposal" if cur_status == "PROPOSAL" else "respond_discussion"
+        msg = f"Đang có {cur_status}{round_part} cần {_actor_label(actor)} xem xét và phản hồi: {next_action}"
+    else:
+        action = "waiting_for_other_side"
+        msg = f"Đang ở trạng thái {cur_status}{round_part}, chờ {_actor_label(waiting_for)} phản hồi (giữ nguyên, không ghi đè): {next_action}"
+
+    return {
+        "action": action,
+        "current_status": cur_status,
+        "waiting_for": waiting_for,
+        "needs_response": needs_response,
+        "round": round_label,
+        "next_action": next_action,
+        "message": msg,
+    }
+
+
 VALID_REVIEW_VERDICTS: tuple[str, ...] = ("APPROVED", "CHANGES_REQUESTED")
 
 CONCISE_REPORT_SECTIONS: tuple[str, ...] = (
@@ -833,6 +929,9 @@ class OneKeyWorkflow:
             return {"ok": False, "action": "missing_shared_report", "reason": f"Missing {SHARED_REPORT_REL}"}
 
         cur_status = (shared.get("CURRENT_STATUS") or "").upper()
+        collab = inspect_collaboration_state(shared, "SO1")
+        if collab is not None:
+            return {"ok": True, **collab}
         cur_next = (shared.get("NEXT_TASK_ID") or "NONE").strip()
         if cur_status in {"PENDING", "TASK_PUSHED", "IN_PROGRESS", "EXECUTING", "CHANGES_REQUESTED"} and cur_next.upper() != "NONE":
             return {
@@ -984,6 +1083,9 @@ class OneKeyWorkflow:
                 "status": "BLOCKED",
                 "message": "Quy trình đang ở trạng thái BLOCKED. Cần kiểm tra và xử lý nguyên nhân trước khi chạy tiếp.",
             }
+        collab = inspect_collaboration_state(shared, "SO2")
+        if collab is not None:
+            return {"ok": True, **collab}
         raw_next = (shared.get("NEXT_TASK_ID") or "NONE").strip()
         if raw_next.upper() == "NONE" or cur_status not in {"PENDING", "TASK_PUSHED", "CHANGES_REQUESTED"}:
             return {
@@ -1129,6 +1231,7 @@ def _main(argv: list[str] | None = None) -> int:
         ctx = build_so1_context(repo_root)
         out = {
             "shared_report": ctx["shared_report"],
+            "collaboration_state": inspect_collaboration_state(ctx["shared_report"], "SO1"),
             "included_report_task_ids": ctx["included_report_task_ids"],
             "excluded_older_report_task_ids": ctx["excluded_older_report_task_ids"],
             "older_reports_count": len(ctx["older_reports"]),
@@ -1136,26 +1239,35 @@ def _main(argv: list[str] | None = None) -> int:
     else:
         cur_status = (shared.get("CURRENT_STATUS") or "").upper()
         raw_next = (shared.get("NEXT_TASK_ID") or "NONE").strip()
-        completed = _parse_completed_ids(shared.get("COMPLETED_TASK_IDS", ""))
-        pending_ok = (
-            cur_status != "BLOCKED"
-            and raw_next.upper() != "NONE"
-            and validate_one_key_task_id(raw_next) is not None
-            and cur_status in {"PENDING", "TASK_PUSHED", "CHANGES_REQUESTED"}
-            and not (raw_next in completed and cur_status != "CHANGES_REQUESTED")
-        )
-        msg = (
-            "Quy trình đang ở trạng thái BLOCKED. Cần kiểm tra và xử lý nguyên nhân trước khi chạy tiếp."
-            if cur_status == "BLOCKED"
-            else (f"Ready to execute {raw_next}" if pending_ok else "Không có nhiệm vụ mới đang chờ thực hiện.")
-        )
-        out = {
-            "has_pending_task": pending_ok,
-            "blocked": cur_status == "BLOCKED",
-            "next_task_id": raw_next,
-            "current_status": cur_status,
-            "message": msg,
-        }
+        collab = inspect_collaboration_state(shared, "SO2")
+        if collab is not None:
+            out = {
+                "has_pending_task": False,
+                "blocked": False,
+                "next_task_id": raw_next,
+                **collab,
+            }
+        else:
+            completed = _parse_completed_ids(shared.get("COMPLETED_TASK_IDS", ""))
+            pending_ok = (
+                cur_status != "BLOCKED"
+                and raw_next.upper() != "NONE"
+                and validate_one_key_task_id(raw_next) is not None
+                and cur_status in {"PENDING", "TASK_PUSHED", "CHANGES_REQUESTED"}
+                and not (raw_next in completed and cur_status != "CHANGES_REQUESTED")
+            )
+            msg = (
+                "Quy trình đang ở trạng thái BLOCKED. Cần kiểm tra và xử lý nguyên nhân trước khi chạy tiếp."
+                if cur_status == "BLOCKED"
+                else (f"Ready to execute {raw_next}" if pending_ok else "Không có nhiệm vụ mới đang chờ thực hiện.")
+            )
+            out = {
+                "has_pending_task": pending_ok,
+                "blocked": cur_status == "BLOCKED",
+                "next_task_id": raw_next,
+                "current_status": cur_status,
+                "message": msg,
+            }
     print(json.dumps(out, ensure_ascii=False, indent=2))
     return 0
 
